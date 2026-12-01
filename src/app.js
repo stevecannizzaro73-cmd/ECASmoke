@@ -14481,11 +14481,171 @@ Error generating stack: ` +
   var th = Pt(Hl(), 1),
     eh = Pt(w1(), 1);
   var tt = Pt(Hl(), 1);
-  var _l = (t) => t.width * t.depth * t.height,
-    tn = (t) => JSON.parse(JSON.stringify(t)),
+  function recessBounds(room) {
+    const recess = room.westRecess;
+    return recess && {
+      x: room.x,
+      y: room.y + recess.from,
+      width: recess.width,
+      depth: recess.to - recess.from,
+    };
+  }
+
+  function roomArea(room) {
+    if (room.outline) {
+      return Math.abs(room.outline.reduce((area, [x, y], index, points) => {
+        const [nextX, nextY] = points[(index + 1) % points.length];
+        return area + x * nextY - y * nextX;
+      }, 0)) / 2;
+    }
+    const recess = recessBounds(room);
+    return room.width * room.depth - (recess ? recess.width * recess.depth : 0);
+  }
+
+  function roomVolume(room) {
+    return roomArea(room) * room.height;
+  }
+
+  function roomContains(room, point, margin = 0) {
+    if (
+      point.x <= room.x + margin || point.x >= room.x + room.width - margin ||
+      point.y <= room.y + margin || point.y >= room.y + room.depth - margin
+    ) return false;
+    if (room.outline) {
+      const p = [point.x, point.y];
+      let inside = false;
+      for (const [start, end] of polygonEdges(room.outline)) {
+        const edge = segmentFrame(start, end);
+        const { distance, along } = edge.locate(p);
+        if (Math.abs(distance) <= Math.max(margin, 1e-7) && along >= -1e-7 &&
+            along <= edge.length + 1e-7) return false;
+        if ((start[1] > p[1]) !== (end[1] > p[1]) &&
+            p[0] < start[0] + (p[1] - start[1]) * (end[0] - start[0]) / (end[1] - start[1]))
+          inside = !inside;
+      }
+      return inside;
+    }
+    const recess = recessBounds(room);
+    return !recess ||
+      point.x > recess.x + recess.width + margin ||
+      point.y < recess.y - margin ||
+      point.y > recess.y + recess.depth + margin;
+  }
+
+  function roomOutline(room, inset = 0) {
+    if (room.outline) return room.outline;
+    const left = room.x + inset;
+    const right = room.x + room.width - inset;
+    const top = room.y + inset;
+    const bottom = room.y + room.depth - inset;
+    const recess = recessBounds(room);
+    return [
+      [left, top], [right, top], [right, bottom], [left, bottom],
+      ...(recess ? [
+        [left, recess.y + recess.depth + inset],
+        [recess.x + recess.width + inset, recess.y + recess.depth + inset],
+        [recess.x + recess.width + inset, recess.y - inset],
+        [left, recess.y - inset],
+      ] : []),
+    ];
+  }
+
+  function polygonEdges(points) {
+    return points.map((point, index) => [point, points[(index + 1) % points.length]]);
+  }
+
+  function polygonSpansAt(edges, y) {
+    const crossings = edges.flatMap(([[x1, y1], [x2, y2]]) =>
+      (y1 > y) !== (y2 > y) ? [x1 + (x2 - x1) * (y - y1) / (y2 - y1)] : [],
+    ).sort((a, b) => a - b);
+    return crossings.filter((_, index) => index % 2 === 0)
+      .map((x, index) => [x, crossings[index * 2 + 1]]);
+  }
+
+  function segmentFrame([x, y], [endX, endY]) {
+    const length = Math.hypot(endX - x, endY - y);
+    const ux = (endX - x) / length;
+    const uy = (endY - y) / length;
+    return {
+      length, ux, uy,
+      locate: ([px, py]) => ({
+        along: (px - x) * ux + (py - y) * uy,
+        distance: (py - y) * ux - (px - x) * uy,
+      }),
+    };
+  }
+
+  function segmentIntersection([a, b], [c, d]) {
+    const ab = [b[0] - a[0], b[1] - a[1]];
+    const cd = [d[0] - c[0], d[1] - c[1]];
+    const ac = [c[0] - a[0], c[1] - a[1]];
+    const cross = ([x, y], [u, v]) => x * v - y * u;
+    const denominator = cross(ab, cd);
+    if (Math.abs(denominator) < 1e-10) return null;
+    return [cross(ac, cd) / denominator, cross(ac, ab) / denominator];
+  }
+
+  function roomsOverlap(a, b) {
+    const left = Math.max(a.x, b.x);
+    const right = Math.min(a.x + a.width, b.x + b.width);
+    const top = Math.max(a.y, b.y);
+    const bottom = Math.min(a.y + a.depth, b.y + b.depth);
+    if (right - left <= 1e-6 || bottom - top <= 1e-6) return false;
+    if (!(a.outline || b.outline || a.westRecess || b.westRecess)) return true;
+    const outlines = [roomOutline(a), roomOutline(b)];
+    const [edgesA, edgesB] = outlines.map(polygonEdges);
+    const properCrossing = edgesA.some(edge => edgesB.some(other => {
+      const crossing = segmentIntersection(edge, other);
+      return crossing && crossing.every(value => value > 1e-7 && value < 1 - 1e-7);
+    }));
+    if (properCrossing) return true;
+    const boundaries = [top, ...outlines.flat().map(([, y]) => y).filter(y => y > top && y < bottom), bottom]
+      .sort((a, b) => a - b);
+    return boundaries.some((y, index) => {
+      const next = boundaries[index + 1];
+      if (!(next - y > 1e-6)) return false;
+      const mid = (y + next) / 2;
+      return polygonSpansAt(edgesA, mid).some(([start, end]) =>
+        polygonSpansAt(edgesB, mid).some(([otherStart, otherEnd]) =>
+          Math.min(end, otherEnd) - Math.max(start, otherStart) > 1e-6,
+        ),
+      );
+    });
+  }
+
+  function wallCrossesRoom(wall, room) {
+    const { start, end } = wall;
+    if (Math.max(start.x, end.x) <= room.x || Math.min(start.x, end.x) >= room.x + room.width ||
+        Math.max(start.y, end.y) <= room.y || Math.min(start.y, end.y) >= room.y + room.depth)
+      return false;
+    const segment = [[start.x, start.y], [end.x, end.y]];
+    const breaks = [
+      0,
+      ...polygonEdges(roomOutline(room)).flatMap(edge => {
+        const crossing = segmentIntersection(segment, edge);
+        return crossing && crossing[0] > 0 && crossing[0] < 1 && crossing[1] >= 0 && crossing[1] <= 1
+          ? [crossing[0]] : [];
+      }),
+      1,
+    ].sort((a, b) => a - b);
+    return breaks.some((value, index) => {
+      if (!(breaks[index + 1] - value > 1e-7)) return false;
+      const mid = (value + breaks[index + 1]) / 2;
+      return roomContains(room, {
+        x: start.x + mid * (end.x - start.x),
+        y: start.y + mid * (end.y - start.y),
+      }, 1e-6);
+    });
+  }
+
+  var tn = (t) => JSON.parse(JSON.stringify(t)),
     R = (t) => t.floor ?? 0,
-    Xt = (t) => (t === 0 ? "RDC" : t > 0 ? `R+${t}` : `S${Math.abs(t)}`),
+    Xt = (t) => (t === 0 ? "RDC" : t > 0 ? `R+${t}` : `R${t}`),
     nl = (t) => ["vertical", "roof", "lightwell"].includes(t.kind);
+  const hasOwnKey = (record, key) => Object.prototype.hasOwnProperty.call(record, key);
+  const isPermanentlyOpen = (opening) =>
+    opening.kind === "lightwell" || opening.kind === "partition" || Boolean(opening.route) || opening.permanentlyOpen === true;
+  const isListedOpening = opening => opening.kind !== "partition" && !opening.permanentlyOpen;
   function A1(t) {
     let e = t.building.rooms.filter(
       (n) => /^((west)|(east))-[012]$/.test(n.id) && n.role === "room",
@@ -14499,8 +14659,10 @@ Error generating stack: ` +
         f = [
           { key: "bed", name: `Chambre ${i}`, x: 2.8, y: 0, w: 3.2, d: 4 },
           { key: "kitchen", name: `Cuisine ${i}`, x: 0, y: 0, w: 2.8, d: 4 },
-          { key: "living", name: `Séjour ${i}`, x: 0, y: 4, w: 4, d: 4 },
-          { key: "hall", name: `Entrée ${i}`, x: 4, y: 4, w: 2, d: 2 },
+          {
+            key: "hall", name: `Séjour et hall ${i}`, x: 0, y: 4, w: 6, d: 4,
+            outline: [[0, 4], [6, 4], [6, 6], [4, 6], [4, 8], [0, 8]],
+          },
           { key: "bath", name: `Salle d’eau ${i}`, x: 4, y: 6, w: 2, d: 2 },
         ],
         h = (b) => (b === "bed" ? n.id : `${n.id}-${b}`),
@@ -14515,6 +14677,7 @@ Error generating stack: ` +
           floor: a,
           elevation: n.elevation,
           role: "room",
+          ...(b.outline && { outline: b.outline.map(([x, y]) => [u(x), o + y]) }),
         }));
       t.building.rooms.splice(t.building.rooms.indexOf(n), 1, ...r);
       let s = (b, z, w, O, x) => {
@@ -14531,18 +14694,19 @@ Error generating stack: ` +
         },
         m = s("transverse", 0, 4, 6, 4);
       s("bed-kitchen", 2.8, 0, 2.8, 4);
-      let g = s("living-hall", 4, 4, 4, 8),
-        S = s("hall-bath", 4, 6, 6, 6),
+      s("living-bath", 4, 6, 4, 8);
+      let S = s("hall-bath", 4, 6, 6, 6),
         T = (b, z, w, O, x, A, E, _, U = 1, q = 0.9) => {
           let X = {
             id: `inside-${n.id}-${b}`,
-            name: `Porte ${b === "bed" ? "chambre" : b === "kitchen" ? "cuisine" : b === "bath" ? "salle d’eau" : "séjour"} ${i} · ${a === 0 ? "RDC" : `R+${a}`}`,
+            name: `Porte ${b === "bed" ? "chambre" : b === "kitchen" ? "cuisine" : "salle d’eau"} ${i} · ${Xt(a)}`,
             kind: "door",
             wallId: z,
             floor: a,
             center: { x: u(w), y: o + O },
             a: h(x),
             b: h(A),
+            swingInto: h(b),
             normal: { x: l ? -E : E, y: _ },
             width: q,
             height: 2.1,
@@ -14552,14 +14716,14 @@ Error generating stack: ` +
           };
           t.building.openings.push(X);
         };
-      (T("living", g, 4, 5, "living", "hall", 1, 0),
-        T("kitchen", m, 1.4, 4, "kitchen", "living", 0, 1),
+      (T("kitchen", m, 1.4, 4, "kitchen", "hall", 0, 1),
         T("bed", m, 5, 4, "bed", "hall", 0, 1),
         T("bath", S, 5, 6, "hall", "bath", 0, 1, 0, 0.8));
       let C = t.building.openings.find(
         (b) => b.id === `${l ? "door-b" : "door-a"}-${a}`,
       );
       C.a === n.id ? (C.a = h("hall")) : (C.b = h("hall"));
+      C.swingInto = h("hall");
       let v = t.building.openings.find(
         (b) => b.id === `${l ? "window-b" : "window-a"}-${a}`,
       );
@@ -14568,18 +14732,18 @@ Error generating stack: ` +
       t.building.openings.push({
         ...v,
         id: `window-kitchen-${n.id}`,
-        name: `Fenêtre cuisine ${i} · ${a === 0 ? "RDC" : `R+${a}`}`,
+        name: `Fenêtre cuisine ${i} · ${Xt(a)}`,
         a: h("kitchen"),
         center: { x: c.x + c.width / 2, y: o },
         width: 1.2,
       });
-      let p = r.find((b) => b.id === h("living"));
+      let p = r.find((b) => b.id === h("hall"));
       t.building.openings.push({
         ...v,
         id: `window-living-${n.id}`,
-        name: `Fenêtre séjour ${i} · ${a === 0 ? "RDC" : `R+${a}`}`,
+        name: `Fenêtre séjour ${i} · ${Xt(a)}`,
         wallId: `wall-${l ? "east" : "west"}-${a}`,
-        a: h("living"),
+        a: h("hall"),
         center: { x: l ? 19 : 4, y: p.y + p.depth / 2 },
         normal: { x: l ? 1 : -1, y: 0 },
         width: 1.6,
@@ -14600,7 +14764,7 @@ Error generating stack: ` +
             y: 2,
             width: 6,
             depth: 4,
-            height: 2.6,
+            height: APARTMENT_CEILING_HEIGHT_M,
           },
           {
             id: "kitchen",
@@ -14609,7 +14773,7 @@ Error generating stack: ` +
             y: 6,
             width: 6,
             depth: 4,
-            height: 2.6,
+            height: APARTMENT_CEILING_HEIGHT_M,
           },
           {
             id: "hall",
@@ -14618,7 +14782,7 @@ Error generating stack: ` +
             y: 2,
             width: 2,
             depth: 8,
-            height: 2.6,
+            height: APARTMENT_CEILING_HEIGHT_M,
           },
           {
             id: "bedroom",
@@ -14627,7 +14791,7 @@ Error generating stack: ` +
             y: 2,
             width: 6,
             depth: 4,
-            height: 2.6,
+            height: APARTMENT_CEILING_HEIGHT_M,
           },
           {
             id: "bedroom2",
@@ -14636,7 +14800,7 @@ Error generating stack: ` +
             y: 6,
             width: 3.6,
             depth: 4,
-            height: 2.6,
+            height: APARTMENT_CEILING_HEIGHT_M,
           },
           {
             id: "bath",
@@ -14645,7 +14809,7 @@ Error generating stack: ` +
             y: 6,
             width: 2.4,
             depth: 4,
-            height: 2.6,
+            height: APARTMENT_CEILING_HEIGHT_M,
           },
         ],
         walls: [
@@ -14860,7 +15024,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.4.1",
+    version: "0.20.3",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -14899,6 +15063,7 @@ Error generating stack: ` +
         [
           ...t.fires,
           ...t.fans,
+          ...(t.detectors ?? []),
           ...t.building.rooms,
           ...t.building.walls,
           ...t.building.openings,
@@ -14948,10 +15113,12 @@ Error generating stack: ` +
       },
     },
     Qs = (t) =>
-      typeof t.model == "string" && Object.hasOwn(C1, t.model)
+      typeof t.model == "string" && hasOwnKey(C1, t.model)
         ? C1[t.model]
         : void 0,
     nn = (t) => Qs(t)?.diameter;
+  const DEFAULT_DUCT_LENGTH = 10;
+  const isDuctPlacementTool = tool => tool === "duct" || tool === "duct-move";
   function zn(t) {
     if (t.duct) {
       let e = nn(t);
@@ -15037,7 +15204,7 @@ Error generating stack: ` +
           y: 2,
           width: m,
           depth: 8,
-          height: 2.6,
+          height: APARTMENT_CEILING_HEIGHT_M,
           role: g,
         });
       (Ue(l, "north", a, 4, 2, 19, 2), Ue(l, "south", a, 4, 10, 19, 10));
@@ -15180,11 +15347,11 @@ Error generating stack: ` +
           center: { x: 11.5, y: 8.6 },
           width: 1,
           height: 1,
-          sill: 1.6,
+          sill: APARTMENT_CEILING_HEIGHT_M - 1,
           a: "stair-2",
           b: null,
           normal: { x: 0, y: -1 },
-          fraction: 1,
+          fraction: 0,
           leakageArea: 0,
           rise: 1.3,
         }),
@@ -15205,17 +15372,28 @@ Error generating stack: ` +
       l
     );
   }
-  function Xb(t, e, n = 7) {
+  const PARKING_STALL_WIDTH = 2.5;
+  const isGarageDoor = opening => opening.kind === "ramp" && opening.id === "entry--1";
+  const hasOpeningStateColour = opening => ["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening);
+  const openingStateColour = opening => opening.fraction > 0 ? "#15734a" : "#b3262c";
+  function Xb(t, n) {
+    const hasBlindRoom = t === 1;
+    const parkingEast = hasBlindRoom ? 23 : 22;
+    const cageWidth = 3;
+    const cageNorth = 7;
+    const cageDepth = 6;
     let l = R1(
-      `Parking ${t} niveau${t > 1 ? "x" : ""} · ${e ? "entrée/sortie séparées" : "rampe commune"}`,
+      `Parking ${t} niveau${t > 1 ? "x" : ""} · rampe commune`,
       n,
-      "Comparer les parcours dans un parking ouvert, avec places à l’échelle, allée de 6 m, sauts-de-loup et deux cages cloisonnées.",
+      hasBlindRoom
+        ? "Observer le trajet des fumées dans le parking et dans le local borgne, accessible à hauteur de la place P5."
+        : "Comparer les parcours dans un parking ouvert, avec places à l’échelle, allée de 6 m, sauts-de-loup et deux cages cloisonnées.",
     );
     for (let a = -t; a <= -1; a++) {
       for (let [i, u, o, f, h, r, s] of [
-        ["parking", "Parking", 4, 2, 18, 16, "parking"],
+        ["parking", "Parking", 4, 2, parkingEast - 4, 16, "parking"],
         ["stair-a", "Cage A", 1, 7, 3, 6, "stair"],
-        ["stair-b", "Cage B", 22, 7, 3, 6, "stair"],
+        ["stair-b", "Cage B", parkingEast, cageNorth, cageWidth, cageDepth, "stair"],
       ])
         l.building.rooms.push({
           id: `${i}-${a}`,
@@ -15226,16 +15404,16 @@ Error generating stack: ` +
           depth: r,
           floor: a,
           elevation: a * 3,
-          height: 2.6,
+          height: UNDERGROUND_PARKING_CEILING_HEIGHT_M,
           role: s,
         });
-      (Ue(l, "north", a, 4, 2, 22, 2),
-        Ue(l, "south", a, 4, 18, 22, 18),
+      (Ue(l, "north", a, 4, 2, parkingEast, 2),
+        Ue(l, "south", a, 4, 18, parkingEast, 18),
         Ue(l, "parking-west", a, 4, 2, 4, 18),
-        Ue(l, "parking-east", a, 22, 2, 22, 18));
+        Ue(l, "parking-east", a, parkingEast, 2, parkingEast, 18));
       for (let [i, u, o] of [
         ["a", 1, 4],
-        ["b", 22, 25],
+        ["b", parkingEast, parkingEast + cageWidth],
       ])
         (Ue(l, `cage-${i}-north`, a, u, 7, o, 7),
           Ue(l, `cage-${i}-south`, a, u, 13, o, 13),
@@ -15248,41 +15426,65 @@ Error generating stack: ` +
             i === "a" ? u : o,
             13,
           ));
-      if (
-        (ln(
-          l,
-          "door-a",
-          "Porte étanche cage A",
-          a,
-          "parking-west",
-          4,
-          10,
-          `stair-a-${a}`,
-          `parking-${a}`,
-          1,
-          0,
-          0,
-        ),
+      if (hasBlindRoom) {
+        const roomId = `blind-room-${a}`;
+        const blindRoomWidth = cageWidth + PARKING_STALL_WIDTH;
+        const roomEast = parkingEast + blindRoomWidth;
+        l.building.rooms.push({
+          id: roomId,
+          name: "Local borgne",
+          x: parkingEast,
+          y: 2,
+          width: blindRoomWidth,
+          depth: 16,
+          westRecess: { width: cageWidth, from: cageNorth - 2, to: cageNorth + cageDepth - 2 },
+          floor: a,
+          elevation: a * 3,
+          height: UNDERGROUND_PARKING_CEILING_HEIGHT_M,
+          role: "room",
+        });
+        Ue(l, "blind-north", a, parkingEast, 2, roomEast, 2);
+        Ue(l, "blind-south", a, parkingEast, 18, roomEast, 18);
+        Ue(l, "blind-east", a, roomEast, 2, roomEast, 18);
+        ln(
+          l, "blind-door", "Porte du local borgne · P5", a, "parking-east",
+          parkingEast, 4.5, `parking-${a}`, roomId, 1, 0, 0,
+        );
+      }
+      const cageADoor = ln(
+        l,
+        "door-a",
+        "Porte étanche cage A",
+        a,
+        "parking-west",
+        4,
+        10,
+        `stair-a-${a}`,
+        `parking-${a}`,
+        1,
+        0,
+        0,
+      );
+      cageADoor.swingInto = cageADoor.a;
+      ln(
+        l,
+        "door-b",
+        "Porte étanche cage B",
+        a,
+        "parking-east",
+        parkingEast,
+        10,
+        `parking-${a}`,
+        `stair-b-${a}`,
+        1,
+        0,
+        0,
+      );
+      if (a === -1) {
         ln(
           l,
-          "door-b",
-          "Porte étanche cage B",
-          a,
-          "parking-east",
-          22,
-          10,
-          `parking-${a}`,
-          `stair-b-${a}`,
-          1,
-          0,
-          0,
-        ),
-        a === -1)
-      ) {
-        ((ln(
-          l,
           "entry",
-          e ? "Rampe d’entrée" : "Rampe entrée / sortie commune",
+          "Porte de garage",
           a,
           "south",
           13,
@@ -15292,24 +15494,8 @@ Error generating stack: ` +
           0,
           -1,
           1,
-          e ? 3.5 : 6,
-        ).kind = "ramp"),
-          e &&
-            (ln(
-              l,
-              "exit",
-              "Rampe de sortie",
-              a,
-              "south",
-              19,
-              18,
-              "parking--1",
-              null,
-              0,
-              1,
-              1,
-              3.5,
-            ).kind = "ramp"));
+          6,
+        ).kind = "ramp";
         for (let [i, u] of [
           ["west", 8],
           ["east", 18],
@@ -15342,10 +15528,10 @@ Error generating stack: ` +
           l.building.rooms.find((o) => o.id === `${i}-${a}`),
           l.building.rooms.find((o) => o.id === `${i}-${a + 1}`),
         );
-        let u = l.building.openings.at(-1);
+        let u = l.building.openings[l.building.openings.length - 1];
         i === "parking" &&
           ((u.name = `Rampe ${Xt(a)} → ${Xt(a + 1)}`),
-          (u.center = { x: 13, y: 10 }),
+          (u.center = { x: 8.5, y: 10 }),
           (u.width = 6));
       }
     return (
@@ -15354,7 +15540,7 @@ Error generating stack: ` +
         id: "fire-1",
         floor: -t,
         roomId: `parking-${-t}`,
-        position: { x: 7, y: 10 },
+        position: { x: t > 1 ? 19 : 7, y: 10 },
         powerKW: Math.min(3e3, n * 300),
         smokeGPS: n * 0.2,
         delay: 0,
@@ -15363,182 +15549,682 @@ Error generating stack: ` +
       l
     );
   }
+  const thermalStudies = {
+    "flashover-m12": {
+      title: "Flashover — Embrasement généralisé éclair",
+      name: "Local ISO 9705 · essai M12",
+      width: 2.4,
+      depth: 3.6,
+      height: 2.4,
+      doorWidth: 0.8,
+      doorHeight: 2,
+      doorFraction: 1,
+      firePosition: { x: 0.3, y: 3.3 },
+      powerKW: 100,
+      fuelMJ: 60,
+      smokeGPS: 0.06,
+      reference: "Guide de validation FDS · essai M12",
+      url: "https://github.com/firemodels/fds/blob/master/Manuals/FDS_Validation_Guide/Experiment_Chapter.tex#L13-L19",
+      observation: "L’essai utilisait un brûleur de 100 kW, un passage ouvert de 0,80 × 2,00 m et un revêtement en épicéa de 10 mm aux murs et au plafond. L’embrasement a été observé dans les dix premières minutes.",
+      model: "Le plan, l’ouverture et la puissance nominale reprennent l’essai. La position du foyer est indicative. Le débit de fumée et la réserve sont des réglages d’exercice. Le moteur ne calcule pas la combustion de l’épicéa.",
+      objective: "Comparer les mesures thermiques du modèle avec l’embrasement observé dans l’essai M12.",
+      stages: [
+        {
+          title: "Accumulation de gaz chauds",
+          description: "Le brûleur chauffe les gaz qui s’accumulent sous le plafond. Observe la différence entre la température de la couche haute et la moyenne du local.",
+        },
+        {
+          title: "Échauffement de l’épicéa",
+          description: "Dans l’essai, le bois qui revêt les murs et le plafond reçoit de la chaleur. ECASmoke estime le rayonnement au sol mais ne calcule pas l’échauffement de cette finition.",
+        },
+        {
+          title: "Embrasement observé",
+          description: "Le guide FDS indique un embrasement généralisé avant la fin des dix premières minutes. Le schéma illustre cette transition observée. Le moteur d’ECASmoke calcule séparément ses propres repères.",
+        },
+      ],
+    },
+    "backdraft-nist": {
+      title: "Backdraft — Inflammation après un apport d’air",
+      name: "Enceinte réduite · essais NIST",
+      width: 1,
+      depth: 1.5,
+      height: 1,
+      doorWidth: 0.43,
+      doorHeight: 0.8,
+      doorFraction: 0,
+      firePosition: { x: 0.5, y: 1.25 },
+      powerKW: 20,
+      fuelMJ: 10,
+      smokeGPS: 0.015,
+      reference: "Falkenstein-Smith et coll. · essais NIST en enceinte réduite",
+      url: "https://github.com/rlfalken/Backdraft_Modeling/blob/main/IAFSS_Paper/13th_iafss_latex_template_v01_clean.tex#L90-L101",
+      geometrySource: "https://github.com/firemodels/fds/blob/master/Validation/NIST_Backdraft/FDS_Input_Files/Build_Input_Files/NIST_BackdraftTemplate.fds#L50-L59",
+      observation: "Les essais ont mesuré la température et la composition des gaz à différentes hauteurs dans une enceinte réduite. La chronologie résume les essais où une inflammation a été observée après l’entrée d’air.",
+      model: "Le plan reprend les dimensions nominales de l’enceinte. L’ouverture de 0,43 × 0,80 m vient du cas de validation FDS. La source est illustrative. Le moteur calcule les échanges d’air et l’oxygène, sans suivre le mélange inflammable ni prédire son inflammation.",
+      objective: "Observer l’effet d’une ouverture sur les échanges d’air, puis expliquer le backdraft avec la chronologie des essais NIST.",
+      stages: [
+        {
+          title: "Confinement",
+          description: "Dans les essais, l’enceinte fermée contient des gaz appauvris en oxygène et des gaz combustibles. La couleur des fumées du plan ne renseigne pas sur leur inflammabilité.",
+        },
+        {
+          title: "Entrée d’air",
+          description: "Après l’ouverture, les essais montrent l’entrée d’air dans la partie basse de l’enceinte et son mélange avec les gaz présents. Le moteur d’ECASmoke estime les échanges par zone.",
+        },
+        {
+          title: "Inflammation observée",
+          description: "Dans les essais où un backdraft s’est produit, le mélange s’est enflammé rapidement et des flammes ont pu sortir de l’ouverture. Une ouverture seule ne suffit pas à conclure qu’un backdraft se produira.",
+        },
+      ],
+    },
+  };
+
+  function createThermalStudy(id) {
+    const study = thermalStudies[id];
+    const scenario = R1(study.name, undefined, study.objective);
+    const { width, depth, height } = study;
+    scenario.thermalStudy = id;
+    scenario.combustionMode = "oxygen-limited";
+    scenario.building.rooms.push({
+      id: "test-compartment",
+      name: study.name,
+      x: 0,
+      y: 0,
+      width,
+      depth,
+      height,
+      floor: 0,
+      role: "room",
+    });
+    Ue(scenario, "front", 0, 0, 0, width, 0);
+    Ue(scenario, "rear", 0, 0, depth, width, depth);
+    Ue(scenario, "left", 0, 0, 0, 0, depth);
+    Ue(scenario, "right", 0, width, 0, width, depth);
+    const door = ln(
+      scenario, "test-door", "Ouverture d’essai", 0, "front",
+      width / 2, 0, "test-compartment", null, 0, -1, study.doorFraction, study.doorWidth,
+    );
+    door.height = study.doorHeight;
+    scenario.fires.push({
+      id: "fire-1",
+      roomId: "test-compartment",
+      floor: 0,
+      position: { ...study.firePosition },
+      powerKW: study.powerKW,
+      smokeGPS: study.smokeGPS,
+      fuelMJ: study.fuelMJ,
+      delay: 0,
+      active: true,
+    });
+    return scenario;
+  }
+
+  const residentialSituations = {
+    isolated: { label: "A · Foyer au parking, accès aux cages fermés" },
+    stair: { label: "B · Accès ouvert vers une cage" },
+    ventilation: { label: "C · Ventilation avec un ventilateur prépositionné" },
+  };
+  const planId = (floor, group, key) => `f${floor}-${group ? group + "-" : ""}${key}`;
+  const ferrajoGarageId = planId(-1, "", "opening-parking-ramp");
+  const canInstallSmokeStop = (scenario, opening) => opening.kind === "door" &&
+    !(scenario.residentialPlan === "ferrajo" && opening.id === ferrajoGarageId);
+  const CELLAR_POROSITY = 0.1;
+  const cellarPartitionNote = "Les cloisons de caves en bois à claire-voie laissent passer la fumée même portes fermées. La section libre est estimée à 10 % sur une hauteur de 2 m.";
+
+  function planTransform(reference, level, [x, y]) {
+    return [
+      (x + level.shift[0] - reference.origin[0]) / reference.pixelsPerMetre,
+      (y + level.shift[1] - reference.origin[1]) / reference.pixelsPerMetre,
+    ];
+  }
+
+  function mergePlanWalls(rooms, floor, group) {
+    const lines = new Map();
+    for (const room of rooms) {
+      for (let [start, end] of polygonEdges(room.outline)) {
+        if (start[0] > end[0] || (start[0] === end[0] && start[1] > end[1]))
+          [start, end] = [end, start];
+        const frame = segmentFrame(start, end);
+        const offset = start[1] * frame.ux - start[0] * frame.uy;
+        const key = [frame.ux, frame.uy, offset].map(value =>
+          Math.round(value * 1e6),
+        ).join("/");
+        if (!lines.has(key)) lines.set(key, { origin: start, frame, intervals: [] });
+        const line = lines.get(key);
+        line.intervals.push([line.frame.locate(start).along, line.frame.locate(end).along]);
+      }
+    }
+    const walls = [];
+    for (const { origin, frame, intervals } of lines.values()) {
+      const merged = [];
+      for (const [from, to] of intervals.sort((a, b) => a[0] - b[0])) {
+        const previous = merged[merged.length - 1];
+        if (previous && from <= previous[1] + 1e-7) previous[1] = Math.max(previous[1], to);
+        else merged.push([from, to]);
+      }
+      const pointAt = distance => ({
+        x: origin[0] + frame.ux * distance, y: origin[1] + frame.uy * distance,
+      });
+      for (const [from, to] of merged) {
+        walls.push({
+          id: planId(floor, group, `wall-${walls.length + 1}`),
+          floor, planBuilding: group, start: pointAt(from), end: pointAt(to),
+        });
+      }
+    }
+    return walls;
+  }
+
+  function buildPlanLevel(reference, level) {
+    const { floor, group, plan, height, elevation } = level;
+    const id = key => key === null ? null : planId(floor, group, key);
+    const toWorld = point => planTransform(reference, level, point);
+    const rooms = plan.rooms.map(input => {
+      const outline = input.outline.map(toWorld);
+      const x = Math.min(...outline.map(([x]) => x));
+      const y = Math.min(...outline.map(([, y]) => y));
+      const width = Math.max(...outline.map(([x]) => x)) - x;
+      const depth = Math.max(...outline.map(([, y]) => y)) - y;
+      return {
+        id: id(input.key), name: input.name, role: input.role,
+        floor, elevation, height, planBuilding: group || input.group || "", sourcePage: level.page,
+        outline, x, y, width, depth,
+        ...(input.anchor && { routeAnchor: toWorld(input.anchor) }),
+        ...(input.bays && { bays: input.bays.map(([px, py, w, d, number, back]) => {
+          const [x, y] = toWorld([px, py]);
+          return { x, y, width: w / reference.pixelsPerMetre, depth: d / reference.pixelsPerMetre, number, back };
+        }) }),
+      };
+    });
+    const walls = mergePlanWalls(rooms, floor, group);
+    const wallFrames = walls.map(wall => ({
+      wall, frame: segmentFrame([wall.start.x, wall.start.y], [wall.end.x, wall.end.y]),
+    }));
+    const neighbour = point => rooms.find(room => roomContains(room, point))?.id ?? null;
+    const openings = plan.openings.map(input => {
+      const a = id(input.roomA);
+      const b = id(input.roomB);
+      const width = input.width / reference.pixelsPerMetre;
+      const candidates = wallFrames.flatMap(({ wall, frame }) => {
+        const { along, distance } = frame.locate(toWorld([input.x, input.y]));
+        if (Math.abs(distance) > 0.33 || along < width / 2 - 1e-7 ||
+            along + width / 2 > frame.length + 1e-7) return [];
+        const center = { x: wall.start.x + along * frame.ux, y: wall.start.y + along * frame.uy };
+        const normal = { x: -frame.uy, y: frame.ux };
+        const across = (side, alongOffset = 0) => neighbour({
+          x: center.x + normal.x * side * 0.012 + frame.ux * alongOffset,
+          y: center.y + normal.y * side * 0.012 + frame.uy * alongOffset,
+        });
+        const orientation = across(-1) === a && across(1) === b ? 1
+          : across(1) === a && across(-1) === b ? -1 : 0;
+        if (!orientation || ![-width * 0.49, width * 0.49].every(offset =>
+          across(-orientation, offset) === a && across(orientation, offset) === b,
+        )) return [];
+        return [{ wallId: wall.id, distance: Math.abs(distance), center,
+          normal: { x: normal.x * orientation, y: normal.y * orientation } }];
+      }).sort((a, b) => a.distance - b.distance);
+      const candidate = candidates[0];
+      if (!candidate) throw new Error(`${reference.title}, niveau ${floor} ${group}, ouvrant ${input.key}`);
+      const { distance, ...geometry } = candidate;
+      const openingHeight = input.height ?? (input.kind === "window" ? 1.1 : input.kind === "ramp" ? 2.1 : 2);
+      return {
+        id: id(`opening-${input.key}`), name: input.name, kind: input.kind,
+        floor, planBuilding: group, a, b, ...geometry, width, height: openingHeight,
+        sill: input.kind === "window" ? 0.9 : 0, fraction: input.fraction ?? 0,
+        leakageArea: 0,
+        ...(input.kind === "door" && (input.sliding ? { sliding: true } : { swingInto: b ?? a })),
+        ...(input.permanentlyOpen && { permanentlyOpen: true }),
+      };
+    });
+    return { rooms, walls, openings };
+  }
+
+  const isCellarSpace = room => room.role === "cellar" || room.role === "cellar-corridor";
+
+  function addCellarPartitions(scenario) {
+    const { rooms, walls, openings } = scenario.building;
+    const cellarRooms = rooms.filter(isCellarSpace);
+    for (const wall of walls) {
+      const floor = R(wall);
+      const neighbors = cellarRooms.filter(room => R(room) === floor);
+      if (neighbors.length < 2) continue;
+      const frame = segmentFrame([wall.start.x, wall.start.y], [wall.end.x, wall.end.y]);
+      const normal = { x: frame.uy === 0 ? 0 : -frame.uy, y: frame.ux };
+      const occupied = openings.filter(opening => opening.wallId === wall.id).map(opening => {
+        const { along } = frame.locate([opening.center.x, opening.center.y]);
+        return [along - opening.width / 2, along + opening.width / 2];
+      });
+      // Split the merged wall at room boundaries and openings before checking both sides.
+      const cuts = [0, frame.length, ...occupied.flat()];
+      for (const room of neighbors) {
+        for (const vertex of roomOutline(room)) {
+          const { along, distance } = frame.locate(vertex);
+          if (Math.abs(distance) < 1e-6 && along > 0 && along < frame.length) cuts.push(along);
+        }
+      }
+      cuts.sort((a, b) => a - b);
+      for (let index = 1; index < cuts.length; index++) {
+        const from = cuts[index - 1];
+        const to = cuts[index];
+        const width = to - from;
+        const mid = (from + to) / 2;
+        if (width < 0.1 || occupied.some(([start, end]) => mid > start && mid < end)) continue;
+        const center = { x: wall.start.x + mid * frame.ux, y: wall.start.y + mid * frame.uy };
+        const [a, b] = [-1, 1].map(side => neighbors.find(room => roomContains(room, {
+          x: center.x + normal.x * side * 0.012,
+          y: center.y + normal.y * side * 0.012,
+        })));
+        if (!a || !b || a.id === b.id || (a.role !== "cellar" && b.role !== "cellar")) continue;
+        openings.push({
+          id: _1(scenario, "cellar-partition"), name: "Cloison de cave en bois à claire-voie",
+          kind: "partition", floor, planBuilding: wall.planBuilding, wallId: wall.id,
+          center, normal, a: a.id, b: b.id, width, height: Math.min(a.height, b.height, 2),
+          sill: 0, fraction: 1, porosity: CELLAR_POROSITY, leakageArea: 0,
+        });
+      }
+    }
+  }
+
+  function addFerrajoRoofVent(scenario) {
+    const { rooms, openings } = scenario.building;
+    const floor = 2;
+    const planBuilding = "A";
+    const stairId = planId(floor, planBuilding, "stair");
+    const stair = rooms.find(room => room.id === stairId && R(room) === floor && room.planBuilding === planBuilding);
+    if (!stair) return;
+
+    const id = planId(floor, planBuilding, "opening-roof");
+    if (!openings.some(opening => opening.id === id ||
+      (opening.kind === "roof" && [opening.a, opening.b].includes(stairId)))) {
+      const [x, y] = stair.routeAnchor ?? [stair.x + stair.width / 2, stair.y + stair.depth / 2];
+      const center = { x, y };
+      if (!roomContains(stair, center)) return;
+      const height = Math.min(1, stair.height);
+      openings.push({
+        id, name: "Exutoire en toiture · Bâtiment A · R+2", kind: "roof", floor, planBuilding,
+        wallId: "", center, width: 1, height, sill: stair.height - height,
+        a: stairId, b: null, normal: { x: 0, y: -1 }, fraction: 0, leakageArea: 0,
+        rise: stair.height / 2,
+      });
+    }
+
+    const assumptions = scenario.planSource?.assumptions;
+    if (!Array.isArray(assumptions)) return;
+    const previous = assumptions.indexOf("Les coupoles des cages au R+2 ne sont pas considérées comme exutoires, leur ouvrabilité n’étant pas précisée.");
+    if (previous !== -1) assumptions.splice(previous, 1, "L’ouvrabilité des coupoles des cages au R+2 est inconnue.");
+    const note = "L’exutoire d’exercice dans la cage A au R+2 mesure 1 m² dans le plan type.";
+    if (!assumptions.includes(note)) assumptions.push(note);
+  }
+
+  function createResidentialScenario(referenceId, situation = "isolated") {
+    const reference = residentialPlans[referenceId];
+    const scenario = R1(presetById(referenceId).title, undefined, reference.objectives.join(" "));
+    scenario.residentialPlan = referenceId;
+    scenario.planSource = {
+      reference: reference.source, assumptions: [...reference.assumptions, cellarPartitionNote],
+      connections: "Sections des marches et des gaines, développés et résistances estimés pour le réseau de ventilation.",
+    };
+    scenario.situation = situation;
+    scenario.combustionMode = "oxygen-limited";
+    for (const profile of reference.floors) {
+      const level = buildPlanLevel(reference, profile);
+      for (const key of ["rooms", "walls", "openings"]) scenario.building[key].push(...level[key]);
+    }
+    if (referenceId === "ferrajo") addFerrajoRoofVent(scenario);
+    addCellarPartitions(scenario);
+    const rooms = new Map(scenario.building.rooms.map(room => [room.id, room]));
+    const routeFloorLabel = floor => referenceId === "moliere" ? planFloorLabel(scenario, floor) : Xt(floor);
+    for (const route of reference.routes) {
+      const stops = route.stops.map(([floor, key, group = ""]) => rooms.get(planId(floor, group, key)));
+      const clearance = route.type === "stair" ? [1.2, 2]
+        : route.type === "car-lift" ? [2.25, 2.1] : [1.2, 1.4];
+      const stopCenter = room => {
+        const [x, y] = room.routeAnchor ?? [room.x + room.width / 2, room.y + room.depth / 2];
+        return {x, y};
+      };
+      for (let index = 1; index < stops.length; index++) {
+        const lower = stops[index - 1];
+        const upper = stops[index];
+        const center = stopCenter(lower);
+        const upperCenter = stopCenter(upper);
+        const rise = upper.elevation - lower.elevation;
+        const runM = Math.hypot(
+          center.x - upperCenter.x, center.y - upperCenter.y,
+          rise * (route.type === "stair" ? 1.25 : 1),
+        );
+        const width = clearance[0];
+        const height = clearance[1];
+        const hydraulicDiameter = 2 * width * height / (width + height);
+        scenario.building.openings.push({
+          id: planId(lower.floor, "", `route-${route.key}`),
+          kind: "vertical", route: route.type,
+          name: `${route.name} · ${routeFloorLabel(lower.floor)} ↔ ${routeFloorLabel(upper.floor)}`,
+          floor: lower.floor, planBuilding: lower.planBuilding, wallId: "",
+          a: lower.id, b: upper.id, center, upperCenter,
+          normal: {x:0,y:-1}, width, height, sill: 0, fraction: 1, leakageArea: 0,
+          rise, runM, lossFactor: 1 + (route.type === "stair" ? 2 : 0.5) + 0.35 * runM / hydraulicDiameter,
+        });
+      }
+    }
+    const [floor, key, point] = reference.fire;
+    const [x, y] = planTransform(reference, reference.floors.find(item => item.floor === floor), point);
+    scenario.fires.push({
+      id: "fire-1", roomId: planId(floor, "", key), floor, position: { x,y },
+      powerKW: 1800, smokeGPS: 1.08, fuelMJ: 900, delay: 0, active: true,
+    });
+    const opening = (floor, group, key) =>
+      scenario.building.openings.find(item => item.id === planId(floor, group, `opening-${key}`));
+    if (situation !== "isolated") opening(floor, "", reference.access).fraction = 1;
+    if (situation === "ventilation") {
+      const isFerrajo = referenceId === "ferrajo";
+      const target = isFerrajo ? opening(-1, "", "ramp-out") : opening(-2, "", "car-lift-door");
+      if (isFerrajo) opening(0, "A", "outside").fraction = 1;
+      else {
+        opening(0, "", "north-entrance").fraction = 1;
+        opening(-1, "", "car-lift-door").fraction = 1;
+      }
+      target.fraction = 1;
+      const fan = Da(scenario, {
+        x: target.center.x - target.normal.x * 1.5,
+        y: target.center.y - target.normal.y * 1.5,
+      }, target.floor, "mt236");
+      fan.angle = (Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI + 360) % 360;
+      scenario.fans.push(fan);
+    }
+    return scenario;
+  }
+
+  function withStartingSituations(preset, {
+    fireDoorId, fireObjective, startLabel = "A · Portes fermées, sans foyer",
+    exerciseLabel, configureExercise, defaultToExercise = false,
+  } = {}) {
+    const start = `${preset.id}-start`;
+    const exercise = `${preset.id}-fire`;
+    return {
+      ...preset,
+      exerciseSituation: exercise,
+      situations: {
+        [start]: { label: startLabel },
+        [exercise]: { label: exerciseLabel ?? (fireDoorId ? "B · Foyer et porte ouverte" : "B · Foyer et ventilateur") },
+      },
+      create(situation = defaultToExercise ? exercise : start) {
+        const scenario = preset.create();
+        const hasFire = situation === exercise;
+        scenario.combustionMode = "oxygen-limited";
+        scenario.situation = situation;
+        if (hasFire && !fireDoorId) {
+          configureExercise?.(scenario);
+          return scenario;
+        }
+        scenario.objective = hasFire ? fireObjective
+          : "Placer un foyer ou un ventilateur et régler les ouvrants.";
+        scenario.fans = [];
+        if (!hasFire) scenario.fires = [];
+        for (const opening of scenario.building.openings) {
+          if (opening.kind === "door")
+            opening.fraction = hasFire && opening.id === fireDoorId ? 1 : 0;
+        }
+        return scenario;
+      },
+    };
+  }
+
+  const numberedScenarioTitle = (number, title) => `${String(number).padStart(2, "0")} · ${title}`;
+  const apartmentPreset = withStartingSituations({
+    id: "apartment",
+    title: "Appartement — initiation",
+    create: () => {
+      const scenario = Bi();
+      scenario.name = "Appartement · initiation";
+      scenario.difficulty = 1;
+      scenario.fires[0].powerKW = 500;
+      scenario.fires[0].smokeGPS = 0.3;
+      return scenario;
+    },
+  }, {
+    fireDoorId: "d-bedroom",
+    fireObjective: "Observer la propagation des fumées de la chambre 1 vers le couloir.",
+  });
+  const propaneCoReference = "https://github.com/firemodels/fds/blob/master/Manuals/FDS_User_Guide/FDS_User_Guide.tex#L4839-L4845";
+  // Convert the FDS example's 0.02 kg CO/kg fuel and 46,460 kJ/kg to g CO/kJ.
+  const propaneCoGPerKJ = 1000 * 0.02 / 46460;
+  function createPropaneCoSource(fire) {
+    return {
+      fireId: fire.id,
+      emissionGPerS: fire.powerKW * propaneCoGPerKJ,
+      reference: `Guide NIST FDS, exemple propane. Rendement post-flamme de 0,02 kg/kg et chaleur de combustion de 46 460 kJ/kg. Débit de CO fixe calculé pour une puissance de référence de ${fire.powerKW} kW. ${propaneCoReference}`,
+    };
+  }
   var Yi = [
-    {
-      id: "apartment",
-      title: "01 · Appartement — initiation",
-      create: () => {
-        let t = Bi();
-        return (
-          (t.difficulty = 1),
-          (t.fires[0].powerKW = 500),
-          (t.fires[0].smokeGPS = 0.3),
-          (t.objective =
-            "Créer des foyers et ventilateurs puis tester une fenêtre d’extraction."),
-          (t.fans = []),
-          t
-        );
+    apartmentPreset,
+    ...[
+      [true, false, 3, "Cage cloisonnée · sans toiture"],
+      [true, true, 4, "Cage cloisonnée · avec exutoire"],
+      [false, false, 5, "Cage ouverte · sans exutoire"],
+      [false, true, 6, "Cage ouverte · avec exutoire"],
+    ].map(([partitioned, roof, difficulty, title]) => withStartingSituations({
+      id: `housing-${partitioned}-${roof}`,
+      title,
+      create: () => Vb(partitioned, roof, difficulty),
+    }, roof ? undefined : {
+      fireDoorId: "inside-west-0-bed",
+      fireObjective: "Observer la propagation des fumées de la chambre A vers le séjour et le hall de l’appartement au RDC.",
+    })),
+    ...[[1, 7], [3, 9]].map(([levels, difficulty]) => withStartingSituations({
+      id: `parking-${levels}-false`,
+      title: `Parking ${levels} ${levels === 1 ? "niveau" : "niveaux"} · accès commun`,
+      create: () => Xb(levels, difficulty),
+    }, {
+      startLabel: "A · Cages fermées, sans foyer",
+      exerciseLabel: "B · Foyer et cage A ouverte",
+      configureExercise(scenario) {
+        scenario.fans = scenario.fans.filter(fan => R(fan) !== -1);
+        for (const opening of scenario.building.openings) {
+          if (opening.kind === "door" && opening.id.startsWith("door-a-")) opening.fraction = 1;
+          if (levels === 1 && isGarageDoor(opening)) opening.fraction = 0;
+        }
+        scenario.objective = levels === 1
+          ? "Observer les fumées vers la cage A avec la porte de garage fermée."
+          : "Observer les fumées dans la cage A avec ses portes ouvertes à tous les niveaux.";
       },
-    },
-    {
-      id: "apartment-exit",
-      title: "02 · Appartement — extraction ouverte",
-      create: () => {
-        let t = Yi[0].create();
-        return (
-          t.fans.push(Da(t, { x: 11, y: 11.7 }, 0)),
-          (t.difficulty = 2),
-          (t.name = "Appartement · exutoire ouvert"),
-          (t.objective =
-            "Comparer le débit traversant avec la fenêtre de la chambre ouverte et tester plusieurs ventilateurs."),
-          (t.fires[0].powerKW = 800),
-          (t.fires[0].smokeGPS = 0.45),
-          (t.building.openings.find((e) => e.id === "w-bedroom").fraction = 1),
-          t
-        );
-      },
-    },
-    ...[!0, !1].flatMap((t, e) =>
-      [!1, !0].map((n, l) => ({
-        id: `housing-${t}-${n}`,
-        title: `0${3 + e * 2 + l} · Cage ${t ? "cloisonnée" : "ouverte"} · ${n ? "toiture ouverte" : "sans toiture"}`,
-        create: () => Vb(t, n, 3 + e * 2 + l),
-      })),
-    ),
-    ...[1, 3].flatMap((t, e) =>
-      [!1, !0].map((n, l) => ({
-        id: `parking-${t}-${n}`,
-        title: `${7 + e * 2 + l} · Parking ${t} ${t === 1 ? "niveau" : "niveaux"} · ${n ? "accès séparés" : "accès commun"}`,
-        create: () => Xb(t, n, 7 + e * 2 + l),
-      })),
-    ),
-  ];
-  var Ft = Pt(He(), 1);
-  function Y1({ scenario: t, state: e, floor: n, onFloor: l }) {
-    let a = [...new Set(t.building.rooms.map(R))].sort((f, h) => h - f),
-      i = t.building.openings.find((f) => f.kind === "roof"),
-      u = t.building.openings.filter((f) => f.kind === "lightwell"),
-      o = (f) =>
-        f.reduce((h, r) => h + e.rooms[r.id].massG, 0) /
-        Math.max(
-          0.01,
-          f.reduce((h, r) => h + _l(r), 0),
-        );
-    return (0, Ft.jsxs)("div", {
-      className: "section-view",
+    })),
+    ...Object.entries(residentialPlans).map(([id, reference]) => ({
+      id, title: reference.title, situations: residentialSituations,
+      create: situation => createResidentialScenario(id, situation),
+    })),
+    ...Object.entries(thermalStudies).map(([id, study]) => withStartingSituations({
+      id,
+      title: study.title,
+      create: () => createThermalStudy(id),
+    }, { exerciseLabel: "B · Essai de référence", defaultToExercise: true })),
+  ].map((preset, index) => ({
+    ...preset, number: index + 1, title: numberedScenarioTitle(index + 1, preset.title),
+  }));
+  const presetById = id => Yi.find(preset => preset.id === id);
+  function startingPresetFor(scenario) {
+    const reference = scenario.residentialPlan ?? scenario.thermalStudy;
+    if (reference) return presetById(reference);
+    if (typeof scenario.situation !== "string") return;
+    return Yi.find(preset => preset.exerciseSituation &&
+      hasOwnKey(preset.situations, scenario.situation));
+  }
+  function presetsForMode(mode) {
+    return Yi.filter(({ id }) =>
+      hasOwnKey(thermalStudies, id) === (mode === "expert"),
+    );
+  }
+  function buildingSectionLayout({ rooms, openings }) {
+    const caves = connectedCellarGroups({ rooms, openings });
+    const cellarRoomIds = new Set(caves.flatMap(group => group.rooms.map(room => room.id)));
+    const volumes = [
+      ...rooms.filter(room => !cellarRoomIds.has(room.id)).map(room => ({ anchor: room, name: room.name, rooms: [room] })),
+      ...caves,
+    ];
+    const volumesByLevel = new Map();
+    for (const volume of volumes) {
+      const level = R(volume.anchor);
+      if (!volumesByLevel.has(level)) volumesByLevel.set(level, []);
+      volumesByLevel.get(level).push(volume);
+    }
+    const volumesPerLevel = Math.max(...Array.from(volumesByLevel.values(), items => items.length));
+    const spreadAcrossPlan = volumesPerLevel > 4;
+    const columnCount = spreadAcrossPlan ? 3 : volumesPerLevel;
+    const left = Math.min(...rooms.map(room => room.x));
+    const width = Math.max(...rooms.map(room => room.x + room.width)) - left;
+    const centreX = ({ anchor }) => anchor.x + anchor.width / 2;
+    const centreY = ({ anchor }) => anchor.y + anchor.depth / 2;
+    const destinationColumns = new Map();
+
+    const levels = Array.from(volumesByLevel, ([level, levelVolumes]) => {
+      const columns = Array.from({ length: columnCount }, () => ({ volumes: [], links: [] }));
+      levelVolumes.sort(spreadAcrossPlan
+        ? (a, b) => centreY(a) - centreY(b) || centreX(a) - centreX(b)
+        : (a, b) => centreX(a) - centreX(b) || centreY(a) - centreY(b));
+      levelVolumes.forEach((volume, index) => {
+        // Complex floors share three plan bands so vertically connected rooms stay aligned.
+        const columnIndex = spreadAcrossPlan
+          ? Math.min(columnCount - 1, Math.floor((centreX(volume) - left) / width * columnCount))
+          : index;
+        const column = columns[columnIndex];
+        column.volumes.push(volume);
+        for (const room of volume.rooms) destinationColumns.set(room.id, { column, room });
+      });
+      return { level, columns };
+    }).sort((a, b) => b.level - a.level);
+
+    for (const opening of openings) {
+      if (opening.kind !== "vertical") continue;
+      const destination = destinationColumns.get(opening.b);
+      if (!destination) continue;
+      const { column, room } = destination;
+      const name = room.role === "parking" ? "Rampe"
+        : opening.route ? opening.name.split(" · ")[0] : room.name;
+      column.links.push({ opening, name });
+    }
+    return { levels, columnCount };
+  }
+
+  function BuildingSection({ scenario, snapshot, floor, selectedRoomId, onFloor, onRoom, parkingSection }) {
+    const { building } = scenario;
+    const { levels, columnCount } = (0, tt.useMemo)(() => buildingSectionLayout(building), [building]);
+    const panel = (0, tt.useRef)(null);
+    (0, tt.useLayoutEffect)(() => {
+      const view = panel.current;
+      const active = view.querySelector(".section-level.active");
+      if (!active) return;
+      const bounds = view.getBoundingClientRect();
+      const row = (active.querySelector(".section-volume:focus") ?? active.firstElementChild).getBoundingClientRect();
+      if (row.top < bounds.top || row.bottom > bounds.bottom) view.scrollTop += row.top - bounds.top - 4;
+    }, [floor]);
+
+    const roof = building.openings.find(opening => opening.kind === "roof");
+    const lightwells = building.openings.filter(opening => opening.kind === "lightwell");
+    const lightwellLevels = levels.filter(({ level }) =>
+      lightwells.some(opening => R(opening) === level)).map(({ level }) => Xt(level));
+    const flowById = new Map(snapshot.flows.map(flow => [flow.id, flow]));
+    return (0, d.jsxs)("div", {
+      className: `section-view${parkingSection ? " parking-section" : ""}`,
+      style: { "--section-column-count": columnCount },
+      "data-column-count": columnCount,
       role: "region",
       "aria-label": "Coupe du bâtiment",
       children: [
-        (0, Ft.jsx)("strong", { children: "Coupe du bâtiment" }),
-        (0, Ft.jsx)("span", {
-          className: "section-subtitle",
-          children: "Schéma · concentrations moyennes",
+        (0, d.jsxs)("div", {
+          className: "section-heading",
+          children: [
+            (0, d.jsx)("strong", { children: "Coupe du bâtiment" }),
+            (0, d.jsx)("span", {
+              className: "section-subtitle",
+              children: "Volumes de gauche à droite selon le plan",
+            }),
+            (0, d.jsx)("div", {
+              className: "section-roof",
+              style: roof ? { color: openingStateColour(roof) } : undefined,
+              children: roof
+                ? `Exutoire ${roof.fraction > 0 ? "ouvert" : "fermé"}${roof.planBuilding ? ` · Bâtiment ${roof.planBuilding} · ${Xt(R(roof))}` : ""}`
+                : lightwells.length
+                  ? `${lightwells.length} sauts-de-loup sur ${lightwellLevels.join(", ")}`
+                  : "Sans ouvrant en toiture",
+            }),
+          ],
         }),
-        (0, Ft.jsx)("div", {
-          className: "section-roof",
-          children: i
-            ? `Toiture ${i.fraction > 0 ? "ouverte" : "fermée"}`
-            : u.length
-              ? `${u.length} sauts-de-loup sur S1`
-              : "Sans ouvrant en toiture",
-        }),
-        a.map((f) => {
-          let h = t.building.rooms.filter((g) => R(g) === f),
-            r = h.filter((g) => g.role !== "stair"),
-            s = [
-              ...(r.length
-                ? [{ name: `Volumes (${r.length})`, rooms: r }]
-                : []),
-              ...h
-                .filter((g) => g.role === "stair")
-                .map((g) => ({
-                  name: g.name === "Cage d’escalier" ? "Escalier" : g.name,
-                  rooms: [g],
-                })),
-            ],
-            m = t.building.openings.filter(
-              (g) =>
-                g.kind === "vertical" &&
-                t.building.rooms.find((S) => S.id === g.b)?.floor === f,
-            );
-          return (0, Ft.jsxs)(
-            "div",
-            {
-              children: [
-                (0, Ft.jsxs)("div", {
-                  className: `section-level ${f === n ? "active" : ""}`,
-                  children: [
-                    (0, Ft.jsx)("button", {
-                      onClick: () => l(f),
-                      "aria-label": `Afficher ${Xt(f)}`,
-                      children: Xt(f),
-                    }),
-                    (0, Ft.jsx)("div", {
-                      children: s.map((g) => {
-                        let S = o(g.rooms);
-                        return (0, Ft.jsxs)(
-                          "span",
-                          {
-                            style: {
-                              background: `rgba(80,80,84,${Math.min(0.65, S * 3)})`,
-                            },
-                            title: g.rooms.map((T) => T.name).join(", "),
-                            children: [
-                              g.name,
-                              (0, Ft.jsxs)("small", {
-                                children: [Math.round(S * 1e3), " mg/m³"],
-                              }),
-                            ],
-                          },
-                          g.name,
-                        );
-                      }),
-                    }),
-                  ],
-                }),
-                m.length > 0 &&
-                  (0, Ft.jsx)("div", {
-                    className: "section-links",
-                    children: m.map((g) => {
-                      let S = e.flows.find((C) => C.id === g.id),
-                        T = S?.net ?? 0;
-                      return (0, Ft.jsxs)(
-                        "span",
-                        {
-                          title: `${g.name} : ${Math.round(Math.abs(T) * 3600)} m³/h nets, ${Math.round((S?.exchange ?? 0) * 3600)} m³/h échangés/sens`,
-                          children: [
-                            Math.abs(T) > 0.005 ? (T > 0 ? "↑" : "↓") : "↕",
-                            " ",
-                            Math.round(
-                              (Math.abs(T) + (S?.exchange ?? 0)) * 3600,
-                            ),
-                            " m³/h",
-                          ],
-                        },
-                        g.id,
-                      );
-                    }),
+        (0, d.jsx)("div", {
+          className: "section-levels",
+          ref: panel,
+          children: levels.map(({ level, columns }) => (0, d.jsxs)("div", {
+            children: [
+              (0, d.jsxs)("div", {
+                className: `section-level${level === floor ? " active" : ""}`,
+                children: [
+                  (0, d.jsx)("button", {
+                    className: "section-floor",
+                    type: "button",
+                    onClick: () => onFloor(level),
+                    "aria-pressed": level === floor,
+                    "aria-label": `Afficher ${planFloorLabel(scenario, level)}`,
+                    children: scenario.residentialPlan && level === 6 ? "Att." : Xt(level),
                   }),
-              ],
-            },
-            f,
-          );
+                  (0, d.jsx)("div", {
+                    className: "section-columns",
+                    children: columns.map(({ volumes }, columnIndex) => (0, d.jsx)("div", {
+                      className: "section-column",
+                      children: volumes.map(({ anchor, name, rooms }) => {
+                        const concentration = rooms.length === 1 ? snapshot.rooms[anchor.id].concentration
+                          : rooms.reduce((mass, room) => mass + snapshot.rooms[room.id].massG, 0) /
+                            rooms.reduce((volume, room) => volume + roomVolume(room), 0);
+                        const reading = smokeConcentrationLabel(concentration);
+                        const label = anchor.planBuilding && name === anchor.name ? `${name} · Bât. ${anchor.planBuilding}` : name;
+                        return (0, d.jsxs)("button", {
+                          className: "section-volume",
+                          type: "button",
+                          onClick: () => onRoom(anchor.id),
+                          "aria-pressed": floor === level && rooms.some(room => room.id === selectedRoomId),
+                          "aria-label": `${label}, ${Xt(level)}, ${reading}`,
+                          title: label,
+                          style: { backgroundColor: `rgba(80,80,84,${Math.min(0.48, concentration * 3)})` },
+                          children: [
+                            name,
+                            (0, d.jsx)("small", { children: reading }),
+                          ],
+                        }, anchor.id);
+                      }),
+                    }, columnIndex)),
+                  }),
+                ],
+              }),
+              columns.some(({ links }) => links.length > 0) && (0, d.jsx)("div", {
+                className: "section-columns section-links",
+                children: columns.map(({ links }, columnIndex) => (0, d.jsx)("div", {
+                  className: "section-column",
+                  children: links.map(({ opening, name }) => {
+                    const flow = flowById.get(opening.id);
+                    const net = flow?.net ?? 0;
+                    const exchange = flow?.exchange ?? 0;
+                    const direction = Math.abs(net) > 0.005 ? (net > 0 ? "↑" : "↓") : "↕";
+                    const value = Math.round((Math.abs(net) + exchange) * 3600);
+                    return (0, d.jsxs)("span", {
+                      title: `${opening.name} · ${Math.round(Math.abs(net) * 3600)} m³/h nets · ${Math.round(exchange * 3600)} m³/h échangés/sens`,
+                      className: Math.abs(net) > 0.005 || exchange > 0.005
+                        ? flow.mechanical ? "mechanical-flow" : "natural-flow"
+                        : undefined,
+                      children: [(0, d.jsx)("b", { children: name }), `${direction} ${value} m³/h`],
+                    }, opening.id);
+                  }),
+                }, columnIndex)),
+              }),
+            ],
+          }, level)),
         }),
-        (0, Ft.jsx)("div", {
+        (0, d.jsx)("div", {
           className: "section-note",
-          children: "Niveau en rouge : plan affiché · ↕ échanges",
+          children: "↕ Échanges entre deux niveaux",
         }),
       ],
     });
   }
   function jt(t, e, n = 0) {
     return t.building.rooms.find(
-      (l) =>
-        R(l) === n &&
-        e.x > l.x &&
-        e.x < l.x + l.width &&
-        e.y > l.y &&
-        e.y < l.y + l.depth,
+      (l) => R(l) === n && roomContains(l, e),
     );
   }
   var Zs = (t) => (t * Math.PI) / 180,
@@ -15559,6 +16245,7 @@ Error generating stack: ` +
         !t.building.openings.some(
           (g) =>
             g.wallId === u.id &&
+            g.kind !== "partition" &&
             g.fraction > 0 &&
             (g.smokeStop ?? 0) < 1 &&
             Math.hypot(m.x - g.center.x, m.y - g.center.y) <
@@ -15595,6 +16282,7 @@ Error generating stack: ` +
           .flatMap((o) => {
             if (
               nl(o) ||
+              o.kind === "partition" ||
               R(o) !== R(e) ||
               o.fraction <= 0 ||
               (o.a !== l && o.b !== l)
@@ -15659,7 +16347,8 @@ Error generating stack: ` +
   }
   function $s(t, e, n = []) {
     let l = t.building.rooms,
-      a = (v) => (v === null ? -1 : l.findIndex((c) => c.id === v)),
+      roomIndex = new Map(l.map((room, index) => [room.id, index])),
+      a = (id) => roomIndex.get(id) ?? -1,
       i = t.environment.temperatureC,
       u = Ra(t.environment.windAngle),
       o = j1(t),
@@ -15683,8 +16372,10 @@ Error generating stack: ` +
         .filter((v) => v.a !== v.b),
       h = [...t.building.openings, ...f],
       r = h.flatMap((v) => {
+        const fraction = isPermanentlyOpen(v) ? 1 : v.fraction;
+        const porosity = v.kind === "partition" ? v.porosity : 1;
         let c =
-          (v.width * v.height * v.fraction + v.leakageArea) *
+          (v.width * v.height * fraction * porosity + v.leakageArea) *
           (1 - (v.smokeStop ?? 0));
         if (c <= 0) return [];
         let p = a(v.a),
@@ -15710,19 +16401,8 @@ Error generating stack: ` +
               : et + (v.rise ?? 1.3);
           x = (1.2 * Ks * (It - et) * ((z + w) / 2 - i)) / (i + 273.15);
         }
-        if (E?.duct) {
-          let k = E.duct,
-            L = Math.max(
-              k.length,
-              Math.hypot(
-                k.outlet.x - E.position.x,
-                k.outlet.y - E.position.y,
-                (k.floor - R(E)) * 3,
-              ),
-            );
-          ((A = (1.2 / (2 * c ** 2)) * ((0.025 * L) / nn(E) + k.bendLoss + 1)),
-            (x = 0));
-        }
+        // Ideal sleeves add no pressure loss. The fan curve is added below.
+        if (E?.duct) { A = 0; x = 0; }
         let _ = 0,
           U = o.filter((k) => k.openingId === v.id),
           q = U.reduce((k, L) => k + L.freeFlow, 0);
@@ -15730,6 +16410,7 @@ Error generating stack: ` +
           ((_ = U.reduce((k, L) => k + L.sign * L.head * L.freeFlow, 0) / q),
           (A += Math.abs(_) / q ** 2)),
           (x += _));
+        if (E?.duct && !(A > 0 && Number.isFinite(A))) return [];
         let X = E
           ? 0
           : 0.22 *
@@ -15750,25 +16431,38 @@ Error generating stack: ` +
       }),
       s = l.length,
       m = new Set(),
-      g = new Set();
+      g = new Set(),
+      mechanicallyVentilated = new Set();
+    const edgesByRoom = l.map(() => []);
+    const edgeById = new Map();
+    for (const edge of r) {
+      edgeById.set(edge.id, edge);
+      if (edge.a >= 0) edgesByRoom[edge.a].push(edge);
+      if (edge.b >= 0) edgesByRoom[edge.b].push(edge);
+    }
     for (let v = 0; v < s; v++) {
       if (g.has(v)) continue;
       let c = [v],
         p = [],
         b = !1;
+      let hasFanPressure = false;
       for (; c.length; ) {
         let z = c.pop();
         if (!g.has(z)) {
           (g.add(z), p.push(z));
-          for (let w of r)
-            if (w.a === z || w.b === z) {
-              let O = w.a === z ? w.b : w.a;
-              O < 0 ? (b = !0) : g.has(O) || c.push(O);
-            }
+          for (let w of edgesByRoom[z]) {
+            if (w.fanHead !== 0) hasFanPressure = true;
+            let O = w.a === z ? w.b : w.a;
+            O < 0 ? (b = !0) : g.has(O) || c.push(O);
+          }
         }
       }
       b || m.add(p[0]);
+      if (hasFanPressure) p.forEach((room) => mechanicallyVentilated.add(room));
     }
+    // Rooms with no conducting opening have no pressure equation to solve.
+    const pressureRooms = edgesByRoom.flatMap((edges, index) => edges.length ? [index] : []);
+    const pressureIndex = new Map(pressureRooms.map((room, index) => [room, index]));
     let S = l.map((v, c) => n[c] ?? 0),
       T = (v) => {
         let c = Array(s).fill(0);
@@ -15784,26 +16478,38 @@ Error generating stack: ` +
     for (let v = 0; v < 45; v++) {
       let c = T(S);
       if (Math.max(...c.map(Math.abs)) < 1e-8) break;
-      let p = Array.from({ length: s }, () => Array(s).fill(0));
+      const size = pressureRooms.length;
+      let p = Array.from({ length: size }, () => Array(size).fill(0));
       for (let x of r) {
         let A = kb(
           (x.a < 0 ? 0 : S[x.a]) - (x.b < 0 ? 0 : S[x.b]) + x.source,
           x.resistance,
         );
-        (x.a >= 0 && (p[x.a][x.a] += A),
-          x.b >= 0 && (p[x.b][x.b] += A),
-          x.a >= 0 && x.b >= 0 && ((p[x.a][x.b] -= A), (p[x.b][x.a] -= A)));
+        const a = pressureIndex.get(x.a);
+        const b = pressureIndex.get(x.b);
+        if (a !== undefined) p[a][a] += A;
+        if (b !== undefined) p[b][b] += A;
+        if (a !== undefined && b !== undefined) {
+          p[a][b] -= A;
+          p[b][a] -= A;
+        }
       }
-      for (let x of m) (p[x].fill(0), (p[x][x] = 1), (c[x] = S[x]));
+      for (let x of m) {
+        const index = pressureIndex.get(x);
+        if (index === undefined) continue;
+        p[index].fill(0);
+        p[index][index] = 1;
+        c[x] = S[x];
+      }
       let b = Kb(
           p,
-          c.map((x) => -x),
+          pressureRooms.map(room => -c[room]),
         ),
         z = T(S).reduce((x, A) => x + A * A, 0),
         w = 1,
         O = S;
       for (let x = 0; x < 18; x++) {
-        O = S.map((E, _) => (m.has(_) ? 0 : E + w * b[_]));
+        O = S.map((E, _) => (m.has(_) ? 0 : E + w * (b[pressureIndex.get(_)] ?? 0)));
         let A = T(O).reduce((E, _) => E + _ * _, 0);
         if (A <= z * (1 - 0.25 * w) || A < 1e-16) break;
         w /= 2;
@@ -15811,7 +16517,7 @@ Error generating stack: ` +
       S = O;
     }
     let C = h.map((v) => {
-      let c = r.find((b) => b.id === v.id);
+      let c = edgeById.get(v.id);
       if (!c)
         return {
           id: v.id,
@@ -15822,6 +16528,7 @@ Error generating stack: ` +
           ba: 0,
           exchange: 0,
           fanHead: 0,
+          mechanical: false,
         };
       let p = L1(
         (c.a < 0 ? 0 : S[c.a]) - (c.b < 0 ? 0 : S[c.b]) + c.source,
@@ -15836,6 +16543,7 @@ Error generating stack: ` +
         ba: Math.max(-p, 0) + c.exchange,
         exchange: c.exchange,
         fanHead: c.fanHead,
+        mechanical: mechanicallyVentilated.has(c.a) || mechanicallyVentilated.has(c.b),
       };
     });
     return {
@@ -15845,6 +16553,234 @@ Error generating stack: ` +
       residual: Math.max(...T(S).map(Math.abs)),
     };
   }
+  const OXYGEN_MASS_FRACTION = 0.232;
+  const AIR_DENSITY_KG_M3 = 1.2;
+  const AMBIENT_OXYGEN_KG_M3 = OXYGEN_MASS_FRACTION * AIR_DENSITY_KG_M3;
+  const AMBIENT_OXYGEN_MOLE_FRACTION = 0.2095;
+  const OXYGEN_MOLAR_MASS_G_PER_MOL = 31.9988;
+  const CO_MOLAR_MASS_G_PER_MOL = 28.0101;
+  // Match the model's ambient O₂ mass fraction to dry air at 20.95 % vol.
+  const REST_OF_AIR_MOLAR_MASS_G_PER_MOL =
+    (1 - OXYGEN_MASS_FRACTION) * OXYGEN_MOLAR_MASS_G_PER_MOL * AMBIENT_OXYGEN_MOLE_FRACTION /
+    (OXYGEN_MASS_FRACTION * (1 - AMBIENT_OXYGEN_MOLE_FRACTION));
+  const REFERENCE_AIR_MOL_PER_M3 =
+    AMBIENT_OXYGEN_KG_M3 * 1000 / OXYGEN_MOLAR_MASS_G_PER_MOL / AMBIENT_OXYGEN_MOLE_FRACTION;
+  const HEAT_KJ_PER_KG_OXYGEN = 13100;
+  const DEFAULT_FUEL_MJ = 600;
+  const MAX_FUEL_MJ = 100000;
+  const SIMULATION_STEP_SECONDS = 0.1;
+  const UPPER_LAYER_FRACTION = 0.3;
+  const LAYER_MIXING_SECONDS = 180;
+  const LAYER_EMISSIVITY = 0.8;
+  const STEFAN_BOLTZMANN_KW_M2_K4 = 5.670374419e-11;
+  const FLASHOVER_UPPER_C = 600;
+  const FLASHOVER_FLOOR_KW_M2 = 20;
+  const fuelBudgetKJ = (fire) => (fire.fuelMJ ?? DEFAULT_FUEL_MJ) * 1000;
+
+  function oxygenVolumePercent(oxygenKg, volume) {
+    // Treat the remaining gas as a dry-air balance at the engine's reference density.
+    const oxygenMassFraction = Math.min(1, Math.max(0, oxygenKg / (AIR_DENSITY_KG_M3 * volume)));
+    const oxygenMoles = oxygenMassFraction / OXYGEN_MOLAR_MASS_G_PER_MOL;
+    const remainingMoles = (1 - oxygenMassFraction) / REST_OF_AIR_MOLAR_MASS_G_PER_MOL;
+    return 100 * oxygenMoles / (oxygenMoles + remainingMoles);
+  }
+
+  function thermalReadings(room, ambientC, totalKJ, upperKJ) {
+    const heatCapacity = AIR_DENSITY_KG_M3 * 1.005 * roomVolume(room);
+    const upperC = ambientC + upperKJ / (heatCapacity * UPPER_LAYER_FRACTION);
+    const lowerC = ambientC +
+      (totalKJ - upperKJ) / (heatCapacity * (1 - UPPER_LAYER_FRACTION));
+    // View factor from the centre of the floor to the rectangular layer above.
+    const distance = room.height * (1 - UPPER_LAYER_FRACTION);
+    const x = room.width / (2 * distance);
+    const y = room.depth / (2 * distance);
+    const sx = Math.hypot(1, x);
+    const sy = Math.hypot(1, y);
+    const viewFactor = (2 / Math.PI) *
+      (x / sx * Math.atan(y / sx) + y / sy * Math.atan(x / sy));
+    const floorFluxKWm2 = viewFactor * LAYER_EMISSIVITY * STEFAN_BOLTZMANN_KW_M2_K4 *
+      Math.max(0, (upperC + 273.15) ** 4 - (lowerC + 273.15) ** 4);
+    return {
+      upperC,
+      lowerC,
+      floorFluxKWm2,
+      flashoverIndicatorsReached:
+        upperC >= FLASHOVER_UPPER_C && floorFluxKWm2 >= FLASHOVER_FLOOR_KW_M2,
+    };
+  }
+
+  function initializeCombustion(rooms) {
+    const oxygen = rooms.map((room) => roomVolume(room) * AMBIENT_OXYGEN_KG_M3);
+    return {
+      oxygen,
+      initialOxygenKg: oxygen.reduce((total, mass) => total + mass, 0),
+      suppliedOxygenKg: 0,
+      exhaustedOxygenKg: 0,
+      consumedOxygenKg: 0,
+      fuelUsedKJ: new Map(),
+      lastStep: new Map(),
+      upperHeatKJ: rooms.map(() => 0),
+    };
+  }
+
+  function burnFires(
+    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, emitCO,
+  ) {
+    // Allocate the same fraction of the remaining oxygen to each competing fire.
+    const oxygenRatios = state.oxygen.map((mass, index) =>
+      Math.min(1, mass / (volumes[index] * AMBIENT_OXYGEN_KG_M3)),
+    );
+    const oxygenDemand = volumes.map(() => 0);
+    const requests = [];
+    for (const fire of fires) {
+      const activeSeconds = Math.max(0, start + duration - Math.max(start, fire.delay));
+      if (!fire.active || !activeSeconds || fire.powerKW === 0) continue;
+      const room = roomIndices.get(fire.roomId);
+      const usedEnergy = state.fuelUsedKJ.get(fire.id) ?? 0;
+      const remainingEnergy = Math.max(0, fuelBudgetKJ(fire) - usedEnergy);
+      const oxygenRatio = oxygenRatios[room];
+      // Illustrative response with no universal extinction threshold.
+      const requestedEnergy = Math.min(
+        remainingEnergy,
+        fire.powerKW * activeSeconds * oxygenRatio ** 2,
+      );
+      oxygenDemand[room] += requestedEnergy / HEAT_KJ_PER_KG_OXYGEN;
+      requests.push({ fire, room, oxygenRatio, usedEnergy, requestedEnergy });
+    }
+    let emitted = 0;
+    for (const request of requests) {
+      const { fire, room, oxygenRatio, usedEnergy, requestedEnergy } = request;
+      const demand = oxygenDemand[room];
+      if (!demand || !requestedEnergy) continue;
+      const energy = requestedEnergy * Math.min(1, state.oxygen[room] / demand);
+      const oxygenUsed = energy / HEAT_KJ_PER_KG_OXYGEN;
+      // The illustrative smoke yield per unit of heat increases as oxygen falls.
+      const smokeMass = fire.smokeGPS * (energy / fire.powerKW) * (2 - oxygenRatio);
+      emitted += smokeMass;
+      state.fuelUsedKJ.set(fire.id, usedEnergy + energy);
+      state.consumedOxygenKg += oxygenUsed;
+      if (energy > 0) emitCO(fire, room, energy / fire.powerKW);
+      smoke[room] += smokeMass;
+      heat[room] += energy * 0.2;
+      upperHeat[room] += energy * 0.2;
+      const previous = state.lastStep.get(fire.id);
+      state.lastStep.set(fire.id, {
+        energyKJ: (previous?.energyKJ ?? 0) + energy,
+        smokeG: (previous?.smokeG ?? 0) + smokeMass,
+      });
+    }
+    for (let room = 0; room < volumes.length; room++) {
+      state.oxygen[room] = Math.max(0, state.oxygen[room] - oxygenDemand[room]);
+    }
+    return emitted;
+  }
+
+  const MAX_DETECTORS = 20;
+  const CO_RESIDENT_CRITERION_PPM = 20;
+
+  function detectorSegmentStatus(segment) {
+    if (segment.latest.criterion === "indisponible") return "indisponible";
+    if (segment.latest.criterion === "au-seuil-ou-au-dessus")
+      return segment.firstCrossing ? "remontée-au-seuil" : "seuil-non-atteint";
+    if (segment.firstCrossing) return "seuil-atteint";
+    return segment.peakCOPPM >= CO_RESIDENT_CRITERION_PPM ? "franchissement-indéterminé" : "déjà-sous-le-seuil";
+  }
+
+  class DetectorExerciseHistory {
+    sessions = [];
+    active = new Map();
+
+    configure(scenario, timeS, gasReadings) {
+      const detectors = scenario.detectors ?? [];
+      if (!detectors.length && !this.active.size) return;
+      const current = new Map();
+      for (const detector of detectors) {
+        const room = jt(scenario, detector.position, R(detector));
+        const roomIndex = scenario.building.rooms.indexOf(room);
+        const previous = this.active.get(detector.id);
+        const session = previous?.session ?? {
+          exerciseId: this.sessions.length + 1,
+          detectorId: detector.id,
+          segments: [],
+        };
+        if (!previous) this.sessions.push(session);
+        let segment = previous?.segment;
+        if (!segment || segment.roomId !== (room?.id ?? null) || segment.floor !== R(detector)) {
+          if (segment) segment.endS = timeS;
+          segment = {
+            roomId: room?.id ?? null, roomName: room?.name ?? null, floor: R(detector),
+            startS: timeS, endS: timeS,
+            startPosition: { ...detector.position }, endPosition: { ...detector.position },
+            peakCOPPM: null, firstCrossing: null, crossings: [], samples: [],
+            aboveSinceS: null,
+          };
+          session.segments.push(segment);
+        }
+        segment.endPosition = { ...detector.position };
+        current.set(detector.id, { session, segment, roomIndex });
+      }
+      for (const [id, tracker] of this.active) {
+        if (!current.has(id)) tracker.segment.endS = timeS;
+      }
+      this.active = current;
+      this.sample(timeS, gasReadings);
+    }
+
+    sample(timeS, gasReadings) {
+      for (const { segment, roomIndex } of this.active.values()) {
+        const readings = roomIndex < 0 ? {} : gasReadings(roomIndex);
+        const coPPM = readings.coPPM ?? null;
+        const oxygenVolumePercent = readings.oxygenVolumePercent ?? null;
+        const criterion = coPPM === null ? "indisponible"
+          : coPPM < CO_RESIDENT_CRITERION_PPM ? "sous-le-seuil" : "au-seuil-ou-au-dessus";
+        segment.endS = timeS;
+        if (coPPM !== null) segment.peakCOPPM = Math.max(segment.peakCOPPM ?? 0, coPPM);
+        if (criterion === "au-seuil-ou-au-dessus") {
+          segment.aboveSinceS ??= timeS;
+        } else {
+          if (criterion === "sous-le-seuil" && segment.aboveSinceS !== null) {
+            const crossing = {
+              startS: segment.aboveSinceS,
+              reachedS: timeS,
+              elapsedS: Number((timeS - segment.aboveSinceS).toFixed(6)),
+            };
+            segment.firstCrossing ??= crossing;
+            segment.crossings.push(crossing);
+          }
+          segment.aboveSinceS = null;
+        }
+        const samples = segment.samples;
+        const previous = samples[samples.length - 1];
+        const sample = { timeS, coPPM, oxygenVolumePercent, h2sPPM: null, exLELPercent: null, criterion };
+        segment.latest = sample;
+        if (previous?.timeS === timeS) {
+          samples[samples.length - 1] = sample;
+        } else if (!previous || previous.criterion !== criterion ||
+          (previous.oxygenVolumePercent === null) !== (oxygenVolumePercent === null) ||
+          timeS - previous.timeS >= 1 - 1e-9) {
+          samples.push(sample);
+        }
+      }
+    }
+
+    export() {
+      const detectors = this.sessions.map(({ segments, ...session }) => ({
+        ...session,
+        segments: segments.map(({ aboveSinceS, latest, samples, ...segment }) => ({
+          ...segment,
+          status: detectorSegmentStatus({ ...segment, latest }),
+          latest,
+          samples: samples[samples.length - 1] === latest ? samples : [...samples, latest],
+        })),
+      }));
+      return {
+        criterionPPM: CO_RESIDENT_CRITERION_PPM,
+        criterionOperator: "<",
+        detectors,
+      };
+    }
+  }
+
   var V1 = (t) =>
       JSON.stringify({
         rooms: t.building.rooms,
@@ -15861,28 +16797,58 @@ Error generating stack: ` +
       pressures;
       emitted = 0;
       exhausted = 0;
+      combustion;
+      carbonMonoxide;
+      detectorHistory = new DetectorExerciseHistory();
       constructor(e) {
         ((this.scenario = tn(e)),
           this.scenario.fans.forEach(zn),
           (this.masses = e.building.rooms.map(() => 0)),
           (this.energies = [...this.masses]),
           (this.pressures = [...this.masses]));
+        this.combustion = initializeCombustion(e.building.rooms);
+        this.carbonMonoxide = { masses: [...this.masses], emittedG: 0, exhaustedG: 0 };
+        this.detectorHistory.configure(this.scenario, this.time, index => this.gasReadings(index));
       }
       configure(e) {
         if (V1(e) !== V1(this.scenario))
           throw new Error(
             "La géométrie a changé : réinitialiser la simulation.",
           );
+        const fireIds = new Set(e.fires.map((fire) => fire.id));
+        for (const id of this.combustion.fuelUsedKJ.keys()) {
+          if (!fireIds.has(id)) {
+            this.combustion.fuelUsedKJ.delete(id);
+            this.combustion.lastStep.delete(id);
+          }
+        }
         let n =
           this.scenario.environment.temperatureC - e.environment.temperatureC;
+        this.combustion.upperHeatKJ = this.combustion.upperHeatKJ.map(
+          (heat, index) =>
+            heat + n * AIR_DENSITY_KG_M3 * 1.005 *
+            roomVolume(e.building.rooms[index]) * UPPER_LAYER_FRACTION,
+        );
         ((this.energies = this.energies.map(
-          (l, a) => l + n * 1.2 * 1.005 * _l(e.building.rooms[a]),
+          (l, a) => l + n * 1.2 * 1.005 * roomVolume(e.building.rooms[a]),
         )),
           (this.scenario = tn(e)),
           this.scenario.fans.forEach(zn));
+        this.detectorHistory.configure(this.scenario, this.time, index => this.gasReadings(index));
       }
       get time() {
-        return this.ticks * 0.1;
+        return this.ticks * SIMULATION_STEP_SECONDS;
+      }
+      gasReadings(roomIndex) {
+        const room = this.scenario.building.rooms[roomIndex];
+        if (!room) return { coPPM: null, oxygenVolumePercent: null };
+        const volume = roomVolume(room);
+        const coMassG = this.carbonMonoxide.masses[roomIndex];
+        return {
+          // The independent CO tracer is dilute relative to the reference dry air.
+          coPPM: 1e6 * (coMassG / volume) / CO_MOLAR_MASS_G_PER_MOL / REFERENCE_AIR_MOL_PER_M3,
+          oxygenVolumePercent: oxygenVolumePercent(this.combustion.oxygen[roomIndex], volume),
+        };
       }
       step(e = 1) {
         if (!Number.isInteger(e) || e < 0 || e > 1e5)
@@ -15893,7 +16859,7 @@ Error generating stack: ` +
       advance() {
         let e = this.scenario,
           n = e.building.rooms,
-          l = n.map(_l),
+          l = n.map(roomVolume),
           a = l.map((m) => 1.2 * 1.005 * m),
           i = this.energies.map(
             (m, g) => e.environment.temperatureC + m / a[g],
@@ -15905,17 +16871,47 @@ Error generating stack: ` +
         for (let m of u.flows)
           (m.a !== null && (f[o.get(m.a)] += m.ab),
             m.b !== null && (f[o.get(m.b)] += m.ba));
-        let h = Math.max(...f.map((m, g) => (m * 0.1) / l[g])),
+        const combustion = this.combustion;
+        combustion.lastStep.clear();
+        const co = this.carbonMonoxide;
+        const sourceRates = new Map(e.coModel?.sources.map(source => [source.fireId, source.emissionGPerS]));
+        let h = Math.max(...f.map((m, g) => (m * SIMULATION_STEP_SECONDS) / l[g])),
           r = Math.max(1, Math.ceil(h / 0.4)),
-          s = 0.1 / r;
+          s = SIMULATION_STEP_SECONDS / r;
         for (let m = 0; m < r; m++) {
+          const oxygenChanges = n.map(() => 0);
+          const upperHeatChanges = n.map(() => 0);
+          const coChanges = n.map(() => 0);
+          const emitCO = (fire, room, burningSeconds) => {
+            const rate = sourceRates.get(fire.id) ?? fire.powerKW * propaneCoGPerKJ;
+            const mass = rate * burningSeconds;
+            coChanges[room] += mass;
+            co.emittedG += mass;
+          };
           let g = n.map(() => 0),
             S = n.map(() => 0),
             T = (C, v, c) => {
-              if (C === null || c <= 0) return;
+              if (c <= 0) return;
+              const oxygenConcentration = C === null
+                ? AMBIENT_OXYGEN_KG_M3
+                : combustion.oxygen[o.get(C)] / l[o.get(C)];
+              const oxygenMass = c * s * oxygenConcentration;
+              if (C === null) combustion.suppliedOxygenKg += oxygenMass;
+              else oxygenChanges[o.get(C)] -= oxygenMass;
+              if (v === null) combustion.exhaustedOxygenKg += oxygenMass;
+              else oxygenChanges[o.get(v)] += oxygenMass;
+              if (C === null) return;
               let p = o.get(C),
                 b = (c * s * this.masses[p]) / l[p],
                 z = (c * s * this.energies[p]) / l[p];
+              const coMass = c * s * co.masses[p] / l[p];
+              coChanges[p] -= coMass;
+              if (v === null) co.exhaustedG += coMass;
+              else coChanges[o.get(v)] += coMass;
+              // Use the room-averaged airflow network for transport of both layers.
+              const upperTransfer = c * s * combustion.upperHeatKJ[p] / l[p];
+              upperHeatChanges[p] -= upperTransfer;
+              if (v !== null) upperHeatChanges[o.get(v)] += upperTransfer;
               if (((g[p] -= b), (S[p] -= z), v === null)) this.exhausted += b;
               else {
                 let w = o.get(v);
@@ -15923,31 +16919,38 @@ Error generating stack: ` +
               }
             };
           for (let C of u.flows) (T(C.a, C.b, C.ab), T(C.b, C.a, C.ba));
-          for (let C of e.fires) {
-            if (!C.active) continue;
-            let v = this.time + m * s,
-              c = Math.max(0, v + s - Math.max(v, C.delay));
-            if (!c) continue;
-            let p = o.get(C.roomId),
-              b = C.smokeGPS * c;
-            ((g[p] += b), (this.emitted += b), (S[p] += C.powerKW * 0.2 * c));
+          oxygenChanges.forEach((change, index) => {
+            combustion.oxygen[index] += change;
+          });
+          this.emitted += burnFires(
+            combustion, e.fires, o, l, this.time + m * s, s, g, S, upperHeatChanges, emitCO,
+          );
+          const heatLoss = Math.exp(-s / 180);
+          const layerMixing = Math.exp(-s / LAYER_MIXING_SECONDS);
+          for (let C = 0; C < n.length; C++) {
+            this.masses[C] = Math.max(0, this.masses[C] + g[C]);
+            this.energies[C] = (this.energies[C] + S[C]) * heatLoss;
+            co.masses[C] += coChanges[C];
+            const upperHeat = (combustion.upperHeatKJ[C] + upperHeatChanges[C]) * heatLoss;
+            const mixedHeat = this.energies[C] * UPPER_LAYER_FRACTION;
+            combustion.upperHeatKJ[C] = mixedHeat + (upperHeat - mixedHeat) * layerMixing;
           }
-          for (let C = 0; C < n.length; C++)
-            ((this.masses[C] = Math.max(0, this.masses[C] + g[C])),
-              (this.energies[C] =
-                (this.energies[C] + S[C]) * Math.exp(-s / 180)));
         }
         this.ticks++;
+        this.detectorHistory.sample(this.time, index => this.gasReadings(index));
       }
       snapshot() {
         let e = this.scenario,
           n = this.energies.map(
             (i, u) =>
               e.environment.temperatureC +
-              i / (1.2 * 1.005 * _l(e.building.rooms[u])),
+              i / (1.2 * 1.005 * roomVolume(e.building.rooms[u])),
           ),
           l = $s(e, n, this.pressures),
           a = this.masses.reduce((i, u) => i + u, 0);
+        const combustion = this.combustion;
+        const co = this.carbonMonoxide;
+        const coMassG = co.masses.reduce((total, mass) => total + mass, 0);
         return {
           time: this.time,
           rooms: Object.fromEntries(
@@ -15955,9 +16958,15 @@ Error generating stack: ` +
               i.id,
               {
                 massG: this.masses[u],
-                concentration: this.masses[u] / _l(i),
+                concentration: this.masses[u] / roomVolume(i),
                 temperatureC: n[u],
                 pressurePa: l.pressures[u],
+                ...this.gasReadings(u),
+                oxygenKg: combustion.oxygen[u],
+                oxygenMassPercent: 100 * combustion.oxygen[u] / (AIR_DENSITY_KG_M3 * roomVolume(i)),
+                thermal: thermalReadings(
+                  i, e.environment.temperatureC, this.energies[u], combustion.upperHeatKJ[u],
+                ),
               },
             ]),
           ),
@@ -15967,10 +16976,36 @@ Error generating stack: ` +
           exhaustedG: this.exhausted,
           massG: a,
           massErrorG: a + this.exhausted - this.emitted,
+          co: {
+            massG: coMassG,
+            emittedG: co.emittedG,
+            exhaustedG: co.exhaustedG,
+            massErrorG: coMassG + co.exhaustedG - co.emittedG,
+          },
           flowResidualM3S: l.residual,
+          combustion: {
+            fires: Object.fromEntries(e.fires.map((fire) => {
+              const last = combustion.lastStep.get(fire.id);
+              return [fire.id, {
+                powerKW: (last?.energyKJ ?? 0) / SIMULATION_STEP_SECONDS,
+                smokeGPS: (last?.smokeG ?? 0) / SIMULATION_STEP_SECONDS,
+                fuelRemainingMJ: Math.max(0, fuelBudgetKJ(fire) - (combustion.fuelUsedKJ.get(fire.id) ?? 0)) / 1000,
+              }];
+            })),
+            initialOxygenKg: combustion.initialOxygenKg,
+            suppliedOxygenKg: combustion.suppliedOxygenKg,
+            exhaustedOxygenKg: combustion.exhaustedOxygenKg,
+            consumedOxygenKg: combustion.consumedOxygenKg,
+            oxygenErrorKg:
+              combustion.oxygen.reduce((total, mass) => total + mass, 0) +
+              combustion.exhaustedOxygenKg + combustion.consumedOxygenKg -
+              combustion.initialOxygenKg - combustion.suppliedOxygenKg,
+          },
         };
       }
     };
+  const MAX_SCENARIO_NAME_LENGTH = 160;
+  const MAX_SCENARIO_OBJECTIVE_LENGTH = 1000;
   function Ho(t) {
     if (t.length > 1e6)
       throw new Error("Fichier trop volumineux (1 Mo maximum).");
@@ -15987,7 +17022,7 @@ Error generating stack: ` +
         (!s || typeof s != "object" || Array.isArray(s)) && n(m);
       },
       a = (s, m) => {
-        (typeof s != "string" || !s.trim() || s.length > 160) && n(m);
+        (typeof s != "string" || !s.trim() || s.length > MAX_SCENARIO_NAME_LENGTH) && n(m);
       },
       i = (s, m, g, S) => {
         (typeof s != "number" || !Number.isFinite(s) || s < m || s > g) && n(S);
@@ -16000,17 +17035,27 @@ Error generating stack: ` +
       };
     (l(e, "document"),
       e.version !== 1 && n("version non prise en charge"),
+      e.combustionMode !== void 0 &&
+        !["fixed", "oxygen-limited"].includes(e.combustionMode) &&
+        n("mode de combustion"),
+      e.thermalStudy !== void 0 &&
+        (typeof e.thermalStudy !== "string" || !hasOwnKey(thermalStudies, e.thermalStudy)) &&
+        n("référence d’essai thermique inconnue"),
+      e.residentialPlan !== void 0 &&
+        (e.thermalStudy !== void 0 || !hasOwnKey(residentialPlans, e.residentialPlan) ||
+          !hasOwnKey(residentialSituations, e.situation)) &&
+        n("référence de plan ou situation résidentielle inconnue"),
       e.objective !== void 0 &&
-        (typeof e.objective != "string" || e.objective.length > 1e3) &&
+        (typeof e.objective != "string" || e.objective.length > MAX_SCENARIO_OBJECTIVE_LENGTH) &&
         n("objectif"),
       e.difficulty !== void 0 && i(e.difficulty, 1, 10, "difficulté"),
       a(e.name, "nom"),
       l(e.building, "bâtiment"),
       a(e.building.name, "nom du bâtiment"));
     let f = e.building;
-    (o(f.rooms, 80, "pièces"),
-      o(f.walls, 500, "murs"),
-      o(f.openings, 300, "ouvrants"));
+    (o(f.rooms, 240, "pièces"),
+      o(f.walls, 1200, "murs"),
+      o(f.openings, 700, "ouvrants"));
     for (let s of [e.fires, e.fans])
       (!Array.isArray(s) || s.length > 20) &&
         n("20 équipements par type maximum");
@@ -16021,7 +17066,7 @@ Error generating stack: ` +
             n("identifiant dupliqué ou interdit"),
           h.add(s));
       };
-    for (let s of f.rooms)
+    for (let s of f.rooms) {
       (l(s, "pièce"),
         r(s.id),
         a(s.name, "nom de pièce"),
@@ -16032,14 +17077,39 @@ Error generating stack: ` +
         i(s.width, 0.5, 100, "largeur"),
         i(s.depth, 0.5, 100, "profondeur"),
         i(s.height, 1, 10, "hauteur"));
+      if (s.westRecess !== void 0) {
+        const recess = s.westRecess;
+        l(recess, "retrait de pièce");
+        i(recess.width, 0.1, s.width - 0.1, "largeur du retrait");
+        i(recess.from, 0.1, s.depth - 0.2, "début du retrait");
+        i(recess.to, recess.from + 0.1, s.depth - 0.1, "fin du retrait");
+      }
+      if (s.outline !== void 0) {
+        o(s.outline, 64, "contour de pièce");
+        if (s.westRecess || s.outline.length < 3) n("contour de pièce");
+        for (const point of s.outline) {
+          if (!Array.isArray(point) || point.length !== 2) n("sommet de pièce");
+          i(point[0], s.x - 1e-6, s.x + s.width + 1e-6, "abscisse du contour");
+          i(point[1], s.y - 1e-6, s.y + s.depth + 1e-6, "ordonnée du contour");
+        }
+        const edges = polygonEdges(s.outline);
+        if (roomArea(s) < 0.25 || edges.some(([start, end]) => segmentFrame(start, end).length < 0.05))
+          n("contour de pièce trop petit");
+        for (const [index, edge] of edges.entries())
+          for (let j = index + 2; j < edges.length; j++) {
+            if (index === 0 && j === edges.length - 1) continue;
+            const cross = segmentIntersection(edge, edges[j]);
+            if (cross?.every(value => value >= -1e-7 && value <= 1 + 1e-7))
+              n("contour de pièce croisé");
+          }
+      }
+    }
     for (let s = 0; s < f.rooms.length; s++)
       for (let m = s + 1; m < f.rooms.length; m++) {
         let g = f.rooms[s],
           S = f.rooms[m];
         R(g) === R(S) &&
-          Math.min(g.x + g.width, S.x + S.width) - Math.max(g.x, S.x) > 1e-6 &&
-          Math.min(g.y + g.depth, S.y + S.depth) - Math.max(g.y, S.y) > 1e-6 &&
-          n("pièces qui se chevauchent");
+          roomsOverlap(g, S) && n(`pièces qui se chevauchent (${g.name} / ${S.name})`);
       }
     for (let s of f.walls) {
       (l(s, "mur"),
@@ -16047,55 +17117,37 @@ Error generating stack: ` +
         i(R(s), -10, 20, "niveau du mur"),
         u(s.start, "début de mur"),
         u(s.end, "fin de mur"),
-        ((s.start.x !== s.end.x && s.start.y !== s.end.y) ||
-          Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y) < 0.1) &&
-          n("mur non orthogonal ou trop court"));
+        Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y) < 0.05 &&
+          n("mur trop court"));
       for (let m of f.rooms.filter((g) => R(g) === R(s)))
-        (s.start.x === s.end.x
-          ? s.start.x > m.x + 1e-6 &&
-            s.start.x < m.x + m.width - 1e-6 &&
-            Math.min(s.start.y, s.end.y) < m.y + m.depth - 1e-6 &&
-            Math.max(s.start.y, s.end.y) > m.y + 1e-6
-          : s.start.y > m.y + 1e-6 &&
-            s.start.y < m.y + m.depth - 1e-6 &&
-            Math.min(s.start.x, s.end.x) < m.x + m.width - 1e-6 &&
-            Math.max(s.start.x, s.end.x) > m.x + 1e-6) &&
-          n("mur coupant une pièce");
+        if (wallCrossesRoom(s, m)) n(`mur coupant ${m.name} (${s.id})`);
     }
-    for (let s of f.rooms)
-      for (let [m, g, S, T] of [
-        [!0, s.x, s.y, s.y + s.depth],
-        [!0, s.x + s.width, s.y, s.y + s.depth],
-        [!1, s.y, s.x, s.x + s.width],
-        [!1, s.y + s.depth, s.x, s.x + s.width],
-      ]) {
-        let C = f.walls
-            .filter((c) => R(c) === R(s))
-            .filter((c) =>
-              m
-                ? c.start.x === g && c.end.x === g
-                : c.start.y === g && c.end.y === g,
-            )
-            .map((c) =>
-              m
-                ? [Math.min(c.start.y, c.end.y), Math.max(c.start.y, c.end.y)]
-                : [Math.min(c.start.x, c.end.x), Math.max(c.start.x, c.end.x)],
-            )
-            .sort((c, p) => c[0] - p[0]),
-          v = S;
-        for (let [c, p] of C) c <= v + 1e-6 && p > v && (v = p);
-        v < T - 1e-6 && n(`contour incomplet de ${s.name}`);
+    for (let s of f.rooms) {
+      const walls = f.walls.filter(wall => R(wall) === R(s));
+      for (const [start, end] of polygonEdges(roomOutline(s))) {
+        const frame = segmentFrame(start, end);
+        const intervals = walls.flatMap(wall => {
+          const a = frame.locate([wall.start.x, wall.start.y]);
+          const b = frame.locate([wall.end.x, wall.end.y]);
+          return Math.abs(a.distance) < 1e-6 && Math.abs(b.distance) < 1e-6
+            ? [[Math.min(a.along, b.along), Math.max(a.along, b.along)]] : [];
+        }).sort((a, b) => a[0] - b[0]);
+        let covered = 0;
+        for (const [from, to] of intervals)
+          if (from <= covered + 1e-6 && to > covered) covered = to;
+        if (covered < frame.length - 1e-6) n(`contour incomplet de ${s.name}`);
       }
+    }
     for (let s of f.openings) {
       if (
         (l(s, "ouvrant"),
         r(s.id),
         a(s.name, "nom d’ouvrant"),
         u(s.center, "position d’ouvrant"),
-        ["door", "ramp", "window", "vertical", "roof", "lightwell"].includes(
+        ["door", "ramp", "window", "vertical", "roof", "lightwell", "partition"].includes(
           s.kind,
         ) || n("type d’ouvrant"),
-        i(s.width, 0.1, 10, "largeur d’ouvrant"),
+        i(s.width, 0.1, s.kind === "partition" ? 150 : 10, "largeur d’ouvrant"),
         i(s.height, 0.1, 5, "hauteur d’ouvrant"),
         i(s.sill, 0, 4, "allège"),
         i(s.fraction, 0, 1, "fraction d’ouverture"),
@@ -16107,6 +17159,14 @@ Error generating stack: ` +
         i(R(s), -10, 20, "niveau de l’ouvrant"),
         s.lossFactor !== void 0 && i(s.lossFactor, 1, 100, "résistance"),
         s.rise !== void 0 && i(s.rise, 0.1, 100, "dénivelé"),
+        s.upperCenter !== void 0 && u(s.upperCenter, "arrivée de liaison"),
+        s.runM !== void 0 && i(s.runM, 0.1, 100, "développé de liaison"),
+          s.permanentlyOpen !== void 0 && (
+            typeof s.permanentlyOpen !== "boolean" || s.kind !== "ramp" || (s.a !== null && s.b !== null)
+          ) && n("ouverture permanente vers l’extérieur"),
+          s.route !== void 0 &&
+          (s.kind !== "vertical" || !["stair", "lift", "car-lift"].includes(s.route)) &&
+          n("type de trajet vertical"),
         nl(s))
       ) {
         let p = f.rooms.find((z) => z.id === s.a),
@@ -16153,25 +17213,21 @@ Error generating stack: ` +
           jt(e, s.center, R(p))?.id !== p.id &&
             n("position de liaison verticale");
         (s.kind === "vertical" &&
-          (!b || R(b) <= R(p) || jt(e, s.center, R(b))?.id !== b.id) &&
+          (!b || R(b) <= R(p) || jt(e, s.upperCenter ?? s.center, R(b))?.id !== b.id) &&
           n("communication entre niveaux"),
           s.kind !== "vertical" && s.b !== null && n("exutoire extérieur"));
+        if (isPermanentlyOpen(s)) s.fraction = 1;
         continue;
       }
       let m = f.walls.find((p) => p.id === s.wallId);
       (!m || R(m) !== R(s)) && n("mur d’ouvrant introuvable");
-      let g = m.start.x === m.end.x;
-      (g
-        ? Math.abs(s.center.x - m.start.x) > 1e-6 ||
-          Math.abs(s.normal.x) !== 1 ||
-          s.normal.y !== 0
-        : Math.abs(s.center.y - m.start.y) > 1e-6 ||
-          Math.abs(s.normal.y) !== 1 ||
-          s.normal.x !== 0) && n("ouvrant hors du mur ou normale invalide");
-      let S = g ? s.center.y : s.center.x,
-        T = g ? Math.min(m.start.y, m.end.y) : Math.min(m.start.x, m.end.x),
-        C = g ? Math.max(m.start.y, m.end.y) : Math.max(m.start.x, m.end.x);
-      ((S - s.width / 2 < T - 1e-6 || S + s.width / 2 > C + 1e-6) &&
+      const frame = segmentFrame([m.start.x, m.start.y], [m.end.x, m.end.y]);
+      const { along, distance } = frame.locate([s.center.x, s.center.y]);
+      (Math.abs(distance) > 1e-6 ||
+        Math.abs(Math.hypot(s.normal.x, s.normal.y) - 1) > 1e-6 ||
+        Math.abs(s.normal.x * frame.ux + s.normal.y * frame.uy) > 1e-6) &&
+        n(`ouvrant hors du mur ou normale invalide (${s.name})`);
+      ((along - s.width / 2 < -1e-6 || along + s.width / 2 > frame.length + 1e-6) &&
         n("ouvrant dépassant son mur"),
         (s.a === s.b ||
           (s.a !== null && !f.rooms.some((p) => p.id === s.a)) ||
@@ -16196,6 +17252,20 @@ Error generating stack: ` +
             R(s),
           )?.id ?? null;
       (v !== s.a || c !== s.b) && n("connexion incompatible avec la géométrie");
+      if (s.kind === "partition") {
+        if (s.a === null || s.b === null) n("cloison ajourée entre deux volumes intérieurs");
+        i(s.porosity, 0.01, 1, "section libre de la cloison ajourée");
+        s.fraction = 1;
+      }
+      if (s.permanentlyOpen) s.fraction = 1;
+      if (
+        s.swingInto !== void 0 &&
+        (s.kind !== "door" || typeof s.swingInto !== "string" ||
+          (s.swingInto !== s.a && s.swingInto !== s.b))
+      )
+        n("sens d’ouverture de porte");
+      if (s.sliding !== void 0 && (s.kind !== "door" || typeof s.sliding !== "boolean"))
+        n("porte coulissante");
       for (let p of [s.a, s.b])
         p !== null &&
           s.sill + s.height > f.rooms.find((b) => b.id === p).height &&
@@ -16217,50 +17287,83 @@ Error generating stack: ` +
         jt(e, s.position, R(s))?.id !== s.roomId && n("foyer hors de sa pièce"),
         i(s.powerKW, 0, 3e3, "puissance du feu"),
         i(s.smokeGPS, 0, 10, "débit de fumée"),
+        s.fuelMJ !== void 0 && i(s.fuelMJ, 0, MAX_FUEL_MJ, "réserve de combustible"),
         i(s.delay, 0, 3600, "délai du foyer"),
         typeof s.active != "boolean" && n("état du foyer"));
-    for (let s of e.fans)
+    if (e.coModel !== void 0) {
+      l(e.coModel, "modèle de monoxyde de carbone");
+      const sources = e.coModel.sources;
+      if (!Array.isArray(sources) || sources.length > 20) n("sources de monoxyde de carbone");
+      const fireIds = new Set(e.fires.map(fire => fire.id));
+      const documented = new Set();
+      for (const source of sources) {
+        l(source, "source de monoxyde de carbone");
+        if (!fireIds.has(source.fireId) || documented.has(source.fireId)) n("foyer de la source de monoxyde de carbone");
+        documented.add(source.fireId);
+        i(source.emissionGPerS, 0, Number.MAX_SAFE_INTEGER, "débit de monoxyde de carbone");
+        if (typeof source.reference !== "string" || !source.reference.trim() ||
+            source.reference.length > MAX_SCENARIO_OBJECTIVE_LENGTH) n("référence de la source de monoxyde de carbone");
+      }
+    }
+    for (let s of e.fans) {
       (l(s, "ventilateur"),
         r(s.id),
         i(R(s), -10, 20, "niveau du ventilateur"),
         (!Number.isInteger(R(s)) || !f.rooms.some((m) => R(m) === R(s))) &&
           n("niveau du ventilateur"),
         u(s.position, "position du ventilateur"),
-        f.walls
-          .filter((m) => R(m) === R(s))
-          .some((m) =>
-            m.start.x === m.end.x
-              ? Math.abs(s.position.x - m.start.x) < 0.05 &&
-                s.position.y >= Math.min(m.start.y, m.end.y) &&
-                s.position.y <= Math.max(m.start.y, m.end.y)
-              : Math.abs(s.position.y - m.start.y) < 0.05 &&
-                s.position.x >= Math.min(m.start.x, m.end.x) &&
-                s.position.x <= Math.max(m.start.x, m.end.x),
-          ) && n("ventilateur placé dans un mur"),
+        f.walls.some(wall => R(wall) === R(s) && pointOnWall(wall, s.position, 0.05)) &&
+          n("ventilateur placé dans un mur"),
         i(s.angle, 0, 360, "orientation"),
         i(s.nominalM3H, 1e3, 5e5, "débit nominal"),
         i(s.speed, 0, 1, "vitesse"),
         i(s.cone, 10, 120, "angle de diffusion"),
         i(s.pressurePa, 1, 300, "pression du ventilateur"),
         typeof s.active != "boolean" && n("état du ventilateur"),
-        s.model !== void 0 && a(s.model, "modèle du ventilateur"),
-        s.duct !== void 0 &&
-          (l(s.duct, "gaine"),
-          u(s.duct.outlet, "sortie de gaine"),
-          i(s.duct.floor, -10, 20, "niveau de sortie"),
-          Number.isInteger(s.duct.floor) || n("niveau de sortie"),
-          s.duct.diameter !== void 0 &&
-            i(s.duct.diameter, 0.2, 3, "diamètre de gaine"),
-          i(s.duct.length, 0.1, 200, "longueur de gaine"),
-          i(s.duct.bendLoss, 0, 30, "pertes singulières"),
-          jt(e, s.duct.outlet, s.duct.floor) ||
-            n("sortie de gaine hors bâtiment"),
-          zn(s)));
+        s.model !== void 0 && a(s.model, "modèle du ventilateur"));
+      if (s.duct === void 0) continue;
+      l(s.duct, "gaine");
+      if (s.duct.joints !== void 0 && !Array.isArray(s.duct.joints)) n("raccords de la gaine");
+      for (const sleeve of [...(s.duct.joints ?? []), s.duct]) {
+        l(sleeve, "manche à air");
+        u(sleeve.outlet, "extrémité de manche");
+        i(sleeve.floor, -10, 20, "niveau de sortie");
+        if (!Number.isInteger(sleeve.floor) || !jt(e, sleeve.outlet, sleeve.floor)) n("extrémité de manche hors bâtiment");
+        i(sleeve.length, 0.1, 200, "longueur de manche");
+      }
+      if (s.duct.diameter !== void 0) i(s.duct.diameter, 0.2, 3, "diamètre de gaine");
+      delete s.duct.bendLoss;
+      zn(s);
+    }
+    if (e.detectors !== undefined && (!Array.isArray(e.detectors) || e.detectors.length > MAX_DETECTORS))
+      n("20 détecteurs au maximum");
+    for (const detector of e.detectors ?? []) {
+      l(detector, "détecteur multigaz");
+      r(detector.id);
+      i(R(detector), -10, 20, "niveau du détecteur");
+      u(detector.position, "position du détecteur");
+      if (!Number.isInteger(R(detector)) || !jt(e, detector.position, R(detector)))
+        n("détecteur hors volume");
+      if (detector.alarms === undefined) continue;
+      l(detector.alarms, "seuils d’alarme");
+      for (const [gas, alarm] of Object.entries(detector.alarms)) {
+        if (!["co", "o2", "h2s", "ex"].includes(gas)) n("voie d’alarme inconnue");
+        l(alarm, "seuils d’alarme");
+        if (alarm.direction !== undefined && (gas !== "o2" || !["low", "high", "split"].includes(alarm.direction)))
+          n("sens de déclenchement");
+        const upperLimit = gas === "o2" ? 100 : 1e6;
+        for (const key of ["a1", "a2"]) {
+          if (alarm[key] !== undefined) i(alarm[key], 0, upperLimit, "seuil d’alarme");
+        }
+        if (!detectorThresholdOrderIsValid(gas, alarm.direction, alarm.a1, alarm.a2)) n("ordre des seuils A1 et A2");
+      }
+    }
     return (
       l(e.environment, "conditions extérieures"),
       i(e.environment.temperatureC, -20, 45, "température extérieure"),
       i(e.environment.windMPS, 0, 20, "vitesse du vent"),
       i(e.environment.windAngle, 0, 360, "direction du vent"),
+      (e.combustionMode = "oxygen-limited"),
       e
     );
   }
@@ -16281,6 +17384,15 @@ Error generating stack: ` +
           }),
         ],
       }),
+      detector: (0, D.jsxs)(D.Fragment, {
+        children: [
+          (0, D.jsx)("path", { d: "M8 5V3h8v2m-9 0h10l2 3v12l-2 2H7l-2-2V8z" }),
+          (0, D.jsx)("rect", { x: 8, y: 8, width: 8, height: 6, rx: 1 }),
+          (0, D.jsx)("path", { d: "M9 18h.01m5 0h.01" }),
+        ],
+      }),
+      sound: (0, D.jsx)("path", { d: "M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" }),
+      muted: (0, D.jsx)("path", { d: "M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5" }),
       fire: (0, D.jsx)("path", {
         d: "M13 3c1 5-3 5-2 9 2-1 3-3 3-5 5 4 7 9 3 12-3 3-10 2-11-2-2-5 4-7 7-14Z",
       }),
@@ -16343,6 +17455,7 @@ Error generating stack: ` +
         ],
       }),
       close: (0, D.jsx)("path", { d: "m6 6 12 12M6 18 18 6" }),
+      trash: (0, D.jsx)("path", { d: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" }),
       plus: (0, D.jsx)("path", { d: "M12 5v14M5 12h14" }),
       minus: (0, D.jsx)("path", { d: "M5 12h14" }),
       fit: (0, D.jsx)(D.Fragment, {
@@ -16469,11 +17582,141 @@ Error generating stack: ` +
     t.kind === "lightwell" && t.wallId
       ? { x: t.center.x + t.normal.x * 0.5, y: t.center.y + t.normal.y * 0.5 }
       : t.center;
+
+  const furnishing = (kind, x, y, width, depth, details = {}) => ({ kind, x, y, width, depth, ...details });
+  const singleApartmentRooms = [
+    ["living", 4, 2, 6, 4],
+    ["kitchen", 4, 6, 6, 4],
+    ["hall", 10, 2, 2, 8],
+    ["bedroom", 12, 2, 6, 4],
+    ["bedroom2", 12, 6, 3.6, 4],
+    ["bath", 15.6, 6, 2.4, 4],
+  ];
+  const singleApartmentFurnishings = {
+    living: [
+      furnishing("rug", 0.73, 1.54, 2.62, 1.69),
+      furnishing("sectional", 0.47, 0.93, 2.67, 1.27),
+      furnishing("coffee", 1.53, 2.28, 1.02, 0.61),
+      furnishing("armchair", 2.78, 2.23, 0.76, 0.76, { rotated: true }),
+      furnishing("tv", 0.34, 3.46, 2.54, 0.41),
+      furnishing("console", 4.83, 0.12, 0.96, 0.40),
+      furnishing("plant", 0.32, 0.41, 0.55, 0.52),
+      furnishing("plant", 5.12, 3.28, 0.64, 0.59),
+    ],
+    kitchen: [
+      furnishing("counter", 0.11, 0.09, 5.78, 0.65),
+      ...[2.79, 3.65].flatMap(x => [
+        furnishing("chair", x, 1.37, 0.43, 0.35),
+        furnishing("chair", x, 2.93, 0.43, 0.35, { flipped: true }),
+      ]),
+      furnishing("chair", 2.13, 2.12, 0.35, 0.43, { rotated: true, flipped: true }),
+      furnishing("chair", 4.38, 2.12, 0.35, 0.43, { rotated: true }),
+      furnishing("table", 2.64, 1.88, 1.60, 0.90),
+    ],
+    hall: [],
+    bedroom: [
+      furnishing("rug", 2.22, 0.73, 2.76, 2.13),
+      furnishing("bed", 2.55, 1.33, 2.12, 2.55, { flipped: true }),
+      furnishing("nightstand", 2.06, 3.32, 0.44, 0.53),
+      furnishing("nightstand", 4.71, 3.32, 0.44, 0.53),
+      furnishing("wardrobe", 0.10, 0.11, 1.20, 0.55),
+      furnishing("plant", 0.34, 3.29, 0.65, 0.57),
+    ],
+    bedroom2: [
+      furnishing("bed", 1.14, 0.10, 1.40, 2.08),
+      furnishing("wardrobe", 3.02, 0.11, 0.52, 1.21, { rotated: true }),
+      furnishing("console", 0.08, 2.69, 0.41, 0.94, { rotated: true }),
+      furnishing("plant", 2.74, 3.17, 0.65, 0.67),
+    ],
+    bath: [
+      furnishing("shower", 0.11, 0.11, 1.00, 0.98),
+      furnishing("wc", 1.22, 0.11, 0.84, 0.98),
+      furnishing("sink", 0.53, 3.22, 1.06, 0.67),
+    ],
+  };
+  const diningChairs = [1.49, 2.08].flatMap(x => [
+    furnishing("chair", x, 1.27, 0.38, 0.35),
+    furnishing("chair", x, 2.43, 0.38, 0.35, { flipped: true }),
+  ]);
+  const furnishedKitchens = [
+    furnishing("counter", 0.13, 0.19, 0.46, 3.58, { rotated: true }),
+    ...diningChairs,
+    furnishing("table", 1.38, 1.64, 1.19, 0.74, { plant: true }),
+  ];
+  const furnishedBedrooms = [
+    furnishing("rug", 0.67, 0.76, 1.71, 1.99),
+    furnishing("bed", 0.12, 0.97, 1.96, 1.55, { rotated: true, flipped: true }),
+    furnishing("nightstand", 0.13, 0.54, 0.38, 0.35),
+    furnishing("nightstand", 0.13, 2.56, 0.38, 0.32),
+    furnishing("plant", 2.7, 0.16, 0.43, 0.43),
+  ];
+  const furnishedLivingA = [
+    furnishing("rug", 0.78, 1.65, 2.38, 1.66),
+    furnishing("sectional", 0.78, 1.15, 2.27, 1.18),
+    furnishing("coffee", 1.48, 2.62, 1.03, 0.55),
+    furnishing("armchair", 3.12, 1.93, 0.71, 0.70),
+    furnishing("tv", 3.55, 2.72, 0.35, 1.07, { rotated: true }),
+    furnishing("wardrobe", 0.16, 3.60, 3.22, 0.29),
+    furnishing("plant", 0.17, 0.22, 0.44, 0.42),
+    furnishing("lamp", 0.22, 3.10, 0.34, 0.34),
+  ];
+  const furnishedLivingB = [
+    furnishing("rug", 1.15, 1.14, 2.12, 2.35),
+    furnishing("sectional", 0.78, 1.12, 1.16, 2.42, { rotated: true, flipped: true }),
+    furnishing("coffee", 2.07, 1.58, 0.59, 0.99, { rotated: true }),
+    furnishing("armchair", 2.04, 2.68, 0.73, 0.72),
+    furnishing("tv", 3.55, 2.14, 0.34, 1.58, { rotated: true }),
+    furnishing("wardrobe", 0.16, 3.68, 3.19, 0.22),
+    furnishing("plant", 0.17, 0.50, 0.44, 0.44),
+  ];
+  const furnishedBathrooms = [
+    furnishing("shower", 0.10, 1.04, 0.78, 0.84),
+    furnishing("wc", 1.32, 1.03, 0.60, 0.45, { rotated: true }),
+    furnishing("sink", 1.13, 1.58, 0.75, 0.31),
+  ];
+
+  function isSingleApartmentPlan(rooms) {
+    if (rooms.length !== singleApartmentRooms.length) return false;
+    const floor = R(rooms[0]);
+    return singleApartmentRooms.every(([id, x, y, width, depth]) =>
+      rooms.some(room => room.id === id && room.x === x && room.y === y &&
+        room.width === width && room.depth === depth && R(room) === floor));
+  }
+
+  function apartmentFurnishings(scenario, room) {
+    const apartment = /^(west|east)-[012](?:-(kitchen|hall|bath))?$/.exec(room.id);
+    let pieces;
+    let mirror = false;
+    if (apartment) {
+      const [, side, part = "bedroom"] = apartment;
+      const east = side === "east";
+      mirror = east && part !== "bedroom";
+      pieces = {
+        bedroom: [...furnishedBedrooms, furnishing("wardrobe", east ? 1.75 : 0.14, 3.52, 1.35, 0.41)],
+        kitchen: furnishedKitchens,
+        hall: east ? furnishedLivingB : furnishedLivingA,
+        bath: furnishedBathrooms,
+      }[part];
+    } else {
+      if (!isSingleApartmentPlan(scenario.building.rooms)) return;
+      pieces = singleApartmentFurnishings[room.id];
+    }
+    return pieces.map(piece => ({
+      ...piece,
+      x: room.x + (mirror ? room.width - piece.x - piece.width : piece.x),
+      y: room.y + piece.y,
+      mirrored: mirror,
+    }));
+  }
+
   function Z1(t, e) {
     let n = [],
       l = Ws(t, e),
       a = 0.1,
-      i = (h) => !l.some((r) => Gi(h, r)) && !n.some((r) => Gi(h, r)),
+      i = (h) => !l.some((r) => Gi(h, r)) &&
+        (h.kind === "rug" || !n.some(r => r.kind !== "rug" && Gi(h, r))) &&
+        (!e.outline || [h.x, h.x + h.width].every(x => [h.y, h.y + h.depth]
+          .every(y => roomContains(e, { x, y })))),
       u = (h, r, s, m = !1) => {
         for (let g of m ? [!1, !0] : [!1]) {
           let S = g ? s : r,
@@ -16491,15 +17734,29 @@ Error generating stack: ` +
         }
         return !1;
       };
+    const recess = recessBounds(e);
+    if (recess) l.push(recess);
     if (e.role === "parking") {
+      if (e.bays) return e.bays.map(bay => ({
+        ...bay,
+        kind: "stall",
+        label: `P${bay.number}`,
+        ...(bay.back === "west" || bay.back === "east") && {
+          rotated: true, flipped: bay.back === "east", back: "north",
+        },
+      }));
       if (e.depth >= 16 && e.width >= 5) {
         let h = 0;
         for (let r of ["north", "south"])
-          for (let s = e.x + 0.25; s + 2.5 <= e.x + e.width - 0.24; s += 2.5) {
+          for (
+            let s = e.x + 0.25;
+            s + PARKING_STALL_WIDTH <= e.x + e.width - 0.24;
+            s += PARKING_STALL_WIDTH
+          ) {
             let m = {
               x: s,
               y: r === "north" ? e.y : e.y + e.depth - 5,
-              width: 2.5,
+              width: PARKING_STALL_WIDTH,
               depth: 5,
             };
             i(m) && n.push({ ...m, kind: "stall", back: r, label: `P${++h}` });
@@ -16518,104 +17775,23 @@ Error generating stack: ` +
         }),
         n
       );
-    if (
-      t.building.rooms.length === 6 &&
-      [
-        ["living", 4, 2, 6, 4],
-        ["kitchen", 4, 6, 6, 4],
-        ["hall", 10, 2, 2, 8],
-        ["bedroom", 12, 2, 6, 4],
-        ["bedroom2", 12, 6, 3.6, 4],
-        ["bath", 15.6, 6, 2.4, 4],
-      ].every(([h, r, s, m, g]) =>
-        t.building.rooms.some(
-          (S) =>
-            S.id === h &&
-            S.x === r &&
-            S.y === s &&
-            S.width === m &&
-            S.depth === g &&
-            R(S) === R(e),
-        ),
-      )
-    ) {
-      let r = {
-        kitchen: [
-          { kind: "counter", x: 4.1, y: 6.05, width: 5.8, depth: 0.65 },
-          { kind: "table", x: 6.2, y: 7.65, width: 1.6, depth: 0.9 },
-          ...[6.35, 7.2].flatMap((s) => [
-            { kind: "chair", x: s, y: 7.15, width: 0.45, depth: 0.35 },
-            {
-              kind: "chair",
-              x: s,
-              y: 8.7,
-              width: 0.45,
-              depth: 0.35,
-              flipped: !0,
-            },
-          ]),
-          {
-            kind: "chair",
-            x: 5.7,
-            y: 7.9,
-            width: 0.35,
-            depth: 0.45,
-            rotated: !0,
-            flipped: !0,
-          },
-          {
-            kind: "chair",
-            x: 7.95,
-            y: 7.9,
-            width: 0.35,
-            depth: 0.45,
-            rotated: !0,
-          },
-        ],
-        living: [
-          {
-            kind: "sofa",
-            x: 4.1,
-            y: 5.05,
-            width: 2.3,
-            depth: 0.85,
-            flipped: !0,
-          },
-          { kind: "table", x: 4.7, y: 3.9, width: 1.1, depth: 0.6 },
-          { kind: "tv", x: 8.85, y: 2.1, width: 0.95, depth: 0.4 },
-        ],
-        bedroom: [
-          {
-            kind: "bed",
-            x: 13.3,
-            y: 3.85,
-            width: 1.8,
-            depth: 2.1,
-            flipped: !0,
-          },
-          { kind: "wardrobe", x: 12.1, y: 2.1, width: 1.2, depth: 0.55 },
-        ],
-        bedroom2: [
-          { kind: "bed", x: 13.15, y: 6.05, width: 1.4, depth: 2.1 },
-          {
-            kind: "wardrobe",
-            x: 15.05,
-            y: 6.1,
-            width: 0.55,
-            depth: 1.2,
-            rotated: !0,
-          },
-        ],
-      }[e.id];
-      if (r && r.every((s) => !l.some((m) => Gi(s, m)))) return r;
-    }
+    const model = apartmentFurnishings(t, e);
+    if (model && model.every(piece => {
+      if (piece.x < e.x + 0.05 || piece.y < e.y + 0.05 ||
+          piece.x + piece.width > e.x + e.width - 0.05 ||
+          piece.y + piece.depth > e.y + e.depth - 0.05 || !i(piece)) return false;
+      n.push(piece);
+      return true;
+    })) return n;
+    n.length = 0;
     let f = e.name.toLocaleLowerCase("fr");
     return (
       f.includes("chambre")
         ? (u("bed", 1.6, 2, !0) || u("bed", 0.9, 2, !0),
-          u("wardrobe", 1.2, 0.55, !0))
+          u("wardrobe", 1.2, 0.55, !0), u("plant", 0.38, 0.38))
         : f.includes("séjour") || f.includes("salon")
-          ? (u("sofa", 2.3, 0.85, !0), u("table", 1.1, 0.6, !0))
+          ? (u("sectional", 2.3, 1.12, !0) || u("sofa", 2.3, 0.85, !0),
+            u("coffee", 1.1, 0.6, !0), u("plant", 0.44, 0.44))
           : f.includes("cuisine")
             ? (u("counter", 2.2, 0.65, !0), u("table", 0.8, 0.6, !0))
             : (f.includes("eau") || f.includes("bain")) &&
@@ -16625,21 +17801,252 @@ Error generating stack: ` +
       n
     );
   }
-  function k1(t, e, n, l, a, i) {
-    (t.save(),
-      t.beginPath(),
-      t.rect(l(n.x) + 1, a(n.y) + 1, n.width * i - 2, n.depth * i - 2),
-      t.clip(),
+  function stairDirections(scenario, stair) {
+    const multiLevelParking = !scenario.residentialPlan && scenario.building.rooms.some(room =>
+      room.role === "parking" && R(room) !== R(stair),
+    );
+    if (!multiLevelParking) return ["up", "down"];
+    return ["up", "down"].filter(direction => scenario.building.openings.some(opening =>
+      opening.kind === "vertical" && (direction === "up" ? opening.a : opening.b) === stair.id,
+    ));
+  }
+
+  function drawResidentialFurniture(context, item, width, depth, scale) {
+    context.scale(scale, scale);
+    context.lineWidth = Math.max(0.018, 0.5 / scale);
+    const woodEdge = "#9d7e5b";
+    const upholsteryEdge = "#9b8b77";
+    const porcelainEdge = "#9e9d98";
+
+    function material(light, dark, y = 0, height = depth) {
+      const gradient = context.createLinearGradient(0, y, 0, y + height);
+      gradient.addColorStop(0, light);
+      gradient.addColorStop(1, dark);
+      return gradient;
+    }
+
+    function finish(fill, stroke) {
+      context.fillStyle = fill;
+      context.fill();
+      if (stroke) {
+        context.strokeStyle = stroke;
+        context.stroke();
+      }
+    }
+
+    function box(x, y, w, d, fill, stroke, radius = 0.025) {
+      context.beginPath();
+      if (context.roundRect) context.roundRect(x, y, w, d, Math.min(radius, w / 2, d / 2));
+      else context.rect(x, y, w, d);
+      finish(fill, stroke);
+    }
+
+    function oval(x, y, rx, ry, fill, stroke, angle = 0) {
+      context.beginPath();
+      context.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
+      finish(fill, stroke);
+    }
+
+    function line(x1, y1, x2, y2, colour) {
+      context.strokeStyle = colour;
+      context.beginPath();
+      context.moveTo(x1, y1);
+      context.lineTo(x2, y2);
+      context.stroke();
+    }
+
+    function shadow(enabled) {
+      context.shadowColor = enabled ? "rgba(76, 54, 32, 0.21)" : "transparent";
+      context.shadowBlur = enabled ? 0.075 * scale : 0;
+      context.shadowOffsetY = enabled ? 0.035 * scale : 0;
+    }
+
+    function tabletop() {
+      shadow(true);
+      box(0, 0, width, depth, material("#edd4ad", "#d3a674"), woodEdge, 0.041);
+      shadow(false);
+      for (const offset of [0.14, 0.29, 0.55, 0.77, 0.88]) {
+        line(width * 0.06, depth * offset, width * 0.94, depth * (offset + 0.008), "#b88e614b");
+      }
+    }
+
+    function foliage(x, y, radius) {
+      oval(x, y, radius * 0.53, radius * 0.53, "#bb9470", "#957556");
+      const greens = ["#6d8846", "#8ca15d", "#52743d"];
+      for (let leaf = 0; leaf < 7; leaf++) {
+        const angle = leaf * (Math.PI * 2) / 7 - 0.32;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        oval(x + dx * radius * 0.49, y + dy * radius * 0.49, radius * 0.48, radius * 0.22,
+          greens[leaf % greens.length], "#496034", angle);
+        line(x, y, x + dx * radius * 0.82, y + dy * radius * 0.82, "#a5b175");
+      }
+      oval(x, y, radius * 0.15, radius * 0.15, "#a5b175");
+    }
+
+    switch (item.kind) {
+      case "rug": {
+        context.save();
+        box(0, 0, width, depth, material("#ebe4d8", "#ddd2c0"), "#d4c9b6", 0.055);
+        context.clip();
+        context.lineWidth = 0.012;
+        for (let y = 0.04; y < depth; y += 0.058) {
+          line(0, y, width, y, "#c4b69e40");
+        }
+        context.restore();
+        break;
+      }
+      case "bed": {
+        shadow(true);
+        box(0, 0.02, width, depth - 0.02, "#bc9e7c", woodEdge, 0.062);
+        shadow(false);
+        box(0, 0, width, 0.12, material("#dac2a2", "#b79b7a", 0, 0.12), woodEdge);
+        box(0.06, 0.14, width - 0.12, depth - 0.19, "#f7f3ec", "#bbb0a2", 0.06);
+        const pillows = width >= 1.3 ? 2 : 1;
+        const pillowWidth = (width - 0.26) / pillows;
+        for (let p = 0; p < pillows; p++) {
+          box(0.12 + p * (pillowWidth + 0.02), 0.20, pillowWidth, 0.33,
+            material("#fffdf6", "#e8dfd2", 0.20, 0.33), "#b9aa96", 0.055);
+        }
+        box(0.065, 0.64, width - 0.13, depth - 0.70, material("#e1d2ba", "#bfa786", 0.64, depth - 0.70),
+          "#ac9679", 0.05);
+        box(0.065, 0.64, width - 0.13, 0.12, "#eee5d5", "#c9b89f");
+        break;
+      }
+      case "sectional":
+      case "sofa":
+      case "armchair": {
+        const chair = item.kind === "armchair";
+        const baseDepth = item.kind === "sectional" ? 0.77 : depth;
+        const cushion = material("#f1e8d9", "#dbccb7", 0, baseDepth);
+        const arm = material("#e9decc", "#cbbba3", 0, baseDepth);
+        shadow(true);
+        if (item.kind === "sectional") {
+          const chaiseWidth = Math.min(0.77, width / 3);
+          box(0, 0.12, chaiseWidth, depth - 0.12, cushion, upholsteryEdge, 0.08);
+        }
+        box(0, 0, width, baseDepth, cushion, upholsteryEdge, 0.08);
+        shadow(false);
+        box(0.02, 0.02, width - 0.04, 0.18, arm, upholsteryEdge, 0.07);
+        for (const x of [0.02, width - 0.13]) {
+          box(x, 0.15, 0.11, baseDepth - 0.18, arm, upholsteryEdge, 0.04);
+        }
+        const seats = chair ? 1 : 3;
+        const seatWidth = (width - 0.30) / seats;
+        for (let seat = 0; seat < seats; seat++) {
+          box(0.15 + seat * seatWidth, 0.24, seatWidth - 0.012, baseDepth - 0.28,
+            cushion, "#baaa94", 0.055);
+        }
+        if (!chair) {
+          for (const [x, angle] of [[0.29, -0.38], [width - 0.29, 0.38]]) {
+            context.save();
+            context.translate(x, 0.31);
+            context.rotate(angle);
+            box(-0.13, -0.10, 0.26, 0.20, "#fcf8ee", "#c8baa5", 0.033);
+            context.restore();
+          }
+        }
+        break;
+      }
+      case "counter": {
+        box(0, 0, width, depth, material("#e8e6df", "#c9c6bd"), "#a8a59d");
+        for (let x = 0.58; x < width; x += 0.58) line(x, 0, x, depth, "#aaa79f");
+        const sink = 0.16;
+        const hob = width * 0.53;
+        box(sink, depth * 0.15, 0.48, depth * 0.70, "#f5f3ee", "#8f918b", 0.04);
+        box(sink + 0.065, depth * 0.24, 0.34, depth * 0.49, "#d1d2cf", "#92938e", 0.055);
+        line(sink + 0.22, depth * 0.19, sink + 0.22, depth * 0.37, "#777a78");
+        box(hob - 0.24, depth * 0.10, 0.48, depth * 0.80, "#535451", "#40403d");
+        for (const x of [-0.115, 0.115]) {
+          for (const y of [0.29, 0.71]) {
+            const radius = Math.min(0.080, depth * 0.155);
+            oval(hob + x, depth * y, radius, radius, "#353632", "#cfcbc2");
+          }
+        }
+        box(width - 0.53, 0, 0.53, depth, material("#f5f4ee", "#dfddd6"), "#a9a69f");
+        line(width - 0.17, depth * 0.81, width - 0.38, depth * 0.81, "#959891");
+        break;
+      }
+      case "wardrobe":
+        box(0, 0, width, depth, material("#eee7dd", "#d7c9b8"), "#afa18e");
+        for (let x = 0.48; x < width - 0.15; x += 0.48) line(x, 0.025, x, depth - 0.025, "#b7a997");
+        break;
+      case "table":
+      case "coffee":
+        tabletop();
+        if (item.plant || item.kind === "coffee") {
+          foliage(width * 0.45, depth * 0.51, Math.min(0.16, depth * 0.25));
+        }
+        break;
+      case "chair":
+        box(0.02, 0.03, width - 0.04, depth - 0.032, material("#e5dacf", "#c3b4a1"), upholsteryEdge, 0.086);
+        box(0, 0, width, 0.083, "#c7b9a6", upholsteryEdge, 0.032);
+        break;
+      case "tv":
+        tabletop();
+        box(width * 0.16, depth * 0.37, width * 0.68, depth * 0.22, "#454640", "#323330");
+        break;
+      case "console":
+        tabletop();
+        box(width * 0.18, depth * 0.35, width * 0.64, depth * 0.23, "#514d46");
+        break;
+      case "nightstand":
+        tabletop();
+        oval(width / 2, depth / 2, depth * 0.34, depth * 0.34, "#fff2cf", "#ae9364");
+        break;
+      case "lamp":
+        oval(width / 2, depth / 2, width * 0.45, depth * 0.45, "#f6e8c9", "#b29a71");
+        oval(width / 2, depth / 2, width * 0.14, depth * 0.14, "#b89b69");
+        break;
+      case "plant":
+        foliage(width / 2, depth / 2, Math.min(width, depth) / 2);
+        break;
+      case "shower":
+        box(0, 0, width, depth, "#f3f3ef", porcelainEdge, 0.033);
+        line(0.025, 0.025, width - 0.025, depth - 0.025, "#c3c4bd");
+        line(width - 0.025, 0.025, 0.025, depth - 0.025, "#c3c4bd");
+        oval(width / 2, depth / 2, 0.046, 0.046, "#f9f9f6", porcelainEdge);
+        break;
+      case "wc":
+        box(0.03, 0, width - 0.06, depth * 0.31, "#eeefeb", porcelainEdge, 0.06);
+        oval(width / 2, depth * 0.59, width * 0.40, depth * 0.38, "#fffefa", porcelainEdge);
+        oval(width / 2, depth * 0.60, width * 0.26, depth * 0.24, "#f0f0ed", "#c5c5bc");
+        break;
+      case "sink":
+        box(0, 0, width, depth, "#f6f6f2", porcelainEdge);
+        box(width * 0.12, depth * 0.12, width * 0.76, depth * 0.64, "#e2e3de", "#b7b8af", 0.055);
+        line(width / 2, depth * 0.63, width / 2, depth * 0.90, "#777a75");
+        break;
+    }
+  }
+
+  function k1(t, e, n, l, a, i, pieces) {
+    t.save();
+    if (n.westRecess || n.outline) traceRoom(t, n, l, a, 1 / i);
+    else {
+      t.beginPath();
+      t.rect(l(n.x) + 1, a(n.y) + 1, n.width * i - 2, n.depth * i - 2);
+    }
+    (t.clip(),
       (t.strokeStyle = "#bfc1c4"),
       (t.fillStyle = "#f1f1f2"),
       (t.lineWidth = Math.max(0.8, 0.025 * i)),
       (t.lineJoin = "round"));
-    for (let u of Z1(e, n)) {
+    for (const u of pieces) {
       (t.save(), t.translate(l(u.x), a(u.y)));
+      if (u.mirrored) {
+        t.translate(u.width * i, 0);
+        t.scale(-1, 1);
+      }
       let o = u.rotated ? u.depth : u.width,
         f = u.rotated ? u.width : u.depth;
       (u.rotated && (t.translate(u.width * i, 0), t.rotate(Math.PI / 2)),
         u.flipped && (t.translate(o * i, f * i), t.rotate(Math.PI)));
+      if (u.kind !== "stall" && u.kind !== "stairs") {
+        drawResidentialFurniture(t, u, o, f, i);
+        t.restore();
+        continue;
+      }
       let h = (m, g, S, T, C = !0) => {
           (C && t.fillRect(m * i, g * i, S * i, T * i),
             t.strokeRect(m * i, g * i, S * i, T * i));
@@ -16649,66 +18056,8 @@ Error generating stack: ` +
             t.moveTo(m * i, g * i),
             t.lineTo(S * i, T * i),
             t.stroke());
-        },
-        s = (m, g, S, T) => {
-          (t.beginPath(),
-            t.ellipse(m * i, g * i, S * i, T * i, 0, 0, Math.PI * 2),
-            t.fill(),
-            t.stroke());
         };
       switch (u.kind) {
-        case "bed":
-          (h(0, 0, o, f),
-            h(0, 0, o, 0.15),
-            h(0.12, 0.25, o / 2 - 0.18, 0.35),
-            h(o / 2 + 0.06, 0.25, o / 2 - 0.18, 0.35),
-            r(0, 0.85, o, 0.85));
-          break;
-        case "sofa":
-          (h(0, 0, o, f),
-            h(0, 0, o, 0.16),
-            h(0, 0, 0.16, f),
-            h(o - 0.16, 0, 0.16, f),
-            r(o / 3, 0.16, o / 3, f),
-            r((o * 2) / 3, 0.16, (o * 2) / 3, f));
-          break;
-        case "counter":
-          h(0, 0, o, f);
-          for (let m = 0.6; m < o; m += 0.6) r(m, 0, m, f);
-          h(0.2, 0.12, 0.65, 0.4);
-          for (let m of [o - 0.55, o - 0.3])
-            for (let g of [0.2, 0.43]) s(m, g, 0.075, 0.075);
-          break;
-        case "wardrobe":
-          (h(0, 0, o, f), r(o / 2, 0, o / 2, f));
-          break;
-        case "table":
-          h(0, 0, o, f);
-          break;
-        case "chair":
-          (h(0, 0, o, f), h(0, 0, o, 0.08));
-          break;
-        case "tv":
-          (h(0, 0, o, 0.14),
-            r(o / 2, 0.14, o / 2, f - 0.05),
-            r(o * 0.3, f - 0.05, o * 0.7, f - 0.05),
-            (t.fillStyle = "#9c9fa4"),
-            (t.font = "7px Inter,sans-serif"),
-            (t.textAlign = "center"),
-            t.fillText("TV", (o * i) / 2, f * i + 9));
-          break;
-        case "shower":
-          (h(0, 0, o, f),
-            r(0, 0, o, f),
-            r(o, 0, 0, f),
-            s(o / 2, f / 2, 0.04, 0.04));
-          break;
-        case "wc":
-          (h(0, 0, o, 0.2), s(o / 2, f * 0.6, o * 0.43, f * 0.36));
-          break;
-        case "sink":
-          (h(0, 0, o, f), s(o / 2, f / 2, o * 0.35, f * 0.3));
-          break;
         case "stall":
           (r(0, 0, 0, f),
             r(o, 0, o, f),
@@ -16718,23 +18067,30 @@ Error generating stack: ` +
             (t.textAlign = "center"),
             t.fillText(u.label ?? "", (o * i) / 2, (f * i) / 2));
           break;
-        case "stairs":
+        case "stairs": {
           h(0, 0, o, f, !1);
           for (let m = 1; m < 8; m++) r(0, (m * f) / 8, o, (m * f) / 8);
           ((t.strokeStyle = "#8c939b"), (t.lineWidth = 1.5));
-          for (let [m, g, S] of [
-            [o * 0.3, f - 0.15, 0.15],
-            [o * 0.7, 0.15, f - 0.15],
-          ]) {
-            r(m, g, m, S);
-            let T = Math.sign(S - g);
-            (r(m, S, m - 0.16, S - T * 0.2), r(m, S, m + 0.16, S - T * 0.2));
+          const directions = stairDirections(e, n);
+          for (const direction of directions) {
+            const up = direction === "up";
+            const x = o * (directions.length === 1 ? 0.5 : up ? 0.3 : 0.7);
+            const start = up ? f - 0.15 : 0.15;
+            const end = up ? 0.15 : f - 0.15;
+            const tip = end + (up ? 0.2 : -0.2);
+            r(x, start, x, end);
+            r(x, end, x - 0.16, tip);
+            r(x, end, x + 0.16, tip);
           }
           break;
+        }
       }
       t.restore();
     }
-    (n.role === "parking" &&
+    const ramp = n.role === "parking" && e.building.openings.find(opening =>
+      opening.kind === "vertical" && (opening.a === n.id || opening.b === n.id),
+    );
+    (n.role === "parking" && !n.bays &&
       n.depth >= 16 &&
       (t.setLineDash([5, 5]),
       t.beginPath(),
@@ -16745,55 +18101,631 @@ Error generating stack: ` +
       (t.fillStyle = "#8c939b"),
       (t.font = "9px Inter,sans-serif"),
       (t.textAlign = "left"),
-      t.fillText("Allée 6 m", l(n.x + 0.7), a(n.y + 9.8))),
+      t.fillText("Allée 6 m", l(ramp ? ramp.center.x + 3.1 : n.x + 0.7), a(n.y + 9.8))),
       t.restore());
   }
   var Et = Pt(He(), 1),
-    K1 = ["#ffffff", "#f8f8f8", "#fbfbfb", "#ffffff", "#f9f9f9", "#f0f0f0"],
     Li = (t, e, n) => Math.max(e, Math.min(n, t));
-  function Jb(t, e, n = 0) {
-    return !t.building.walls
-      .filter((l) => R(l) === n)
-      .some((l) =>
-        l.start.x === l.end.x
-          ? Math.abs(e.x - l.start.x) < 0.1 &&
-            e.y >= Math.min(l.start.y, l.end.y) &&
-            e.y <= Math.max(l.start.y, l.end.y)
-          : Math.abs(e.y - l.start.y) < 0.1 &&
-            e.x >= Math.min(l.start.x, l.end.x) &&
-            e.x <= Math.max(l.start.x, l.end.x),
-      );
+  function pointOnWall(wall, point, tolerance) {
+    const frame = segmentFrame([wall.start.x, wall.start.y], [wall.end.x, wall.end.y]);
+    const { distance, along } = frame.locate([point.x, point.y]);
+    return Math.abs(distance) < tolerance && along >= 0 && along <= frame.length;
   }
-  var J1 = (t, e) => ({
-    ...t,
-    building: {
-      ...t.building,
-      rooms: t.building.rooms.filter((n) => R(n) === e),
-      walls: t.building.walls.filter((n) => R(n) === e),
-      openings: t.building.openings.filter((n) => R(n) === e),
-    },
-    fans: t.fans.filter((n) => R(n) === e),
-    fires: t.fires.filter((n) => R(n) === e),
-  });
+  function Jb(t, e, n = 0) {
+    return !t.building.walls.some(wall => R(wall) === n && pointOnWall(wall, e, 0.1));
+  }
+  function J1(t, e, group = "") {
+    const onPlan = item => R(item) === e && (!group || group === item.planBuilding);
+    const rooms = t.building.rooms.filter(onPlan);
+    const roomIds = new Set(rooms.map(room => room.id));
+    const equipmentOnPlan = item => R(item) === e && (!group || rooms.some(room =>
+      item.position.x >= room.x - 2 && item.position.x <= room.x + room.width + 2 &&
+      item.position.y >= room.y - 2 && item.position.y <= room.y + room.depth + 2,
+    ));
+    return {
+      ...t,
+      building: {
+        ...t.building, rooms,
+        walls: t.building.walls.filter(onPlan),
+        openings: t.building.openings.flatMap(opening => {
+          if (onPlan(opening)) return [opening];
+          if (opening.kind !== "vertical" || !roomIds.has(opening.b)) return [];
+          if (opening.route) return [{ ...opening, center: opening.upperCenter }];
+          return rooms.some(room => room.id === opening.b && room.role === "parking") ? [opening] : [];
+        }),
+      },
+      fans: t.fans.filter(equipmentOnPlan),
+      fires: t.fires.filter(equipmentOnPlan),
+      detectors: (t.detectors ?? []).filter(detector =>
+        R(detector) === e && rooms.some(room => roomContains(room, detector.position)),
+      ),
+    };
+  }
+  function planFloorLabel(scenario, floor) {
+    const label = Xt(floor);
+    if (scenario.residentialPlan === "moliere") {
+      if (floor === 6) return "Attique";
+      if (floor === -3) return `${label} · Caves`;
+      if (floor < 0) return `${label} · Parking`;
+    }
+    if (scenario.residentialPlan === "ferrajo" && floor === -1) return `${label} · Parking`;
+    return label;
+  }
+  function initialPlanFloor(scenario) {
+    return scenario.residentialPlan && scenario.fires[0]
+      ? R(scenario.fires[0]) : Math.min(...scenario.building.rooms.map(R));
+  }
+  const MAX_WIND_SPEED = 20;
+  const WIND_SPEED_STEP = 0.5;
+  const WIND_DIRECTIONS = [
+    { short: "E", name: "l’est", row: 2, column: 3 },
+    { short: "SE", name: "le sud-est", row: 3, column: 3 },
+    { short: "S", name: "le sud", row: 3, column: 2 },
+    { short: "SO", name: "le sud-ouest", row: 3, column: 1 },
+    { short: "O", name: "l’ouest", row: 2, column: 1 },
+    { short: "NO", name: "le nord-ouest", row: 1, column: 1 },
+    { short: "N", name: "le nord", row: 1, column: 2 },
+    { short: "NE", name: "le nord-est", row: 1, column: 3 },
+  ];
+
+  function PlanWindControl({ environment, onChange }) {
+    const [expanded, setExpanded] = (0, Wt.useState)(false);
+    const control = (0, Wt.useRef)(null);
+    const trigger = (0, Wt.useRef)(null);
+    const panel = (0, Wt.useRef)(null);
+    const panelId = (0, Wt.useId)();
+    const speed = environment.windMPS;
+    const angle = environment.windAngle % 360;
+    const direction = WIND_DIRECTIONS[Math.round(angle / 45) % WIND_DIRECTIONS.length];
+    const degrees = angle.toLocaleString("fr-CH", { maximumFractionDigits: 2 });
+    const changeSpeed = amount => {
+      const next = Number((speed + amount).toFixed(6));
+      onChange({ windMPS: Li(next, 0, MAX_WIND_SPEED) });
+    };
+
+    (0, Wt.useLayoutEffect)(() => {
+      if (!expanded) return;
+      const positionPanel = () => {
+        if (!trigger.current || !panel.current) return;
+        const anchor = trigger.current.getBoundingClientRect();
+        const top = anchor.bottom + 6;
+        panel.current.style.top = `${top}px`;
+        panel.current.style.right = `${Math.max(8, window.innerWidth - anchor.right)}px`;
+        panel.current.style.maxHeight = `${Math.max(0, window.innerHeight - top - 8)}px`;
+      };
+      const dismissOutside = event => {
+        if (!control.current?.contains(event.target)) setExpanded(false);
+      };
+      const dismissOnEscape = event => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setExpanded(false);
+        trigger.current?.focus();
+      };
+      positionPanel();
+      const observer = new ResizeObserver(positionPanel);
+      observer.observe(trigger.current);
+      observer.observe(control.current.closest(".plan-top-overlays"));
+      window.addEventListener("resize", positionPanel);
+      window.addEventListener("scroll", positionPanel, true);
+      document.addEventListener("pointerdown", dismissOutside);
+      document.addEventListener("focusin", dismissOutside);
+      document.addEventListener("keydown", dismissOnEscape);
+      return () => {
+        observer.disconnect();
+        window.removeEventListener("resize", positionPanel);
+        window.removeEventListener("scroll", positionPanel, true);
+        document.removeEventListener("pointerdown", dismissOutside);
+        document.removeEventListener("focusin", dismissOutside);
+        document.removeEventListener("keydown", dismissOnEscape);
+      };
+    }, [expanded]);
+
+    const arrow = (0, Et.jsx)("span", {
+      className: "wind-arrow",
+      style: { transform: `rotate(${angle}deg)` },
+      children: (0, Et.jsx)(G, { name: "arrow", size: 15 }),
+    });
+    return (0, Et.jsxs)("div", {
+      ref: control,
+      children: [
+        (0, Et.jsxs)("button", {
+          type: "button",
+          className: "wind-indicator",
+          ref: trigger,
+          "aria-expanded": expanded,
+          "aria-controls": expanded ? panelId : undefined,
+          "aria-label": `Régler le vent · ${yt(speed, 1)} m/s · vers ${direction.name} · ${degrees}°`,
+          title: "Régler le vent et la température extérieure",
+          onClick: () => setExpanded(open => !open),
+          children: [
+            (0, Et.jsxs)("span", {
+              className: "wind-values",
+              children: [
+                (0, Et.jsx)("span", { children: `Vent ${yt(speed, 1)} m/s` }),
+                (0, Et.jsxs)("span", {
+                  className: "wind-direction",
+                  children: [arrow, `Vers ${direction.short} · ${degrees}°`],
+                }),
+              ],
+            }),
+            (0, Et.jsx)("span", {
+              className: "wind-chevron",
+              children: (0, Et.jsx)(G, { name: "chevron", size: 14 }),
+            }),
+          ],
+        }),
+        expanded && (0, Et.jsxs)("section", {
+          id: panelId,
+          ref: panel,
+          className: "wind-panel",
+          "aria-label": "Réglages du vent et de la température extérieure",
+          children: [
+            (0, Et.jsxs)("div", {
+              className: "wind-speed-controls",
+              children: [
+                (0, Et.jsx)("button", {
+                  type: "button",
+                  "aria-label": "Diminuer la vitesse du vent de 0,5 m/s",
+                  disabled: speed <= 0,
+                  onClick: () => changeSpeed(-WIND_SPEED_STEP),
+                  children: (0, Et.jsx)(G, { name: "minus", size: 16 }),
+                }),
+                (0, Et.jsx)(Vi, {
+                  label: "Vitesse du vent",
+                  value: speed,
+                  min: 0,
+                  max: MAX_WIND_SPEED,
+                  decimalComma: true,
+                  unit: "m/s",
+                  onChange: value => onChange({ windMPS: value }),
+                }),
+                (0, Et.jsx)("button", {
+                  type: "button",
+                  "aria-label": "Augmenter la vitesse du vent de 0,5 m/s",
+                  disabled: speed >= MAX_WIND_SPEED,
+                  onClick: () => changeSpeed(WIND_SPEED_STEP),
+                  children: (0, Et.jsx)(G, { name: "plus", size: 16 }),
+                }),
+                (0, Et.jsx)(ll, {
+                  label: "Vitesse du vent (m/s)",
+                  value: speed,
+                  min: 0,
+                  max: MAX_WIND_SPEED,
+                  step: "any",
+                  showCaption: false,
+                  onChange: value => onChange({ windMPS: Number(value.toFixed(1)) }),
+                }),
+              ],
+            }),
+            (0, Et.jsxs)("fieldset", {
+              className: "wind-direction-picker",
+              children: [
+                (0, Et.jsx)("legend", { children: "Direction du vent" }),
+                (0, Et.jsxs)("div", {
+                  className: "wind-direction-controls",
+                  children: [
+                    (0, Et.jsxs)("div", {
+                      className: "wind-rose",
+                      children: [
+                        (0, Et.jsx)("span", { className: "wind-rose-needle", children: arrow }),
+                        ...WIND_DIRECTIONS.map((item, index) => (0, Et.jsx)("button", {
+                          type: "button",
+                          style: { gridRow: item.row, gridColumn: item.column },
+                          "aria-label": `Vers ${item.name}`,
+                          "aria-pressed": angle === index * 45,
+                          onClick: () => onChange({ windAngle: index * 45 }),
+                          children: item.short,
+                        }, item.short)),
+                      ],
+                    }),
+                    (0, Et.jsx)(Vi, {
+                      label: "Angle en degrés",
+                      value: environment.windAngle,
+                      min: 0,
+                      max: 360,
+                      decimalComma: true,
+                      unit: "°",
+                      onChange: value => onChange({ windAngle: value }),
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            (0, Et.jsx)("div", {
+              className: "wind-temperature",
+              children: (0, Et.jsx)(Vi, {
+                label: "Température extérieure",
+                value: environment.temperatureC,
+                min: -20,
+                max: 45,
+                decimalComma: true,
+                unit: "°C",
+                onChange: value => onChange({ temperatureC: value }),
+              }),
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
+  const SMOKE_GAUGE_MAX_GRAMS = 1000;
+  const SMOKE_GAUGE_RISE_SECONDS = 20;
+  const SMOKE_GAUGE_GREEN_GRAMS = 1;
+  const SMOKE_GAUGE_WARNING_GRAMS = 3;
+  const SMOKE_GAUGE_CENTER = { x: 72, y: 63 };
+  const SMOKE_GAUGE_GRADUATIONS = [0, SMOKE_GAUGE_GREEN_GRAMS, SMOKE_GAUGE_WARNING_GRAMS, 10, 30, 100, 300, SMOKE_GAUGE_MAX_GRAMS];
+  const SMOKE_GAUGE_MAJOR_GRADUATIONS = [0, SMOKE_GAUGE_GREEN_GRAMS, 10, 100, SMOKE_GAUGE_MAX_GRAMS];
+
+  function smokeGaugePoint(mass, radius) {
+    const progress = Math.log1p(Li(mass, 0, SMOKE_GAUGE_MAX_GRAMS)) / Math.log1p(SMOKE_GAUGE_MAX_GRAMS);
+    const direction = Ra(180 + 180 * progress);
+    return {
+      x: SMOKE_GAUGE_CENTER.x + radius * direction.x,
+      y: SMOKE_GAUGE_CENTER.y + radius * direction.y,
+    };
+  }
+
+  function planFireStatus(fires, snapshot) {
+    if (!fires.length) return { label: "Aucun foyer", active: false };
+    const enabled = fires.filter(fire => fire.active);
+    if (!enabled.length) {
+      return { label: fires.length === 1 ? "Foyer désactivé" : "Foyers désactivés", active: false };
+    }
+    const available = enabled.filter(fire => snapshot.combustion?.fires[fire.id]?.fuelRemainingMJ !== 0);
+    if (!available.length) return { label: "Combustible épuisé", active: false };
+    const started = available.filter(fire => snapshot.time >= fire.delay);
+    if (!started.length || snapshot.time === 0) {
+      return { label: available.length === 1 ? "Foyer en attente" : "Foyers en attente", active: false };
+    }
+    const heating = started.filter(fire => snapshot.combustion.fires[fire.id]?.powerKW > 0);
+    const smoking = heating.filter(fire => snapshot.combustion.fires[fire.id].smokeGPS > 0);
+    if (!smoking.length) {
+      return { label: heating.length ? "Chaleur sans fumée" : "Combustion nulle", active: false, heating: heating.length > 0 };
+    }
+    return { label: smoking.length === 1 ? "Foyer actif" : `${smoking.length} foyers actifs`, active: true, heating: true };
+  }
+
+  function smokeGaugeState(fires, snapshot, burningSince = snapshot.time) {
+    const fire = planFireStatus(fires, snapshot);
+    const rooms = Object.values(snapshot.rooms);
+    const coAvailable = rooms.length > 0 && rooms.every(room => Number.isFinite(room.coPPM) && room.coPPM >= 0);
+    const coBelow = coAvailable && rooms.every(room => room.coPPM < CO_RESIDENT_CRITERION_PPM);
+    const green = !fire.heating && snapshot.massG <= SMOKE_GAUGE_GREEN_GRAMS && coBelow;
+    // The needle is a clearance indicator. The numeric reading is always the actual smoke mass.
+    let needleMassG = snapshot.massG;
+    if (!coBelow || (!fire.active && !green)) needleMassG = Math.max(needleMassG, SMOKE_GAUGE_WARNING_GRAMS);
+    if (fire.active) {
+      const progress = Li((snapshot.time - burningSince) / SMOKE_GAUGE_RISE_SECONDS, 0, 1);
+      const combustionMass = progress === 1 ? SMOKE_GAUGE_MAX_GRAMS
+        : Math.expm1(progress * Math.log1p(SMOKE_GAUGE_MAX_GRAMS));
+      needleMassG = Math.max(needleMassG, combustionMass);
+    }
+    let clearance;
+    if (green && snapshot.emittedG > 0) clearance = "Repères de relogement atteints";
+    else if (!fire.heating && snapshot.massG <= SMOKE_GAUGE_GREEN_GRAMS && !coBelow)
+      clearance = coAvailable ? `CO simulé ≥ ${CO_RESIDENT_CRITERION_PPM} ppm` : "CO indisponible";
+    return { fire, green, needleMassG, clearance };
+  }
+
+  function PlanSmokeGauge({ snapshot, fires, compact }) {
+    const gradientId = (0, Wt.useId)();
+    const [burningSince, setBurningSince] = (0, Wt.useState)(null);
+    const { fire, green, needleMassG, clearance } = smokeGaugeState(fires, snapshot, burningSince ?? snapshot.time);
+    if (fire.active !== (burningSince !== null)) {
+      setBurningSince(fire.active ? snapshot.time : null);
+    }
+    const tip = smokeGaugePoint(needleMassG, 39);
+    const greenEnd = (smokeGaugePoint(SMOKE_GAUGE_GREEN_GRAMS, 50).x - 22) / 100;
+    const warning = (smokeGaugePoint(SMOKE_GAUGE_WARNING_GRAMS, 50).x - 22) / 100;
+    return (0, Et.jsxs)("div", {
+      className: `plan-smoke-gauge${compact ? " is-compact" : ""}`,
+      "data-green": green,
+      role: "group",
+      "aria-label": "Manomètre de fumée",
+      children: [
+        (0, Et.jsxs)("div", {
+          className: "smoke-gauge-reading",
+          children: [
+            (0, Et.jsx)("span", { children: compact ? "Fumée" : "Fumée présente" }),
+            (0, Et.jsxs)("strong", {
+              className: "smoke-gauge-value",
+              children: [yt(snapshot.massG, 1), " ", (0, Et.jsx)("small", { children: "g" })],
+            }),
+          ],
+        }),
+        (0, Et.jsxs)("svg", {
+          className: "smoke-gauge-dial",
+          viewBox: "0 0 144 70",
+          "aria-hidden": true,
+          focusable: "false",
+          children: [
+            (0, Et.jsx)("defs", {
+              children: (0, Et.jsxs)("linearGradient", {
+                id: gradientId,
+                x1: "0%", x2: "100%", y1: "0%", y2: "0%",
+                children: [
+                  (0, Et.jsx)("stop", { offset: "0%", stopColor: "#a1d974" }),
+                  (0, Et.jsx)("stop", { offset: greenEnd, stopColor: "#a1d974" }),
+                  (0, Et.jsx)("stop", { offset: warning, stopColor: "#e6cf61" }),
+                  (0, Et.jsx)("stop", { offset: "72%", stopColor: "#ee8b4d" }),
+                  (0, Et.jsx)("stop", { offset: "100%", stopColor: "#da1b28" }),
+                ],
+              }),
+            }),
+            (0, Et.jsx)("path", {
+              className: "smoke-gauge-arc",
+              d: "M22 63A50 50 0 0 1 122 63",
+              fill: "none",
+              stroke: `url(#${gradientId})`,
+              strokeWidth: 7,
+              strokeLinecap: "round",
+            }),
+            (0, Et.jsx)("g", {
+              className: "smoke-gauge-ticks",
+              children: SMOKE_GAUGE_GRADUATIONS.map(mass => {
+                const start = smokeGaugePoint(mass, SMOKE_GAUGE_MAJOR_GRADUATIONS.includes(mass) ? 40 : 43);
+                const end = smokeGaugePoint(mass, 45);
+                return (0, Et.jsx)("line", { x1: start.x, y1: start.y, x2: end.x, y2: end.y }, mass);
+              }),
+            }),
+            (0, Et.jsx)("line", {
+              className: "smoke-gauge-needle",
+              x1: SMOKE_GAUGE_CENTER.x, y1: SMOKE_GAUGE_CENTER.y, x2: tip.x, y2: tip.y,
+            }),
+            (0, Et.jsx)("circle", {
+              className: "smoke-gauge-hub",
+              cx: SMOKE_GAUGE_CENTER.x, cy: SMOKE_GAUGE_CENTER.y, r: 3.1,
+            }),
+          ],
+        }),
+        (0, Et.jsxs)("div", {
+          className: `smoke-gauge-fire${fire.active ? " is-active" : ""}`,
+          children: [(0, Et.jsx)(G, { name: "fire", size: 13 }), (0, Et.jsx)("span", { children: fire.label })],
+        }),
+        clearance && (0, Et.jsx)("div", {
+          className: "smoke-gauge-clearance",
+          role: "status",
+          title: `Repères d’exercice. Au plus ${SMOKE_GAUGE_GREEN_GRAMS} g de fumée et CO sous ${CO_RESIDENT_CRITERION_PPM} ppm dans chaque volume. Une réintégration réelle dépend de l’ensemble des contrôles.`,
+          children: clearance,
+        }),
+      ],
+    });
+  }
+
+  const DEFAULT_PLAN_ZOOM = 0.85;
+  const DETECTOR_DRAG_TYPE = "application/x-ecasmoke-detector";
+  const DETECTOR_CHANNELS = [
+    { key: "co", label: "CO", unit: "ppm", decimals: 1, unavailable: "Place le détecteur dans un volume pour afficher son CO." },
+    { key: "o2", label: "O₂", unit: "% vol.", decimals: 1 },
+    { key: "h2s", label: "H₂S", unit: "ppm", decimals: 1, unavailable: "Voie non modélisée" },
+    { key: "ex", label: "Ex", unit: "% LIE", decimals: 0, unavailable: "Voie non modélisée" },
+  ];
+  const DEFAULT_DETECTOR_ALARMS = {
+    co: { a1: 20, a2: 100 },
+    o2: { a1: 19, a2: 23, direction: "split" },
+    h2s: { a1: 5, a2: 10 },
+  };
+
+  function detectorAlarmSettings(detector, channel) {
+    return detector.alarms?.[channel] ?? DEFAULT_DETECTOR_ALARMS[channel] ?? {};
+  }
+
+  function detectorThresholdOrderIsValid(channel, direction, a1, a2) {
+    if (a1 === undefined || a2 === undefined) return true;
+    if (channel !== "o2" || direction === "high") return a1 <= a2;
+    if (direction === "split") return a1 < a2;
+    return a1 >= a2;
+  }
+
+  function detectorReadings(detector, roomReading) {
+    const localValues = { co: roomReading?.coPPM, o2: roomReading?.oxygenVolumePercent, h2s: roomReading?.h2sPPM };
+    return DETECTOR_CHANNELS.map(channel => {
+      const sample = localValues[channel.key];
+      const value = Number.isFinite(sample) && sample >= 0 ? sample : null;
+      const settings = detectorAlarmSettings(detector, channel.key);
+      const triggered = key => {
+        const threshold = settings[key];
+        if (value === null || !Number.isFinite(threshold)) return false;
+        const lowAlarm = channel.key === "o2" && settings.direction !== "high" &&
+          (settings.direction !== "split" || key === "a1");
+        return lowAlarm ? value <= threshold : value >= threshold;
+      };
+      const alarm = triggered("a2") ? "a2" : triggered("a1") ? "a1" : undefined;
+      return { ...channel, value, alarm };
+    });
+  }
+
+  const detectorAlarmLabels = { a1: "Alarme 1", a2: "Alarme 2" };
+
+  function highestDetectorAlarm(scenario, snapshot) {
+    let highest;
+    for (const detector of scenario.detectors ?? []) {
+      const room = jt(scenario, detector.position, R(detector));
+      if (!room) continue;
+      for (const { alarm } of detectorReadings(detector, snapshot.rooms[room.id])) {
+        if (alarm === "a2") return alarm;
+        if (alarm === "a1") highest = alarm;
+      }
+    }
+    return highest;
+  }
+
+  function useDetectorAlarmSound(alarm) {
+    const contextRef = (0, tt.useRef)(null);
+    const [muted, setMuted] = (0, tt.useState)(false);
+    // Unlock Web Audio from the play or sound button gesture, including when no alarm has fired yet.
+    const prepare = () => {
+      const AudioContext = window.AudioContext ?? window.webkitAudioContext;
+      if (!AudioContext) return;
+      try {
+        const context = contextRef.current ??= new AudioContext();
+        if (context.state !== "running") context.resume().catch(() => {});
+      } catch {
+        // Audio can be disabled by the browser. The visual alarm remains available.
+      }
+    };
+    (0, tt.useEffect)(() => {
+      const context = contextRef.current;
+      if (!alarm || muted || !context) return;
+      const output = context.createGain();
+      output.connect(context.destination);
+      const urgent = alarm === "a2";
+      const ring = () => {
+        if (context.state !== "running") return;
+        const start = context.currentTime + 0.015;
+        for (const delay of urgent ? [0, 0.16] : [0]) {
+          const at = start + delay;
+          const tone = context.createOscillator();
+          const envelope = context.createGain();
+          tone.frequency.value = urgent ? 1360 : 940;
+          envelope.gain.setValueAtTime(0, at);
+          envelope.gain.linearRampToValueAtTime(urgent ? 0.12 : 0.08, at + 0.008);
+          envelope.gain.linearRampToValueAtTime(0, at + 0.11);
+          tone.connect(envelope);
+          envelope.connect(output);
+          tone.onended = () => { tone.disconnect(); envelope.disconnect(); };
+          tone.start(at);
+          tone.stop(at + 0.11);
+        }
+      };
+      ring();
+      const timer = setInterval(ring, urgent ? 650 : 1400);
+      return () => { clearInterval(timer); output.disconnect(); };
+    }, [alarm, muted]);
+    (0, tt.useEffect)(() => () => {
+      contextRef.current?.close().catch(() => {});
+      contextRef.current = null;
+    }, []);
+    return {
+      muted,
+      prepare,
+      toggle() {
+        if (muted) prepare();
+        setMuted(!muted);
+      },
+    };
+  }
+
+  function MultigasReadout({ detector, roomReading, compact, collapsed, onToggle, alarmMuted, onToggleAlarmSound }) {
+    const regionId = (0, Wt.useId)();
+    const readings = detectorReadings(detector, roomReading);
+    const alarms = ["a2", "a1"].flatMap(level => {
+      const gases = readings.filter(reading => reading.alarm === level).map(reading => reading.label);
+      return gases.length ? [(0, Et.jsx)("span", {
+        "data-alarm": level, children: `${detectorAlarmLabels[level]} · ${gases.join(", ")}`,
+      }, level)] : [];
+    });
+    const label = detector.id.replace(/^detector-/, "D");
+    return (0, Et.jsxs)("article", {
+      className: "detector-readout",
+      "data-collapsed": collapsed,
+      "data-compact": compact,
+      "data-detector-id": detector.id,
+      "aria-label": "Mesures du Multigaz",
+      children: [
+        (0, Et.jsxs)("div", {
+          className: "detector-readout-controls",
+          children: [
+            (0, Et.jsxs)("button", {
+              className: "detector-readout-header",
+              type: "button",
+              "aria-expanded": !collapsed,
+              "aria-controls": regionId,
+              "aria-label": collapsed ? "Développer l’écran multigaz" : "Réduire l’écran multigaz",
+              onClick: onToggle,
+              children: [
+                (0, Et.jsx)(G, { name: "detector", size: 13 }),
+                (0, Et.jsx)("span", { className: "detector-readout-title", title: label, children: "Multigaz" }),
+                (0, Et.jsx)(G, {
+                  name: collapsed ? "plus" : "minus", size: 13, className: "detector-readout-toggle",
+                }),
+              ],
+            }),
+            (0, Et.jsx)("button", {
+              className: "detector-sound-button",
+              type: "button",
+              "aria-label": "Son des alarmes du Multigaz",
+              "aria-pressed": !alarmMuted,
+              title: alarmMuted ? "Activer le son des alarmes" : "Couper le son des alarmes",
+              onClick: onToggleAlarmSound,
+              children: (0, Et.jsx)(G, { name: alarmMuted ? "muted" : "sound", size: 14 }),
+            }),
+          ],
+        }),
+        (0, Et.jsx)("div", {
+          id: regionId,
+          hidden: collapsed,
+          className: "detector-readout-measures",
+          children: readings.map(reading => (0, Et.jsxs)("div", {
+            className: "detector-reading",
+            "data-gas": reading.key,
+            "data-alarm": reading.alarm,
+            "aria-label": reading.value === null ? `${reading.label} indisponible` : undefined,
+            title: reading.value === null ? reading.unavailable : undefined,
+            children: [
+              (0, Et.jsx)("span", { children: reading.label }),
+              (0, Et.jsxs)("strong", {
+                children: [
+                  reading.value === null ? "—" : yt(reading.value, reading.decimals),
+                  " ",
+                  (0, Et.jsx)("small", { children: reading.unit }),
+                ],
+              }),
+            ],
+          }, reading.key)),
+        }),
+        (0, Et.jsx)("div", {
+          className: "detector-alarm-status",
+          role: "status",
+          children: alarms.length ? alarms : "Aucune alarme",
+        }),
+      ],
+    });
+  }
+
   function $1(t) {
     let e = (0, Wt.useRef)(null),
       n = (0, Wt.useRef)(null),
       l = (0, Wt.useRef)(t);
     l.current = t;
     let [a, i] = (0, Wt.useState)({ w: 600, h: 520 }),
-      [u, o] = (0, Wt.useState)(1),
+      [u, o] = (0, Wt.useState)(DEFAULT_PLAN_ZOOM),
       [f, h] = (0, Wt.useState)({ x: 0, y: 0 }),
       [r, s] = (0, Wt.useState)(""),
+      [detectorPreview, setDetectorPreview] = (0, Wt.useState)(null),
+      [collapsedDetectors, setCollapsedDetectors] = (0, Wt.useState)(() => new Set()),
+      [lastDetectorId, setLastDetectorId] = (0, Wt.useState)(null),
       m = (0, Wt.useRef)(null),
-      g = t.scenario.building.rooms.filter((x) => R(x) === t.floor);
+      displayed = J1(t.scenario, t.floor, t.planBuilding),
+      g = displayed.building.rooms;
+    (0, Wt.useLayoutEffect)(() => {
+      (o(DEFAULT_PLAN_ZOOM), h({ x: 0, y: 0 }));
+    }, [t.floor, t.planBuilding, t.viewRevision, t.sectionVisible]);
     (0, Wt.useEffect)(() => {
-      (o(1), h({ x: 0, y: 0 }));
-    }, [t.floor, t.scenario.building.name]);
-    let S = Math.min(...g.map((x) => x.x)) - 2.5,
-      T = Math.max(...g.map((x) => x.x + x.width)) + 2.5,
-      C = Math.min(...g.map((x) => x.y)) - 2,
-      v = Math.max(...g.map((x) => x.y + x.depth)) + 3.5,
-      c = Math.min((a.w - 64) / (T - S), (a.h - 62) / (v - C)) * u,
+      setDetectorPreview(null);
+      setCollapsedDetectors(new Set());
+      setLastDetectorId(null);
+    }, [t.viewRevision]);
+    const selectedDetectorId = t.selected.type === "detector" ? t.selected.id : null;
+    (0, Wt.useEffect)(() => {
+      if (selectedDetectorId) setLastDetectorId(selectedDetectorId);
+    }, [selectedDetectorId]);
+    const dockedDetector = displayed.detectors.find(detector => detector.id === (selectedDetectorId ?? lastDetectorId))
+      ?? displayed.detectors[0];
+    const readingRoom = dockedDetector && jt(displayed,
+      detectorPreview?.id === dockedDetector.id ? detectorPreview.position : dockedDetector.position, t.floor);
+    const compactReadouts = a.h < 220 || a.w < 420 || (Boolean(dockedDetector) && a.h < 320);
+    const shortDock = Boolean(dockedDetector) && a.h < 220;
+    const zoomAtRight = shortDock && a.w >= 300;
+    const fansOnFloor = displayed.fans;
+    let S = Math.min(...g.map((x) => x.x), ...fansOnFloor.map((fan) => fan.position.x)) - 0.65,
+      T = Math.max(...g.map((x) => x.x + x.width), ...fansOnFloor.map((fan) => fan.position.x)) + 0.65,
+      C = Math.min(...g.map((x) => x.y), ...fansOnFloor.map((fan) => fan.position.y)) - 0.65,
+      v = Math.max(...g.map((x) => x.y + x.depth), ...fansOnFloor.map((fan) => fan.position.y)) + 0.65,
+      c = Math.min(Math.max(a.w - 44, 1) / (T - S), Math.max(a.h - 84, 1) / (v - C)) * u,
       p = {
         x: a.w / 2 - ((S + T) / 2) * c + f.x,
         y: a.h / 2 - ((C + v) / 2) * c + f.y,
@@ -16810,9 +18742,18 @@ Error generating stack: ` +
       (0, Wt.useEffect)(() => {
         let x = 0,
           A = -1,
+          lastPaint,
           E = (_) => {
-            (_ - A > 32 && ($b(e.current, l.current, b.current), (A = _)),
-              (x = requestAnimationFrame(E)));
+            const props = l.current;
+            const layout = b.current;
+            const ratio = window.devicePixelRatio;
+            const changed = lastPaint?.props !== props || lastPaint?.layout !== layout || lastPaint?.ratio !== ratio;
+            if (_ - A > 32 && (!props.scenario.residentialPlan || changed)) {
+              $b(e.current, props, layout);
+              lastPaint = { props, layout, ratio };
+              A = _;
+            }
+            x = requestAnimationFrame(E);
           };
         return ((x = requestAnimationFrame(E)), () => cancelAnimationFrame(x));
       }, []));
@@ -16824,7 +18765,12 @@ Error generating stack: ` +
         };
       },
       w = (x) => {
-        let A = J1(t.scenario, t.floor);
+        let A = displayed;
+        if (t.tool === "select") {
+          const detector = A.detectors.find(item =>
+            Math.hypot(x.x - item.position.x, x.y - item.position.y) < 14 / c);
+          if (detector) return { type: "detector", id: detector.id };
+        }
         for (let U of t.scenario.fans)
           if (
             U.duct &&
@@ -16840,27 +18786,58 @@ Error generating stack: ` +
             return { type: "fire", id: U.id };
         let E = A.building.openings.find(
           (U) =>
+            isListedOpening(U) &&
+            !(t.scenario.residentialPlan && U.route) &&
             Math.hypot(x.x - qo(U).x, x.y - qo(U).y) <
             Math.max(U.width / 2, 13 / c),
-        );
+        ) ?? A.building.openings.find(opening => {
+          if (opening.kind !== "partition") return false;
+          const dx = x.x - opening.center.x;
+          const dy = x.y - opening.center.y;
+          const { x: nx, y: ny } = opening.normal;
+          return Math.abs(dx * nx + dy * ny) < 6 / c &&
+            Math.abs(dy * nx - dx * ny) <= opening.width / 2;
+        });
         if (E) return { type: "opening", id: E.id };
         let _ = jt(A, x, t.floor);
         return _ ? { type: "room", id: _.id } : null;
       },
       O = (x, A, E) => {
-        let _ = structuredClone(t.scenario),
+        let _ = tn(t.scenario),
           U = { x: Math.round(A.x * 10) / 10, y: Math.round(A.y * 10) / 10 };
-        if (x === "duct") {
-          let q =
-            _.fans.find((X) => X.id === (E ?? t.selected.id)) ?? _.fans[0];
-          if (!q || !jt(_, U, t.floor)) return;
-          ((q.duct = {
-            ...(q.duct ?? { length: 10, bendLoss: 2 }),
-            outlet: U,
-            floor: t.floor,
-          }),
-            zn(q),
-            t.onSelect({ type: "fan", id: q.id }));
+        if (isDuctPlacementTool(x)) {
+          const fan = _.fans.find(item => item.id === (E ?? t.selected.id)) ?? _.fans[0];
+          if (!fan || !jt(_, U, t.floor)) return;
+          const duct = fan.duct ?? { length: DEFAULT_DUCT_LENGTH };
+          if (x === "duct" && !E && fan.duct) {
+            const { outlet, floor, length } = duct;
+            if (floor === t.floor && outlet.x === U.x && outlet.y === U.y) return;
+            duct.joints = [...(duct.joints ?? []), { outlet, floor, length }];
+            duct.length = DEFAULT_DUCT_LENGTH;
+          }
+          fan.duct = { ...duct, outlet: U, floor: t.floor };
+          zn(fan);
+          t.onSelect({ type: "fan", id: fan.id });
+        } else if (x === "detector") {
+          if (!jt(displayed, A, t.floor) || !Jb(_, A, t.floor)) return;
+          const detectors = _.detectors ??= [];
+          let detector = detectors.find(item => item.id === E);
+          if (!detector) {
+            if (E || detectors.length >= MAX_DETECTORS) return;
+            detector = { id: _1(_, "detector"), position: A, floor: t.floor };
+            detectors.push(detector);
+            setCollapsedDetectors(previous => {
+              if (!previous.has(detector.id)) return previous;
+              const next = new Set(previous);
+              next.delete(detector.id);
+              return next;
+            });
+            t.onDetectorPlaced();
+          } else {
+            detector.position = A;
+            detector.floor = t.floor;
+          }
+          t.onSelect({ type: "detector", id: detector.id });
         } else if (x === "fire") {
           let q = jt(_, U, t.floor);
           if (!q) return;
@@ -16886,30 +18863,37 @@ Error generating stack: ` +
         }
         t.onChange(_);
       };
+    const toggleDetector = id => {
+      setCollapsedDetectors(previous => {
+        const next = new Set(previous);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      t.onSelect({ type: "detector", id });
+    };
     return (0, Et.jsxs)("div", {
-      className: `plan-host tool-${t.tool}`,
+      className: `plan-host tool-${t.tool}${zoomAtRight ? " zoom-at-right" : ""}`,
       ref: n,
       children: [
         (0, Et.jsx)("canvas", {
           ref: e,
-          "aria-label":
-            "Plan interactif de l’appartement : cliquer sur un ouvrant pour l’ouvrir ou le fermer, déplacer le foyer et le ventilateur par glisser-déposer",
+          "aria-label": `Plan interactif · ${t.scenario.building.name} · ${planFloorLabel(t.scenario, t.floor)}`,
           role: "img",
+          onDragOver: event => {
+            if (!Array.from(event.dataTransfer.types).includes(DETECTOR_DRAG_TYPE)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+          },
+          onDrop: event => {
+            if (!event.dataTransfer.getData(DETECTOR_DRAG_TYPE)) return;
+            event.preventDefault();
+            O("detector", z(event));
+          },
           onPointerDown: (x) => {
             x.currentTarget.setPointerCapture(x.pointerId);
             let A = z(x),
               E = w(A);
-            if (t.tool === "stop") {
-              if (E?.type === "opening") {
-                let _ = structuredClone(t.scenario),
-                  U = _.building.openings.find((q) => q.id === E.id);
-                U.kind === "door" &&
-                  ((U.smokeStop = U.smokeStop ?? 0.75),
-                  t.onChange(_),
-                  t.onSelect(E));
-              }
-              return;
-            }
             if (t.tool === "pan" || x.button === 1) {
               m.current = {
                 start: { x: x.clientX, y: x.clientY },
@@ -16918,7 +18902,22 @@ Error generating stack: ` +
               };
               return;
             }
-            if (t.tool === "fire" || t.tool === "fan" || t.tool === "duct") {
+            if (t.tool === "stop") {
+              if (E?.type === "opening") {
+                let _ = tn(t.scenario),
+                  U = _.building.openings.find((q) => q.id === E.id);
+                canInstallSmokeStop(t.scenario, U) &&
+                  ((U.smokeStop = U.smokeStop ?? 0.75),
+                  t.onChange(_),
+                  t.onSelect(E));
+              }
+              return;
+            }
+            if (t.tool === "detector") {
+              if (x.button === 0) O(t.tool, A);
+              return;
+            }
+            if (t.tool === "fire" || t.tool === "fan" || isDuctPlacementTool(t.tool)) {
               O(t.tool, A);
               return;
             }
@@ -16929,7 +18928,7 @@ Error generating stack: ` +
                 moved: !1,
                 id: E?.id,
                 item:
-                  E?.type === "fan" || E?.type === "fire" || E?.type === "duct"
+                  E?.type === "fan" || E?.type === "fire" || E?.type === "duct" || E?.type === "detector"
                     ? E.type
                     : void 0,
               }));
@@ -16940,10 +18939,11 @@ Error generating stack: ` +
             if (E) {
               let _ = x.clientX - E.start.x,
                 U = x.clientY - E.start.y;
-              (Math.hypot(_, U) > 4 && (E.moved = !0),
-                E.moved && (t.tool === "pan" || x.buttons === 4)
-                  ? h({ x: E.pan.x + _, y: E.pan.y + U })
-                  : E.moved && E.item && O(E.item, A, E.id));
+              if (Math.hypot(_, U) > 4) E.moved = true;
+              if (!E.moved) return;
+              if (t.tool === "pan" || x.buttons === 4) h({ x: E.pan.x + _, y: E.pan.y + U });
+              else if (E.item === "detector") setDetectorPreview({ id: E.id, position: A });
+              else if (E.item) O(E.item, A, E.id);
             } else {
               let _ = w(A);
               s(
@@ -16953,23 +18953,31 @@ Error generating stack: ` +
                     ? "Déplacer le foyer"
                     : _?.type === "fan"
                       ? "Déplacer le ventilateur"
+                      : _?.type === "detector"
+                        ? "Déplacer le détecteur multigaz"
                       : "",
               );
             }
           },
           onPointerUp: (x) => {
             let A = m.current;
+            if (A?.moved && A.item === "detector" && t.tool === "select") O("detector", z(x), A.id);
             if (A && !A.moved && t.tool === "select" && !A.item) {
               let E = w(z(x));
               if (E?.type === "opening") {
-                let _ = structuredClone(t.scenario),
+                let _ = tn(t.scenario),
                   U = _.building.openings.find((q) => q.id === E.id);
-                ((U.fraction = U.fraction > 0 ? 0 : 1), t.onChange(_));
+                if (!isPermanentlyOpen(U)) {
+                  U.fraction = U.fraction > 0 ? 0 : 1;
+                  t.onChange(_);
+                }
               }
             }
             m.current = null;
+            if (A?.item === "detector") setDetectorPreview(null);
           },
           onPointerCancel: () => {
+            if (m.current?.item === "detector") setDetectorPreview(null);
             m.current = null;
           },
           onPointerLeave: () => s(""),
@@ -16982,24 +18990,64 @@ Error generating stack: ` +
             (h({ x: U - (U - f.x) * E, y: q - (q - f.y) * E }), o(A));
           },
         }),
-        (0, Et.jsxs)("div", {
-          className: "plan-label",
-          children: [
-            (0, Et.jsx)("span", { className: "live-dot" }),
-            " ",
-            Xt(t.floor),
-            " ",
-            (0, Et.jsx)("span", { className: "level-divider" }),
-            new Set(g.map((x) => x.height)).size === 1
-              ? `HSP ${g[0].height.toLocaleString("fr-CH", { minimumFractionDigits: 2 })} m`
-              : "HAUTEURS VARIABLES",
-          ],
+        displayed.detectors.length > 0 && (0, Et.jsx)("div", {
+          className: "detector-overlay",
+          children: displayed.detectors.map(detector => {
+            const position = detectorPreview?.id === detector.id ? detectorPreview.position : detector.position;
+            const point = { x: p.x + position.x * c, y: p.y + position.y * c };
+            if (point.x < 0 || point.x > a.w || point.y < 0 || point.y > a.h) return null;
+            return (0, Et.jsx)("span", {
+              className: "detector-pin",
+              "data-selected": dockedDetector?.id === detector.id,
+              style: { left: point.x, top: point.y },
+              "aria-hidden": true,
+              children: (0, Et.jsx)(G, { name: "detector", size: 18 }),
+            }, detector.id);
+          }),
         }),
         (0, Et.jsxs)("div", {
-          className: "north",
+          className: "plan-top-overlays",
           children: [
-            (0, Et.jsx)("span", { children: "N" }),
-            (0, Et.jsx)(G, { name: "compass", size: 24 }),
+            (0, Et.jsxs)("div", {
+              className: "plan-readouts",
+              "data-scrollable": shortDock,
+              tabIndex: shortDock ? 0 : undefined,
+              role: shortDock ? "group" : undefined,
+              "aria-label": shortDock ? "Mesures sur le plan" : undefined,
+              style: dockedDetector ? {
+                "--plan-readout-width": compactReadouts ? `${Li(a.w * 0.42, 112, 148)}px` : undefined,
+                maxHeight: shortDock ? Math.max(40, a.h - (zoomAtRight ? 24 : 69)) : undefined,
+              } : undefined,
+              children: [
+                (0, Et.jsx)(PlanSmokeGauge, {
+                  snapshot: t.state,
+                  fires: t.scenario.fires,
+                  compact: compactReadouts,
+                }),
+                dockedDetector && (0, Et.jsx)(MultigasReadout, {
+                  detector: dockedDetector,
+                  roomReading: readingRoom ? t.state.rooms[readingRoom.id] : undefined,
+                  compact: compactReadouts,
+                  collapsed: collapsedDetectors.has(dockedDetector.id),
+                  onToggle: () => toggleDetector(dockedDetector.id),
+                  alarmMuted: t.alarmMuted,
+                  onToggleAlarmSound: t.onToggleAlarmSound,
+                }, dockedDetector.id),
+              ],
+            }),
+            (0, Et.jsxs)("div", {
+              className: "north",
+              children: [
+                (0, Et.jsx)(PlanWindControl, {
+                  environment: t.scenario.environment,
+                  onChange: t.onEnvironmentChange,
+                }, t.viewRevision),
+                (0, Et.jsxs)("span", {
+                  className: "north-compass",
+                  children: ["N", (0, Et.jsx)(G, { name: "compass", size: 17 })],
+                }),
+              ],
+            }),
           ],
         }),
         (0, Et.jsxs)("div", {
@@ -17021,7 +19069,7 @@ Error generating stack: ` +
               "aria-label": "Recentrer le plan",
               title: "Recentrer le plan",
               onClick: () => {
-                (o(1), h({ x: 0, y: 0 }));
+                (o(DEFAULT_PLAN_ZOOM), h({ x: 0, y: 0 }));
               },
               children: (0, Et.jsx)(G, { name: "fit", size: 16 }),
             }),
@@ -17033,18 +19081,326 @@ Error generating stack: ` +
             r ||
             (t.tool === "fire"
               ? "Cliquer dans une pièce pour placer le foyer"
+              : t.tool === "detector"
+                ? "Cliquer dans une pièce pour placer le détecteur multigaz"
               : t.tool === "fan"
                 ? "Cliquer pour positionner le ventilateur"
-                : t.tool === "pan"
-                  ? "Glisser pour déplacer le plan"
-                  : "Clic : ouvrant · Glisser : foyer ou ventilateur"),
+                : t.tool === "duct"
+                  ? "Cliquer pour poser l’extrémité de la prochaine manche"
+                  : t.tool === "duct-move"
+                    ? "Cliquer pour déplacer la sortie de la gaine"
+                    : t.tool === "pan"
+                      ? "Glisser pour déplacer le plan"
+                      : "Clic : ouvrant · Glisser : équipement"),
         }),
       ],
     });
   }
+  function tracePolygon(context, [[x, y], ...remaining], screenX, screenY) {
+    context.beginPath();
+    context.moveTo(screenX(x), screenY(y));
+    for (const [x, y] of remaining) context.lineTo(screenX(x), screenY(y));
+    context.closePath();
+  }
+
+  function traceRoom(context, room, screenX, screenY, inset = 0) {
+    const recess = room.westRecess;
+    const allowedInset = recess ? Math.min(
+      inset, (room.width - recess.width) / 4, recess.from / 4,
+      (room.depth - recess.to) / 4,
+    ) : 0;
+    tracePolygon(context, roomOutline(room, allowedInset), screenX, screenY);
+  }
+
+  function insetRoomOutline(room, inset) {
+    const edges = polygonEdges(room.outline);
+    const winding = Math.sign(edges.reduce((area, [[x, y], [nx, ny]]) => area + x * ny - y * nx, 0));
+    const frames = edges.map(([start, end]) => segmentFrame(start, end));
+    const normals = frames.map(({ux, uy}) => [-uy * winding, ux * winding]);
+    // Each vertex moves to the intersection of the two inset wall lines.
+    const shifts = normals.map(([x, y], index) => {
+      const [px, py] = normals[(index + normals.length - 1) % normals.length];
+      const corner = 1 + x * px + y * py;
+      return corner > 1e-9 ? [(x + px) / corner, (y + py) / corner] : null;
+    });
+    if (shifts.some(shift => !shift)) return room.outline;
+    let distance = inset;
+    for (const [index, {length, ux, uy}] of frames.entries()) {
+      const [x, y] = shifts[index];
+      const [nx, ny] = shifts[(index + 1) % shifts.length];
+      const contraction = (x - nx) * ux + (y - ny) * uy;
+      if (contraction > 0) distance = Math.min(distance, 0.8 * length / contraction);
+    }
+    const crosses = (a, b) => segmentIntersection(a, b)?.every(value => value >= 0 && value <= 1);
+    // A narrow recess can meet a nonadjacent edge before an individual edge collapses.
+    for (let attempt = 0; attempt < 12; attempt++, distance *= 0.8) {
+      const points = room.outline.map(([x, y], index) => [
+        x + shifts[index][0] * distance, y + shifts[index][1] * distance,
+      ]);
+      if (!points.every(([x, y]) => roomContains(room, {x, y}))) continue;
+      const innerEdges = polygonEdges(points);
+      if (innerEdges.every((edge, index) => !edges.some(wall => crosses(edge, wall)) &&
+        !innerEdges.some((other, j) => j > index + 1 && (index > 0 || j < innerEdges.length - 1) && crosses(edge, other)),
+      )) return points;
+    }
+    return room.outline;
+  }
+
+  function drawRoomSelection(context, room, scale, screenX, screenY) {
+    context.save();
+    context.strokeStyle = "#da1b28";
+    context.lineWidth = 1.5;
+    context.lineCap = "butt";
+    context.setLineDash([4, 4]);
+    if (room.outline) {
+      traceRoom(context, room, screenX, screenY);
+      context.clip();
+      tracePolygon(context, insetRoomOutline(room, 8 / scale), screenX, screenY);
+      context.stroke();
+    } else if (room.westRecess) {
+      traceRoom(context, room, screenX, screenY, 8 / scale);
+      context.stroke();
+    } else {
+      context.strokeRect(screenX(room.x) + 8, screenY(room.y) + 8, room.width * scale - 16, room.depth * scale - 16);
+    }
+    context.restore();
+  }
+
+  function connectedCellarGroups({ rooms, openings }) {
+    const groups = new Map(rooms.filter(isCellarSpace).map(room => [room.id, [room]]));
+    for (const { kind, a, b } of openings) {
+      if (kind !== "door" && kind !== "partition") continue;
+      const first = groups.get(a);
+      const second = groups.get(b);
+      if (!first || !second || first === second) continue;
+      first.push(...second);
+      for (const room of second) groups.set(room.id, first);
+    }
+    const connected = [];
+    for (const group of new Set(groups.values())) {
+      const cellars = group.filter(room => room.role === "cellar");
+      if (!cellars.length) continue;
+      const labelSpace = room => Math.min(room.width, room.depth);
+      const anchor = cellars.reduce((best, room) => labelSpace(room) > labelSpace(best) ? room : best);
+      const building = anchor.planBuilding;
+      const name = building && group.every(room => room.planBuilding === building) ? `Caves ${building}` : "Caves";
+      connected.push({ anchor, name, rooms: group });
+    }
+    return connected;
+  }
+
+  function cellarPlanCaptions(building) {
+    const captions = new Map();
+    for (const { anchor, name, rooms } of connectedCellarGroups(building)) {
+      const area = rooms.reduce((total, room) => total + roomArea(room), 0);
+      for (const room of rooms) captions.set(room.id, { area: null });
+      captions.set(anchor.id, { name, area });
+    }
+    return captions;
+  }
+
+  const PLAN_MEASUREMENT_FONT = "600 10px Inter,system-ui";
+  const PLAN_NAME_FONT = "600 11px Inter,system-ui";
+  const PLAN_LABEL_LINE_HEIGHT = 13;
+
+  function centeredRoomLabelPosition(room, box, screenX, screenY, obstacles, canPlace) {
+    const inset = 8;
+    const left = screenX(room.x) + inset;
+    const top = screenY(room.y) + inset;
+    const right = screenX(room.x + room.width) - inset - box.width;
+    const bottom = screenY(room.y + room.depth) - inset - box.depth;
+    if (left > right || top > bottom) return;
+
+    const centerX = (left + right) / 2;
+    const centerY = (top + bottom) / 2;
+    const roomBounds = { x: left, y: top, width: right - left + box.width, depth: bottom - top + box.depth };
+    const clearance = 2;
+    const nearby = obstacles
+      .map(({ x, y, width, depth }) => ({
+        x: x - clearance, y: y - clearance, width: width + 2 * clearance, depth: depth + 2 * clearance,
+      }))
+      .filter(piece => Gi(piece, roomBounds));
+    const positionsX = [centerX, left, right];
+    const positionsY = [centerY, top, bottom];
+    for (const piece of nearby) {
+      positionsX.push(Li(piece.x - box.width, left, right), Li(piece.x + piece.width, left, right));
+      positionsY.push(Li(piece.y - box.depth, top, bottom), Li(piece.y + piece.depth, top, bottom));
+    }
+
+    let closest;
+    let distance = Infinity;
+    for (const x of positionsX) {
+      for (const y of positionsY) {
+        const squaredDistance = (x - centerX) ** 2 + (y - centerY) ** 2;
+        if (squaredDistance >= distance) continue;
+        const position = { ...box, x, y };
+        if (nearby.some(piece => Gi(position, piece)) || !canPlace(position)) continue;
+        closest = position;
+        distance = squaredDistance;
+      }
+    }
+    return closest;
+  }
+
+  function roomLabelPosition(room, box, scale, screenX, screenY, canPlace) {
+    const edges = polygonEdges(roomOutline(room));
+    const width = box.width / scale;
+    const halfHeight = box.depth / (2 * scale);
+    const preferredX = room.x + room.width * (room.role === "parking" ? 0.76 : 0.5);
+    const inStair = room.role === "stair" || room.role === "shaft";
+    for (const fraction of [inStair ? 0.76 : 0.5, 0.32, 0.68, 0.75, 0.2, 0.28, 0.8, 0.13, 0.9]) {
+      const y = room.y + room.depth * fraction;
+      const spans = [y - halfHeight, y, y + halfHeight].reduce((available, row) =>
+        available.flatMap(([start, end]) => polygonSpansAt(edges, row)
+          .map(([left, right]) => [Math.max(left, start), Math.min(right, end)])
+          .filter(([left, right]) => right - left >= width)),
+      [[room.x, room.x + room.width]]);
+      for (const [left, right] of spans) {
+        const first = left + width / 2;
+        const last = right - width / 2;
+        for (const x of [Li(preferredX, first, last), first, last]) {
+          const placed = { ...box, x: screenX(x) - box.width / 2, y: screenY(y) - box.depth / 2 };
+          if (canPlace(placed)) return placed;
+        }
+      }
+    }
+  }
+
+  function roomLabelAnchor(room, screenX, screenY) {
+    const y = room.y + room.depth / 2;
+    const [left, right] = polygonSpansAt(polygonEdges(roomOutline(room)), y)
+      .sort(([l, r], [otherL, otherR]) => (otherR - otherL) - (r - l))[0] ?? [room.x, room.x + room.width];
+    return { x: screenX((left + right) / 2), y: screenY(y) };
+  }
+
+  function placePlanCallout(box, anchor, size, canPlace) {
+    const source = { x: anchor.x - 2, y: anchor.y - 2, width: 4, depth: 4 };
+    const at = (dx, dy) => ({
+      ...box,
+      x: Li(anchor.x - box.width / 2 + dx, 4, Math.max(4, size.w - box.width - 4)),
+      y: Li(anchor.y - box.depth / 2 + dy, 4, Math.max(4, size.h - box.depth - 4)),
+    });
+    const step = 14;
+    const limit = Math.ceil(Math.max(size.w, size.h) / step);
+    for (let ring = 1; ring <= limit; ring++) {
+      for (let offset = -ring; offset <= ring; offset++) {
+        for (const [x, y] of [[offset, -ring], [offset, ring], [-ring, offset], [ring, offset]]) {
+          const candidate = at(x * step, y * step);
+          if (!Gi(candidate, source) && canPlace(candidate)) return candidate;
+        }
+      }
+    }
+    return at(0, 0);
+  }
+
+  function drawPlanVolumeLabels(context, plan, snapshot, { size, scale }, screenX, screenY, furnishingsByRoom, showFlux) {
+    const captions = cellarPlanCaptions(plan.building);
+    const centerApartmentLabels = isSingleApartmentPlan(plan.building.rooms);
+    const viewport = { x: 4, y: 4, width: size.w - 8, depth: size.h - 8 };
+    const anchorsToAvoid = [...plan.fans, ...plan.fires].map(item => item.position);
+    const occupied = anchorsToAvoid.map(({ x, y }) => ({ x: screenX(x) - 17, y: screenY(y) - 17, width: 34, depth: 34 }));
+    for (const roof of plan.building.openings.filter(opening => opening.kind === "roof")) {
+      const depth = showFlux && roof.fraction > 0 ? 47 : 34;
+      occupied.push({ x: screenX(roof.center.x) - 28, y: screenY(roof.center.y) - 17, width: 56, depth });
+    }
+    const fits = box => box.x >= viewport.x && box.y >= viewport.y &&
+      box.x + box.width <= viewport.x + viewport.width && box.y + box.depth <= viewport.y + viewport.depth &&
+      !occupied.some(other => Gi(box, other));
+    const placements = [];
+    const pending = [];
+    const measurement = (text, smoke = false) => ({ text, font: PLAN_MEASUREMENT_FONT, colour: "#343436", smoke });
+    const measure = lines => ({
+      lines,
+      width: 8 + Math.max(...lines.map(({ text, font }) => {
+        context.font = font;
+        return context.measureText(text).width;
+      })),
+      depth: lines.length * PLAN_LABEL_LINE_HEIGHT + 3,
+    });
+    const record = (room, title, values, keepTitle = false) => {
+      const furniture = furnishingsByRoom.get(room.id)
+        .filter(piece => !["rug", "stall", "stairs"].includes(piece.kind))
+        .map(piece => ({
+          x: screenX(piece.x),
+          y: screenY(piece.y),
+          width: piece.width * scale,
+          depth: piece.depth * scale,
+        }));
+      const shortTitle = /^Salle d’eau [AB]$/.test(title) ? "Salle d’eau" : "";
+      const options = [title, shortTitle].filter(Boolean)
+        .map(text => [{ text, font: PLAN_NAME_FONT, colour: "#0b0b0e" }, ...values]);
+      if (values.length && !keepTitle) options.push(values);
+      for (const lines of options) {
+        const box = measure(lines);
+        const centered = centerApartmentLabels && !room.outline && !room.westRecess
+          ? centeredRoomLabelPosition(room, box, screenX, screenY, [...furniture, ...occupied], fits)
+          : undefined;
+        const clear = centered ?? roomLabelPosition(room, box, scale, screenX, screenY,
+          candidate => fits(candidate) && !furniture.some(piece => Gi(candidate, piece)));
+        const position = clear ?? roomLabelPosition(room, box, scale, screenX, screenY, fits);
+        if (!position) continue;
+        occupied.push(position);
+        placements.push({ ...position, backdrop: !clear });
+        return;
+      }
+      if (values.length) pending.push({ box: measure(options[options.length - 1]), anchor: roomLabelAnchor(room, screenX, screenY) });
+    };
+    context.save();
+    for (const room of plan.building.rooms) {
+      const bounds = { x: screenX(room.x), y: screenY(room.y), width: room.width * scale, depth: room.depth * scale };
+      if (!Gi(bounds, viewport)) continue;
+      const caption = captions.get(room.id);
+      const name = caption?.name ?? room.name
+        .replace(/^Séjour, cuisine et .*/, "Séjour et cuisine")
+        .replace("Séjour et distribution", "Séjour")
+        .replace("Cage d’escalier", "Escalier")
+        .replace("Gaine d’ascenseur", "Ascenseur")
+        .replace("Gaine du monte-voitures", "Monte-voitures");
+      const squareMetres = caption ? caption.area : roomArea(room);
+      const values = squareMetres === null ? [] : [measurement(`${squareMetres.toLocaleString("fr-CH", { maximumFractionDigits: 1 })} m²`)];
+      const concentration = snapshot.rooms[room.id]?.concentration ?? 0;
+      const smoke = concentration > 0 ? measurement(smokeConcentrationLabel(concentration), true) : null;
+      if (caption?.name) {
+        record(room, name, values, true);
+        if (smoke) record(room, "", [smoke]);
+      } else {
+        if (smoke) values.push(smoke);
+        record(room, name, values);
+      }
+    }
+    for (const { box, anchor } of pending) {
+      const position = placePlanCallout(box, anchor, size, fits);
+      occupied.push(position);
+      placements.push({ ...position, anchor });
+    }
+    for (const { x, y, width, depth, anchor } of placements) {
+      if (!anchor) continue;
+      context.strokeStyle = "#a1a6ad";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(anchor.x, anchor.y);
+      context.lineTo(Li(anchor.x, x, x + width), Li(anchor.y, y, y + depth));
+      context.stroke();
+    }
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    for (const { x, y, width, depth, lines, anchor, backdrop } of placements) {
+      if (anchor || backdrop || lines.some(line => line.smoke)) {
+        context.fillStyle = "rgba(255, 255, 255, 0.94)";
+        context.fillRect(x, y, width, depth);
+      }
+      lines.forEach(({ text, font, colour }, index) => {
+        context.font = font;
+        context.fillStyle = colour;
+        context.fillText(text, x + width / 2, y + (index + 0.5) * PLAN_LABEL_LINE_HEIGHT + 1.5);
+      });
+    }
+    context.restore();
+  }
+
   function $b(t, e, n) {
     let { state: l, selected: a } = e,
-      i = J1(e.scenario, e.floor),
+      i = J1(e.scenario, e.floor, e.planBuilding),
       { size: u, scale: o, offset: f } = n,
       h = Math.min(window.devicePixelRatio || 1, 2);
     (t.width !== Math.round(u.w * h) || t.height !== Math.round(u.h * h)) &&
@@ -17054,16 +19410,10 @@ Error generating stack: ` +
       (t.style.height = `${u.h}px`));
     let r = t.getContext("2d");
     (r.setTransform(h, 0, 0, h, 0, 0),
-      (r.fillStyle = "#f3f3f3"),
+      (r.fillStyle = "#ffffff"),
       r.fillRect(0, 0, u.w, u.h));
     let s = (c) => f.x + c * o,
       m = (c) => f.y + c * o;
-    if (e.grid) {
-      r.fillStyle = "#dbdbdb";
-      let c = o / 2;
-      for (let p = f.x % c; p < u.w; p += c)
-        for (let b = f.y % c; b < u.h; b += c) r.fillRect(p, b, 1, 1);
-    }
     let g = (c, p, b, z = 2) => {
       let w = Math.atan2(p.y - c.y, p.x - c.x);
       ((r.strokeStyle = b),
@@ -17081,25 +19431,36 @@ Error generating stack: ` +
         r.closePath(),
         r.fill());
     };
-    for (let c = 0; c < i.building.rooms.length; c++) {
-      let p = i.building.rooms[c];
-      ((r.shadowColor = "#0b0b0e0d"),
-        (r.shadowBlur = 16),
-        (r.shadowOffsetY = 5),
-        (r.fillStyle = K1[c % K1.length]),
-        r.fillRect(s(p.x), m(p.y), p.width * o, p.depth * o),
-        (r.shadowBlur = 0),
-        (r.shadowOffsetY = 0));
+    if (e.grid && o > 0) {
+      const spacing = (o >= 6 ? 1 : 5) * o;
+      r.strokeStyle = "rgba(73, 86, 104, 0.25)";
+      r.lineWidth = 1;
+      r.beginPath();
+      for (let x = f.x % spacing; x < u.w; x += spacing) {
+        r.moveTo(x, 0);
+        r.lineTo(x, u.h);
+      }
+      for (let y = f.y % spacing; y < u.h; y += spacing) {
+        r.moveTo(0, y);
+        r.lineTo(u.w, y);
+      }
+      r.stroke();
     }
+    const furnishingsByRoom = new Map();
     for (let c of i.building.rooms) {
-      k1(r, e.scenario, c, s, m, o);
+      const pieces = Z1(e.scenario, c);
+      furnishingsByRoom.set(c.id, pieces);
+      k1(r, e.scenario, c, s, m, o, pieces);
       let p = l.rooms[c.id];
       if (e.smoke && p && p.massG > 1e-6) {
         let U = 1 - Math.exp(-p.concentration / 0.15);
-        (r.save(),
-          r.beginPath(),
-          r.rect(s(c.x) + 4, m(c.y) + 4, c.width * o - 8, c.depth * o - 8),
-          r.clip(),
+        r.save();
+        if (c.westRecess || c.outline) traceRoom(r, c, s, m, 4 / o);
+        else {
+          r.beginPath();
+          r.rect(s(c.x) + 4, m(c.y) + 4, c.width * o - 8, c.depth * o - 8);
+        }
+        (r.clip(),
           (r.fillStyle = `rgba(80,80,84,${U * 0.35})`),
           r.fillRect(s(c.x), m(c.y), c.width * o, c.depth * o));
         for (let q = 0; q < 9; q++) {
@@ -17117,101 +19478,7 @@ Error generating stack: ` +
         }
         r.restore();
       }
-      a.type === "room" &&
-        a.id === c.id &&
-        ((r.strokeStyle = "#da1b28"),
-        (r.lineWidth = 1.5),
-        r.setLineDash([4, 4]),
-        r.strokeRect(
-          s(c.x) + 8,
-          m(c.y) + 8,
-          c.width * o - 16,
-          c.depth * o - 16,
-        ),
-        r.setLineDash([]));
-      let b = Math.max(8, Math.min(c.width < 3 ? 11 : 13, o * 0.48));
-      ((r.textAlign = "center"),
-        (r.fillStyle = "#0b0b0e"),
-        (r.font = `600 ${b}px Inter,system-ui`));
-      let z =
-          c.role === "stair" && c.name === "Cage d’escalier"
-            ? "Escalier"
-            : c.name,
-        w = (U) => {
-          let q = [];
-          for (let X of U.split(" ")) {
-            let k = q.length - 1;
-            k >= 0 && r.measureText(q[k] + " " + X).width < c.width * o - 12
-              ? (q[k] += " " + X)
-              : q.push(X);
-          }
-          return q;
-        },
-        O = w(z),
-        x = c.role !== "stair" && c.depth * o > 80 && c.width * o > 60,
-        A = Ws(e.scenario, c),
-        E = () => {
-          let U =
-              Math.max(...O.map((L) => r.measureText(L).width), x ? 48 : 0) / o,
-            q =
-              (b +
-                (O.length - 1) * 14 +
-                (x ? 19 + (p.concentration > 1e-4 ? 16 : 0) : 0)) /
-              o;
-          return [
-            c.role === "parking"
-              ? { x: c.x + c.width * 0.76, y: c.y + c.depth * 0.45 }
-              : c.id === "kitchen"
-                ? { x: c.x + c.width * 0.76, y: c.y + c.depth * 0.78 }
-                : c.id === "bedroom"
-                  ? { x: c.x + c.width * 0.78, y: c.y + c.depth * 0.5 }
-                  : { x: c.x + c.width / 2, y: c.y + c.depth * 0.5 },
-            ...[0.35, 0.6, 0.8, 0.2].flatMap((L) =>
-              [0.5, 0.3, 0.7].map((et) => ({
-                x: c.x + c.width * et,
-                y: c.y + c.depth * L,
-              })),
-            ),
-            ...[0.3, 0.4, 0.5, 0.6, 0.64, 0.7, 0.8, 0.9].flatMap((L) =>
-              [0.5, 0.3, 0.7].map((et) => ({
-                x: c.x + c.width * et,
-                y: c.y + c.depth * L,
-              })),
-            ),
-          ].find((L) => {
-            let et = { x: L.x - U / 2, y: L.y - b / o, width: U, depth: q };
-            return (
-              et.x > c.x + 0.08 &&
-              et.x + U < c.x + c.width - 0.08 &&
-              et.y > c.y + 0.08 &&
-              et.y + q < c.y + c.depth - 0.08 &&
-              !A.some((It) => Gi(et, It))
-            );
-          });
-        },
-        _ = c.role === "stair" ? { x: c.x + c.width / 2, y: c.y - 0.45 } : E();
-      (_ || ((x = !1), (_ = E())),
-        !_ &&
-          z.includes("Salle d’eau") &&
-          ((O = w(z.replace("Salle d’eau", "Eau"))), (_ = E())),
-        _ &&
-          (O.forEach((U, q) => r.fillText(U, s(_.x), m(_.y) + q * 14)),
-          x &&
-            ((r.font = "10px Inter,system-ui"),
-            (r.fillStyle = "#6d6d6e"),
-            r.fillText(
-              `${(c.width * c.depth).toLocaleString("fr-CH", { maximumFractionDigits: 1 })} m²`,
-              s(_.x),
-              m(_.y) + O.length * 15 + 2,
-            ),
-            p.concentration > 1e-4 &&
-              ((r.fillStyle = "#545456"),
-              (r.font = "600 9px Inter,system-ui"),
-              r.fillText(
-                `${p.concentration * 1e3 < 1 ? "<1" : Math.round(p.concentration * 1e3)} mg/m³`,
-                s(_.x),
-                m(_.y) + O.length * 15 + 18,
-              )))));
+      if (a.type === "room" && a.id === c.id && !c.outline) drawRoomSelection(r, c, o, s, m);
     }
     for (let c of i.building.walls)
       ((r.strokeStyle = "#545456"),
@@ -17221,13 +19488,32 @@ Error generating stack: ` +
         r.moveTo(s(c.start.x), m(c.start.y)),
         r.lineTo(s(c.end.x), m(c.end.y)),
         r.stroke());
+    const drawnParkingRamps = new Set();
     for (let c of i.building.openings) {
+      if (e.scenario.residentialPlan && c.route) continue;
       if (nl(c)) {
         let A = qo(c),
           E = s(A.x),
           _ = m(A.y),
           U = l.flows.find((et) => et.id === c.id),
           q = e.scenario.building.rooms.find((et) => et.id === c.a);
+        if (c.route) {
+          const departure = R(c) === e.floor;
+          const slot = E + (departure ? -8 : 8);
+          r.fillStyle = "#fff";
+          r.strokeStyle = Math.abs(U?.net ?? 0) > 0.005 ||
+            (U?.exchange ?? 0) > 0.005 ? U.mechanical ? "#216ba5" : "#15734a" : "#6d6d6e";
+          r.lineWidth = a.id === c.id ? 2 : 1;
+          r.beginPath();
+          r.arc(slot, _ - 11, 7, 0, 2 * Math.PI);
+          r.fill();
+          r.stroke();
+          r.fillStyle = r.strokeStyle;
+          r.font = "600 10px Inter,sans-serif";
+          r.textAlign = "center";
+          r.fillText(departure ? "↑" : "↓", slot, _ - 8);
+          continue;
+        }
         if (c.kind === "vertical" && q?.role === "stair") {
           a.type === "opening" &&
             a.id === c.id &&
@@ -17244,47 +19530,64 @@ Error generating stack: ` +
           continue;
         }
         if (c.kind === "vertical" && q?.role === "parking") {
-          ((r.strokeStyle = "#a1a6ad"),
-            (r.lineWidth = 1),
-            r.setLineDash([4, 4]),
-            r.strokeRect(
-              E - (c.width * o) / 2,
-              _ - o * 2.6,
-              c.width * o,
-              o * 5.2,
-            ),
-            r.setLineDash([]),
-            g(
-              { x: E - c.width * o * 0.25, y: _ + o * 2.1 },
-              { x: E - c.width * o * 0.25, y: _ - o * 2.1 },
-              "#9ba2aa",
-              1,
-            ),
-            g(
-              { x: E + c.width * o * 0.25, y: _ - o * 2.1 },
-              { x: E + c.width * o * 0.25, y: _ + o * 2.1 },
-              "#9ba2aa",
-              1,
-            ),
-            (r.font = "9px Inter,sans-serif"),
-            (r.fillStyle = "#6d6d6e"),
-            (r.textAlign = "center"),
-            r.fillText(`Rampe ${c.width} m`, E, _ - o * 2.75));
+          if (drawnParkingRamps.has(c.id)) continue;
+          const levelRoomId = e.floor === R(c) ? c.a : c.b;
+          const connectedRamps = i.building.openings.filter(
+            (opening) =>
+              opening.kind === "vertical" &&
+              (opening.a === levelRoomId || opening.b === levelRoomId) &&
+              opening.center.x === c.center.x &&
+              opening.center.y === c.center.y &&
+              opening.width === c.width,
+          );
+          const directions = [];
+          for (const ramp of connectedRamps) {
+            drawnParkingRamps.add(ramp.id);
+            const goesDown = ramp.b === levelRoomId;
+            const destinationId = goesDown ? ramp.a : ramp.b;
+            const destination = e.scenario.building.rooms.find(
+              (room) => room.id === destinationId,
+            );
+            if (destination) {
+              const direction = { goesDown, destination: Xt(R(destination)) };
+              if (goesDown) directions.push(direction);
+              else directions.unshift(direction);
+            }
+          }
+          const halfLength = 2.6 * o;
+          const halfWidth = c.width * o / 2;
+          r.strokeStyle = "#a1a6ad";
+          r.lineWidth = 1;
+          r.setLineDash([4, 4]);
+          r.strokeRect(E - halfLength, _ - halfWidth, 2 * halfLength, 2 * halfWidth);
+          r.setLineDash([]);
+          r.font = "600 9px Inter,sans-serif";
+          r.fillStyle = "#6d6d6e";
+          r.textAlign = "center";
+          r.fillText(`Rampe · ${c.width} m`, E, _ - halfWidth - 4);
+          for (const [index, { goesDown, destination }] of directions.entries()) {
+            const laneOffset = directions.length === 1 ? 0 : (index === 0 ? -0.5 : 0.5) * halfWidth;
+            const y = _ + laneOffset;
+            const arrowLength = halfLength * 0.78 * (goesDown ? -1 : 1);
+            r.fillText(destination, E, y - 2);
+            g({ x: E - arrowLength, y: y + 4 }, { x: E + arrowLength, y: y + 4 }, "#6d6d6e", 1.2);
+          }
           continue;
         }
         let X = c.kind === "lightwell" && c.wallId,
           k = X ? (c.width * o) / 2 : 25,
           L = X ? o / 2 : 15;
-        if (
-          ((r.fillStyle = c.fraction > 0 ? "#eef4fb" : "#ededed"),
-          (r.strokeStyle = a.id === c.id ? "#da1b28" : "#216ba5"),
-          (r.lineWidth = 1.5),
-          r.beginPath(),
-          r.roundRect(E - k, _ - L, k * 2, L * 2, X ? 1 : 5),
-          r.fill(),
-          r.stroke(),
-          X)
-        ) {
+        const roof = c.kind === "roof";
+        const symbolColour = roof ? openingStateColour(c) : "#216ba5";
+        r.fillStyle = roof || c.fraction > 0 ? "#ffffff" : "#ededed";
+        r.strokeStyle = roof || a.id !== c.id ? symbolColour : "#da1b28";
+        r.lineWidth = a.id === c.id ? 2.5 : 1.5;
+        r.beginPath();
+        if (typeof r.roundRect === "function") r.roundRect(E - k, _ - L, k * 2, L * 2, X ? 1 : 5);
+        else r.rect(E - k, _ - L, k * 2, L * 2);
+        r.fill();
+        r.stroke();
+        if (X) {
           ((r.strokeStyle = "#bdc9d2"), (r.lineWidth = 0.7));
           for (let et = -0.3; et < 0.5; et += 0.2)
             (r.beginPath(),
@@ -17292,12 +19595,12 @@ Error generating stack: ` +
               r.lineTo(E + o * et, _ + L),
               r.stroke());
         }
-        ((r.fillStyle = "#216ba5"),
+        ((r.fillStyle = symbolColour),
           (r.textAlign = "center"),
           (r.font = "600 9px Inter,sans-serif"),
           r.fillText(
             c.kind === "roof"
-              ? "TOIT ↑"
+              ? "EXUTOIRE"
               : c.kind === "lightwell"
                 ? "SDL ↑"
                 : "↕",
@@ -17308,6 +19611,7 @@ Error generating stack: ` +
             U &&
             c.fraction > 0 &&
             ((r.font = "8px Inter,sans-serif"),
+            (r.fillStyle = U.mechanical ? "#216ba5" : "#15734a"),
             r.fillText(
               `${Math.round((Math.abs(U.net) + U.exchange) * 3600)} m³/h`,
               E,
@@ -17319,20 +19623,25 @@ Error generating stack: ` +
         b = s(c.center.x),
         z = m(c.center.y),
         w = (c.width * o) / 2;
+      const isPartition = c.kind === "partition";
+      const openingColour = isPartition ? "#8a5a36" : hasOpeningStateColour(c)
+        ? openingStateColour(c)
+        : c.fraction > 0 ? "#216ba5" : "#77777a";
       ((r.lineCap = "butt"),
         (r.lineWidth = Math.max(9, 0.26 * o)),
-        (r.strokeStyle = "#f3f3f3"),
+        (r.strokeStyle = "#ffffff"),
         r.beginPath(),
         r.moveTo(b - p.x * w, z - p.y * w),
         r.lineTo(b + p.x * w, z + p.y * w),
         r.stroke(),
         (r.lineWidth = c.kind === "window" ? 4 : 3),
-        (r.strokeStyle =
-          c.fraction > 0
-            ? "#216ba5"
-            : c.kind === "window"
-              ? "#9babb8"
-              : "#77777a"));
+        (r.strokeStyle = openingColour));
+      if (c.permanentlyOpen) continue;
+      if (isPartition) {
+        r.setLineDash([4, 3]);
+        r.stroke();
+        r.setLineDash([]);
+      }
       let O = c.fraction * w;
       if (
         (c.fraction < 1 &&
@@ -17342,27 +19651,37 @@ Error generating stack: ` +
           r.moveTo(b + p.x * O, z + p.y * O),
           r.lineTo(b + p.x * w, z + p.y * w),
           r.stroke()),
-        c.kind === "door" && c.fraction > 0)
+        c.kind === "door" && !c.sliding && c.fraction > 0)
       ) {
-        let A = b - p.x * w,
-          E = z - p.y * w,
-          _ = (c.fraction * Math.PI) / 2,
-          U = p.x * Math.cos(_) - c.normal.x * Math.sin(_),
-          q = p.y * Math.cos(_) - c.normal.y * Math.sin(_);
+        const opensTowardsA = c.b === null || (c.a !== null && c.swingInto === c.a);
+        const swingAngle = (opensTowardsA ? 1 : -1) * c.fraction * Math.PI / 2;
+        const closedAngle = Math.atan2(p.y, p.x);
+        const openAngle = closedAngle + swingAngle;
+        const hingeX = b - p.x * w;
+        const hingeY = z - p.y * w;
         ((r.strokeStyle = "#c6c6c6"), (r.lineWidth = 1));
-        let X = Math.atan2(p.y, p.x);
         (r.beginPath(),
-          r.arc(A, E, w * 2, X, X + _),
+          r.arc(hingeX, hingeY, w * 2, closedAngle, openAngle, !opensTowardsA),
           r.stroke(),
-          (r.strokeStyle = "#216ba5"),
+          (r.strokeStyle = openingColour),
           (r.lineWidth = 2),
           r.beginPath(),
-          r.moveTo(A, E),
-          r.lineTo(A + U * 2 * w, E + q * 2 * w),
+          r.moveTo(hingeX, hingeY),
+          r.lineTo(hingeX + Math.cos(openAngle) * 2 * w, hingeY + Math.sin(openAngle) * 2 * w),
           r.stroke());
       }
+      if ((c.sliding || isGarageDoor(c)) && c.fraction === 1) {
+        r.beginPath();
+        for (const side of [-1, 1]) {
+          const x = b + side * p.x * w;
+          const y = z + side * p.y * w;
+          r.moveTo(x - c.normal.x * 3, y - c.normal.y * 3);
+          r.lineTo(x + c.normal.x * 3, y + c.normal.y * 3);
+        }
+        r.stroke();
+      }
       if (c.kind === "window") {
-        ((r.strokeStyle = c.fraction > 0 ? "#216ba5" : "#9babb8"),
+        ((r.strokeStyle = openingColour),
           (r.lineWidth = 1));
         for (let A of [-4, 4])
           (r.beginPath(),
@@ -17399,32 +19718,35 @@ Error generating stack: ` +
           (r.textAlign = "center"),
           r.fillText(`S${Math.round(c.smokeStop * 100)}%`, b, z + 3)));
       let x = l.flows.find((A) => A.id === c.id);
+      const flowColour = x?.mechanical ? "#216ba5" : "#15734a";
       if (e.flux && x && Math.abs(x.net) > 0.005) {
         let A = Math.sign(x.net),
-          E = Li(Math.abs(x.net) * 12, 16, 32);
+          E = isPartition ? 8 : Li(Math.abs(x.net) * 12, 16, 32);
         g(
           { x: b - c.normal.x * A * E, y: z - c.normal.y * A * E },
           { x: b + c.normal.x * A * E, y: z + c.normal.y * A * E },
-          (x.b === null && A > 0) || (x.a === null && A < 0)
-            ? "#da1b28"
-            : "#216ba5",
+          flowColour,
           Li(Math.abs(x.net), 1.5, 3.5),
         );
-      } else if (e.flux && x && x.exchange > 0.005)
+      } else if (e.flux && x && x.exchange > 0.005) {
+        const distance = isPartition ? 7 : 12;
         for (let A of [-1, 1])
           g(
             {
-              x: b - c.normal.x * A * 12 + p.x * A * 4,
-              y: z - c.normal.y * A * 12 + p.y * A * 4,
+              x: b - c.normal.x * A * distance + p.x * A * 4,
+              y: z - c.normal.y * A * distance + p.y * A * 4,
             },
             {
-              x: b + c.normal.x * A * 12 + p.x * A * 4,
-              y: z + c.normal.y * A * 12 + p.y * A * 4,
+              x: b + c.normal.x * A * distance + p.x * A * 4,
+              y: z + c.normal.y * A * distance + p.y * A * 4,
             },
-            "#768e9d",
+            flowColour,
             1.5,
           );
+      }
     }
+    const selectedOutline = a.type === "room" && i.building.rooms.find(room => room.id === a.id && room.outline);
+    if (selectedOutline) drawRoomSelection(r, selectedOutline, o, s, m);
     for (let c of i.fans) {
       let p = s(c.position.x),
         b = m(c.position.y),
@@ -17499,34 +19821,48 @@ Error generating stack: ` +
           b + 33,
         ));
     }
-    for (let c of e.scenario.fans)
-      if (c.duct && c.duct.floor === e.floor) {
-        let p = c.duct,
-          b = s(p.outlet.x),
-          z = m(p.outlet.y);
-        ((r.strokeStyle = "#216ba5"),
-          (r.lineWidth = 5),
-          r.setLineDash([6, 4]),
-          R(c) === e.floor &&
-            (r.beginPath(),
-            r.moveTo(s(c.position.x), m(c.position.y)),
-            r.lineTo(b, z),
-            r.stroke()),
-          r.setLineDash([]),
-          (r.fillStyle = "#fff"),
-          r.beginPath(),
-          r.arc(b, z, 10, 0, Math.PI * 2),
-          r.fill(),
-          r.stroke(),
-          (r.fillStyle = "#216ba5"),
-          (r.font = "10px Inter, sans-serif"),
-          (r.textAlign = "center"),
-          r.fillText(
-            `G${e.scenario.fans.findIndex((w) => w.id === c.id) + 1} · ${nn(c) ? Math.round(nn(c) * 1e3) + " mm" : "Ø ?"}`,
-            b,
-            z + 24,
-          ));
+    for (const [index, fan] of e.scenario.fans.entries()) {
+      if (!fan.duct) continue;
+      const joints = fan.duct.joints ?? [];
+      const points = [{ outlet: fan.position, floor: R(fan) }, ...joints, fan.duct];
+      r.save();
+      r.strokeStyle = "#216ba5";
+      r.lineWidth = 5;
+      r.setLineDash([6, 4]);
+      r.beginPath();
+      for (let j = 1; j < points.length; j++) {
+        const previous = points[j - 1];
+        const current = points[j];
+        if (previous.floor !== e.floor || current.floor !== e.floor) continue;
+        r.moveTo(s(previous.outlet.x), m(previous.outlet.y));
+        r.lineTo(s(current.outlet.x), m(current.outlet.y));
       }
+      r.stroke();
+      r.setLineDash([]);
+      r.fillStyle = "#fff";
+      r.lineWidth = 2;
+      for (const joint of joints) {
+        if (joint.floor !== e.floor) continue;
+        r.beginPath();
+        r.arc(s(joint.outlet.x), m(joint.outlet.y), 3.5, 0, Math.PI * 2);
+        r.fill();
+        r.stroke();
+      }
+      if (fan.duct.floor === e.floor) {
+        const x = s(fan.duct.outlet.x);
+        const y = m(fan.duct.outlet.y);
+        r.lineWidth = 5;
+        r.beginPath();
+        r.arc(x, y, 10, 0, Math.PI * 2);
+        r.fill();
+        r.stroke();
+        r.fillStyle = "#216ba5";
+        r.font = "10px Inter, sans-serif";
+        r.textAlign = "center";
+        r.fillText(`G${index + 1} · ${nn(fan) ? Math.round(nn(fan) * 1e3) + " mm" : "Ø ?"}`, x, y + 24);
+      }
+      r.restore();
+    }
     for (let c of i.fires) {
       let p = s(c.position.x),
         b = m(c.position.y),
@@ -17564,6 +19900,7 @@ Error generating stack: ` +
           r.stroke(),
           r.setLineDash([])));
     }
+    drawPlanVolumeLabels(r, i, l, n, s, m, furnishingsByRoom, e.flux);
     let S = 2 * o < 85 ? 2 : o < 85 ? 1 : 0.5,
       T = S * o,
       C = u.w - 30 - T,
@@ -17594,11 +19931,146 @@ Error generating stack: ` +
         .toString()
         .padStart(2, "0")}`,
     I1 = "ecasmoke-scenario-v1";
+  const SMOKE_CONCENTRATION_UNIT = "mg/m³";
+  function formatSmokeConcentration(concentration) {
+    const mgPerM3 = concentration * 1000;
+    if (mgPerM3 === 0) return "0";
+    return mgPerM3 < 0.1 ? "<0,1" : yt(mgPerM3, 1);
+  }
+  const smokeConcentrationLabel = concentration => `${formatSmokeConcentration(concentration)} ${SMOKE_CONCENTRATION_UNIT}`;
+  const legacyExercisePresets = new Map([
+    ["Appartement · foyer dans la chambre", "apartment"],
+    ["Appartement · initiation", "apartment"],
+    ["Immeuble · cage cloisonnée · sans exutoire", "housing-true-false"],
+    ["Immeuble · cage cloisonnée · exutoire toiture", "housing-true-true"],
+    ["Immeuble · cage ouverte · sans exutoire", "housing-false-false"],
+    ["Immeuble · cage ouverte · exutoire toiture", "housing-false-true"],
+    ["Parking 1 niveau · rampe commune", "parking-1-false"],
+    ["Parking 3 niveaux · rampe commune", "parking-3-false"],
+  ]);
+  function normalizeBasementLabel(label, maxLength = MAX_SCENARIO_NAME_LENGTH) {
+    const updated = label.replace(/\bS([1-9]\d*)\b/g, "R-$1")
+      .replace(/\bParking [−-]([1-9]\d*)\b/g, "R-$1 · Parking")
+      .replace(/\bCouloir des caves [−-]([1-9]\d*)\b/g, "Couloir des caves · R-$1");
+    return updated.length <= maxLength ? updated : label;
+  }
+
+  function normalizeImportedCeilingHeights(scenario, preset) {
+    if (scenario.thermalStudy) return;
+    const { rooms, openings } = scenario.building;
+    const parkingFloors = new Set(rooms.filter(room => room.role === "parking" && R(room) < 0).map(R));
+    const housingPreset = preset?.id === "apartment" || preset?.id.startsWith("housing-");
+    const parkingPreset = preset?.id.startsWith("parking-");
+    const previousHeights = new Map();
+    for (const room of rooms) {
+      const floor = R(room);
+      const housing = housingPreset || room.role === "apartment" ||
+        (scenario.residentialPlan === "ferrajo" && floor >= 0) ||
+        (scenario.residentialPlan === "moliere" && floor > 0);
+      const undergroundParking = floor < 0 && (parkingPreset || room.role === "parking" ||
+        (scenario.residentialPlan && parkingFloors.has(floor)));
+      const height = undergroundParking ? UNDERGROUND_PARKING_CEILING_HEIGHT_M
+        : housing ? APARTMENT_CEILING_HEIGHT_M : room.height;
+      if (height === room.height) continue;
+      previousHeights.set(room.id, room.height);
+      room.height = height;
+    }
+    if (!previousHeights.size) return;
+
+    const ceilingByRoom = new Map(rooms.map(room => [room.id, room.height]));
+    for (const opening of openings) {
+      if (!previousHeights.has(opening.a) && !previousHeights.has(opening.b)) continue;
+      if (opening.kind === "vertical" || opening.kind === "lightwell") continue;
+      const ceiling = Math.min(ceilingByRoom.get(opening.a) ?? Infinity, ceilingByRoom.get(opening.b) ?? Infinity);
+      const previousCeiling = previousHeights.get(opening.a);
+      if (opening.kind === "roof" && Math.abs(opening.sill + opening.height - previousCeiling) < 1e-7) {
+        opening.sill = Math.max(0, ceiling - opening.height);
+        if (opening.rise === previousCeiling / 2) opening.rise = ceiling / 2;
+      }
+      // An older wall opening may have been sized for a taller room.
+      if (opening.sill + opening.height > ceiling) {
+        opening.sill = Math.min(opening.sill, ceiling - 0.1);
+        opening.height = Math.max(0.1, ceiling - opening.sill);
+      }
+    }
+  }
+
+  function loadScenarioForLibrary(json) {
+    const scenario = Ho(json);
+    const preset = startingPresetFor(scenario) ?? presetById(legacyExercisePresets.get(scenario.name));
+    normalizeImportedCeilingHeights(scenario, preset);
+    if (scenario.residentialPlan) {
+      restoreResidentialLayout(scenario);
+    } else {
+      if (preset && (typeof scenario.situation !== "string" || !hasOwnKey(preset.situations, scenario.situation)))
+        scenario.situation = preset.exerciseSituation;
+    }
+    const { building } = scenario;
+    for (const item of [scenario, building, ...building.rooms, ...building.openings])
+      item.name = normalizeBasementLabel(item.name);
+    if (scenario.objective !== undefined)
+      scenario.objective = normalizeBasementLabel(scenario.objective, MAX_SCENARIO_OBJECTIVE_LENGTH);
+    return scenario;
+  }
+
+  function restoreResidentialLayout(scenario) {
+    const reference = residentialPlans[scenario.residentialPlan];
+    const preset = presetById(scenario.residentialPlan);
+    const { rooms, openings } = scenario.building;
+    const usesArchivedLevels = reference.archiveTitle && rooms.some(room =>
+      !reference.floors.some(level => level.floor === R(room)),
+    );
+    scenario.name = scenario.building.name = usesArchivedLevels
+      ? numberedScenarioTitle(preset.number, reference.archiveTitle) : preset.title;
+    if (scenario.planSource && typeof scenario.planSource === "object") {
+      scenario.planSource.reference = reference.source;
+      delete scenario.planSource.url;
+    }
+    const assumptions = scenario.planSource?.assumptions;
+    if (Array.isArray(assumptions)) {
+      const previous = assumptions.findIndex(note => typeof note === "string" &&
+        (note.startsWith("Hauteurs libres estimées à 2,40 m au parking") ||
+          note.startsWith("Les altitudes proviennent des plans et de la coupe AA. Les hauteurs libres sont estimées")));
+      if (previous >= 0) assumptions[previous] = reference.assumptions[1];
+    }
+    if (scenario.residentialPlan === "ferrajo") {
+      addFerrajoRoofVent(scenario);
+      const definitions = reference.floors.find(level => level.floor === -1).plan.openings;
+      const garage = openings.find(opening => opening.id === ferrajoGarageId);
+      if (garage?.kind === "ramp") {
+        garage.name = definitions.find(opening => opening.key === "parking-ramp").name;
+        garage.kind = "door";
+        garage.sliding = true;
+      }
+      if (garage) delete garage.smokeStop;
+      const exterior = openings.find(opening => opening.id === planId(-1, "", "opening-ramp-out"));
+      if (exterior?.kind === "ramp" && (exterior.a === null || exterior.b === null)) {
+        exterior.name = definitions.find(opening => opening.key === "ramp-out").name;
+        exterior.permanentlyOpen = true;
+        exterior.fraction = 1;
+      }
+    }
+    for (const item of [...rooms, ...openings]) {
+      item.name = item.name.replace(/^Lot \d+ · /, "")
+        .replace(/\bCave (?:lot )?\d+$/, "Cave")
+        .replace(/\bPorte cave \d+$/, "Porte de cave")
+        .replace(/^(?:Entrée|Porte) du lot \d+$/, "Porte palière")
+        .replace(/^Accès à la cave \d+$/, "Accès à la cave");
+    }
+    if (rooms.some(room => room.role === "cellar-corridor") || openings.some(opening => opening.kind === "partition")) return;
+    const corridorIds = new Set(reference.floors.flatMap(({floor, group, plan}) =>
+      plan.rooms.filter(room => room.role === "cellar-corridor").map(room => planId(floor, group, room.key)),
+    ));
+    for (const room of rooms)
+      if (room.role === "room" && corridorIds.has(room.id)) room.role = "cellar-corridor";
+    addCellarPartitions(scenario);
+    if (Array.isArray(assumptions) && !assumptions.includes(cellarPartitionNote)) assumptions.push(cellarPartitionNote);
+  }
   function Fb() {
     try {
       let t =
         localStorage.getItem(I1) ?? localStorage.getItem("aeris-scenario-v1");
-      if (t) return Ho(t);
+      if (t) return loadScenarioForLibrary(t);
     } catch {}
     return Yi[0].create();
   }
@@ -17618,12 +20090,13 @@ Error generating stack: ` +
     step: a = 1,
     unit: i = "",
     onChange: u,
+    showCaption = true,
   }) {
     let o = String(a).split(".")[1]?.length ?? 0;
     return (0, d.jsxs)("label", {
       className: "range-field",
       children: [
-        (0, d.jsxs)("span", {
+        showCaption && (0, d.jsxs)("span", {
           children: [
             t,
             (0, d.jsxs)("strong", {
@@ -17643,51 +20116,48 @@ Error generating stack: ` +
       ],
     });
   }
-  function Vi({
-    label: t,
-    value: e,
-    min: n,
-    max: l,
-    step: a = 1,
-    unit: i,
-    onChange: u,
-  }) {
-    let [o, f] = (0, tt.useState)(String(e));
-    return (
-      (0, tt.useEffect)(() => f(String(e)), [e]),
-      (0, d.jsxs)("label", {
-        className: "number-field",
-        children: [
-          (0, d.jsx)("span", { children: t }),
-          (0, d.jsxs)("div", {
-            children: [
-              (0, d.jsx)("input", {
-                "aria-label": t,
-                type: "number",
-                value: o,
-                min: n,
-                max: l,
-                step: a,
-                onChange: (h) => {
-                  f(h.target.value);
-                  let r = Number(h.target.value);
-                  h.target.value !== "" &&
-                    Number.isFinite(r) &&
-                    r >= n &&
-                    r <= l &&
-                    u(r);
-                },
-                onBlur: () => f(String(e)),
-                onKeyDown: (h) => {
-                  h.key === "Enter" && h.currentTarget.blur();
-                },
-              }),
-              i && (0, d.jsx)("small", { children: i }),
-            ],
-          }),
-        ],
-      })
-    );
+  function Vi({ label, value, min, max, step = 1, unit, onChange, decimalComma = false }) {
+    const displayValue = decimalComma ? String(value).replace(".", ",") : String(value);
+    const [draft, setDraft] = (0, tt.useState)(displayValue);
+    const readNumber = text => {
+      const input = text.trim();
+      if (!input) return;
+      const number = Number(decimalComma ? input.replace(",", ".") : input);
+      if (Number.isFinite(number) && number >= min && number <= max) return number;
+    };
+    const invalid = decimalComma && draft.trim() !== "" && readNumber(draft) === undefined;
+    (0, tt.useEffect)(() => {
+      setDraft(previous => decimalComma && readNumber(previous) === value ? previous : displayValue);
+    }, [value, displayValue, decimalComma]);
+    return (0, d.jsxs)("label", {
+      className: "number-field",
+      children: [
+        (0, d.jsx)("span", { children: label }),
+        (0, d.jsxs)("div", {
+          children: [
+            (0, d.jsx)("input", {
+              "aria-label": label,
+              "aria-invalid": invalid || undefined,
+              type: decimalComma ? "text" : "number",
+              inputMode: decimalComma ? "decimal" : undefined,
+              value: draft,
+              ...(!decimalComma && { min, max, step }),
+              onChange: event => {
+                const input = event.target.value;
+                setDraft(input);
+                const number = readNumber(input);
+                if (number !== undefined) onChange(number);
+              },
+              onBlur: () => setDraft(displayValue),
+              onKeyDown: event => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              },
+            }),
+            unit && (0, d.jsx)("small", { children: unit }),
+          ],
+        }),
+      ],
+    });
   }
   function W1({ checked: t, onChange: e, label: n }) {
     return (0, d.jsx)("button", {
@@ -17699,11 +20169,731 @@ Error generating stack: ` +
       children: (0, d.jsx)("span", {}),
     });
   }
+
+  function EquipmentActions({ active, toggleLabel, onToggle, removeLabel, onRemove }) {
+    return (0, d.jsxs)("div", {
+      className: "equipment-actions",
+      children: [
+        onToggle && (0, d.jsx)(W1, { checked: active, label: toggleLabel, onChange: onToggle }),
+        (0, d.jsx)("button", {
+          type: "button",
+          className: "equipment-delete",
+          "aria-label": removeLabel,
+          title: removeLabel,
+          onClick: onRemove,
+          children: (0, d.jsx)(G, { name: "trash", size: 17 }),
+        }),
+      ],
+    });
+  }
+
+  function DetectorAlarmChannel({ channel, settings, onApply }) {
+    const isOxygen = channel.key === "o2";
+    const format = value => value === undefined ? "" : String(value).replace(".", ",");
+    const [a1Draft, setA1Draft] = (0, tt.useState)(() => format(settings.a1));
+    const [a2Draft, setA2Draft] = (0, tt.useState)(() => format(settings.a2));
+    const [direction, setDirection] = (0, tt.useState)(settings.direction ?? "low");
+    const [error, setError] = (0, tt.useState)("");
+    (0, tt.useEffect)(() => {
+      setA1Draft(format(settings.a1));
+      setA2Draft(format(settings.a2));
+      setDirection(settings.direction ?? "low");
+      setError("");
+    }, [settings.a1, settings.a2, settings.direction]);
+    const field = (label, draft, setDraft) => (0, d.jsxs)("label", {
+      className: "number-field",
+      children: [
+        (0, d.jsx)("span", { children: label }),
+        (0, d.jsxs)("div", {
+          children: [
+            (0, d.jsx)("input", {
+              "aria-label": `${label} ${channel.label}`,
+              type: "text",
+              inputMode: "decimal",
+              value: draft,
+              onChange: event => setDraft(event.target.value),
+            }),
+            (0, d.jsx)("small", { children: channel.unit }),
+          ],
+        }),
+      ],
+    });
+    const apply = event => {
+      event.preventDefault();
+      const parse = value => value.trim() === "" ? undefined : Number(value.trim().replace(",", "."));
+      const a1 = parse(a1Draft);
+      const a2 = parse(a2Draft);
+      const max = isOxygen ? 100 : 1e6;
+      if ([a1, a2].some(value => value !== undefined && (!Number.isFinite(value) || value < 0 || value > max))) {
+        setError(`Saisis une valeur comprise entre 0 et ${yt(max)} ${channel.unit}.`);
+        return;
+      }
+      if (!detectorThresholdOrderIsValid(channel.key, direction, a1, a2)) {
+        setError(!isOxygen || direction === "high" ? "A2 doit être supérieur ou égal à A1."
+          : direction === "split" ? "A1 doit être strictement inférieur à A2."
+          : "A2 doit être inférieur ou égal à A1.");
+        return;
+      }
+      const thresholds = isOxygen ? { direction } : {};
+      if (a1 !== undefined) thresholds.a1 = a1;
+      if (a2 !== undefined) thresholds.a2 = a2;
+      onApply(thresholds);
+      setError("");
+    };
+    return (0, d.jsxs)("details", {
+      children: [
+        (0, d.jsx)("summary", { children: `${channel.label} · ${channel.unit}` }),
+        (0, d.jsxs)("form", {
+          onSubmit: apply,
+          children: [
+            isOxygen && (0, d.jsxs)("label", {
+              className: "model-field",
+              children: [
+                "Sens de l’alarme",
+                (0, d.jsxs)("select", {
+                  value: direction,
+                  onChange: event => setDirection(event.target.value),
+                  children: [
+                    (0, d.jsx)("option", { value: "split", children: "A1 en baisse, A2 en hausse" }),
+                    (0, d.jsx)("option", { value: "low", children: "Appauvrissement" }),
+                    (0, d.jsx)("option", { value: "high", children: "Enrichissement" }),
+                  ],
+                }),
+              ],
+            }),
+            field("A1", a1Draft, setA1Draft),
+            field("A2", a2Draft, setA2Draft),
+            error && (0, d.jsx)("p", { className: "info-card", role: "alert", children: error }),
+            (0, d.jsx)("button", {
+              type: "submit",
+              className: "button",
+              "aria-label": `Appliquer les seuils ${channel.label}`,
+              children: "Appliquer",
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
+  function DetectorInspector({ detector, scenario, onApply, onRemove }) {
+    const room = jt(scenario, detector.position, R(detector));
+    return (0, d.jsxs)(d.Fragment, {
+      children: [
+        (0, d.jsxs)("div", {
+          className: "element-title",
+          children: [
+            (0, d.jsx)("span", {
+              className: "element-icon teal",
+              children: (0, d.jsx)(G, { name: "detector", size: 23 }),
+            }),
+            (0, d.jsxs)("div", {
+              children: [
+                (0, d.jsx)("h2", { children: "Multigaz" }),
+                (0, d.jsx)("span", {
+                  children: [room?.name, planFloorLabel(scenario, R(detector))].filter(Boolean).join(" · "),
+                }),
+              ],
+            }),
+            (0, d.jsx)(EquipmentActions, {
+              removeLabel: "Supprimer ce détecteur multigaz",
+              onRemove,
+            }),
+          ],
+        }),
+        (0, d.jsx)("p", {
+          className: "inspector-hint",
+          children: "Le CO et l’O₂ sont estimés dans le volume du détecteur. Le profil d’émissions de CO est indiqué dans l’inspecteur de chaque foyer. Les voies H₂S et Ex affichent un tiret.",
+        }),
+        (0, d.jsxs)("section", {
+          className: "parameter-group detector-alarm-settings",
+          children: [
+            (0, d.jsx)("h3", { children: "ALARMES A1 ET A2" }),
+            (0, d.jsx)("p", {
+              className: "inspector-hint",
+              children: "Règle les seuils d’exercice par gaz. Un champ vide laisse le seuil désactivé.",
+            }),
+            ...DETECTOR_CHANNELS.map(channel => (0, d.jsx)(DetectorAlarmChannel, {
+              channel,
+              settings: detectorAlarmSettings(detector, channel.key),
+              onApply: settings => onApply(channel.key, settings),
+            }, channel.key)),
+            (0, d.jsx)("p", {
+              className: "inspector-hint",
+              children: `Le repère pédagogique de réintégration utilise un CO inférieur à ${CO_RESIDENT_CRITERION_PPM} ppm. Une réintégration réelle dépend de l’ensemble des contrôles.`,
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
+  function DuctControls({ fan, scenario, onTool, onEdit }) {
+    const duct = fan.duct;
+    const adapter = Qs(fan);
+    const joints = duct?.joints ?? [];
+    return (0, d.jsxs)("div", {
+      className: "duct-controls",
+      children: [
+        (0, d.jsx)("button", {
+          className: "button",
+          onClick: () => onTool("duct"),
+          children: duct ? "Ajouter une manche" : "Raccorder une manche",
+        }),
+        duct && (0, d.jsxs)(d.Fragment, {
+          children: [
+            (0, d.jsx)("p", {
+              children: `${joints.length + 1} ${joints.length ? "manches" : "manche"} · ${yt(joints.reduce((total, sleeve) => total + sleeve.length, duct.length), 1)} m au total · Sortie ${planFloorLabel(scenario, duct.floor)}`,
+            }),
+            (0, d.jsxs)("label", {
+              className: "number-field",
+              children: [
+                (0, d.jsx)("span", { children: "Diamètre de gaine" }),
+                (0, d.jsx)("div", {
+                  children: (0, d.jsx)("input", {
+                    "aria-label": "Diamètre de gaine",
+                    readOnly: true,
+                    value: adapter ? `${Math.round(adapter.diameter * 1e3)} mm` : "À confirmer",
+                  }),
+                }),
+              ],
+            }),
+            (0, d.jsx)("p", {
+              className: "duct-reference",
+              children: adapter
+                ? `${adapter.source} · ${adapter.accessory}. ${adapter.note}`
+                : "En attente d’une référence constructeur pour calculer le débit de la gaine.",
+            }),
+            (0, d.jsx)(Vi, {
+              label: "Longueur de la dernière manche", value: duct.length, min: 0.1, max: 200,
+              step: 1, unit: "m", onChange: length => onEdit(selected => { selected.duct.length = length; }),
+            }),
+            (0, d.jsxs)("div", {
+              className: "duct-actions",
+              children: [
+                (0, d.jsx)("button", {
+                  className: "text-button",
+                  onClick: () => onTool("duct-move"),
+                  children: "Déplacer la sortie",
+                }),
+                joints.length > 0 && (0, d.jsx)("button", {
+                  className: "text-button",
+                  onClick: () => onEdit(selected => {
+                    const { outlet, floor, length } = selected.duct.joints.pop();
+                    selected.duct.outlet = outlet;
+                    selected.duct.floor = floor;
+                    selected.duct.length = length;
+                    if (!selected.duct.joints.length) delete selected.duct.joints;
+                  }),
+                  children: "Retirer la dernière manche",
+                }),
+                (0, d.jsx)("button", {
+                  className: "text-button",
+                  onClick: () => {
+                    onEdit(selected => { delete selected.duct; });
+                    onTool("select");
+                  },
+                  children: "Retirer la gaine",
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
+  function ThermalDemonstration({
+    pause, stages, style, label,
+  }) {
+    const [stage, setStage] = (0, tt.useState)(null);
+    return stage === null
+      ? (0, d.jsx)("button", {
+          className: "button thermal-demo-start",
+          onClick: () => {
+            pause();
+            setStage(0);
+          },
+          children: "Voir la chronologie de l’essai",
+        })
+      : (0, d.jsxs)("section", {
+          className: "thermal-demo",
+          "aria-label": label,
+          children: [
+            (0, d.jsx)("h4", { children: "Démonstration du formateur" }),
+            (0, d.jsx)("p", {
+              children: "Relecture pédagogique de l’essai. Les étapes laissent les mesures du simulateur intactes.",
+            }),
+            (0, d.jsxs)("div", {
+              className: `thermal-demo-room thermal-demo-stage-${stage} ${style}`,
+              "aria-hidden": true,
+              children: [
+                (0, d.jsx)("div", { className: "thermal-demo-layer" }),
+                (0, d.jsx)("div", { className: "thermal-demo-radiation" }),
+                (0, d.jsx)("div", { className: "thermal-demo-fire" }),
+              ],
+            }),
+            (0, d.jsxs)("div", {
+              "aria-live": "polite",
+              children: [
+                (0, d.jsx)("strong", { children: stages[stage].title }),
+                (0, d.jsx)("p", { children: stages[stage].description }),
+              ],
+            }),
+            (0, d.jsxs)("div", {
+              className: "thermal-demo-actions",
+              children: [
+                (0, d.jsx)("button", {
+                  className: "text-button",
+                  onClick: () => setStage(stage === 0 ? null : stage - 1),
+                  children: stage === 0 ? "Fermer" : "Étape précédente",
+                }),
+                (0, d.jsx)("button", {
+                  className: "button",
+                  onClick: () => setStage(stage === stages.length - 1 ? null : stage + 1),
+                  children: stage === stages.length - 1 ? "Terminer" : "Étape suivante",
+                }),
+              ],
+            }),
+          ],
+        });
+  }
+
+  function ThermalInspector({ reading, flashoverIndicator }) {
+    const thermal = reading.thermal;
+    const measures = [
+      ["Température moyenne du local", `${yt(reading.temperatureC, 1)} °C`],
+      ["Température de la couche haute", `${yt(thermal.upperC, 1)} °C`],
+      ["Température de la couche basse", `${yt(thermal.lowerC, 1)} °C`],
+      ["Flux radiatif net estimé au sol", `${yt(thermal.floorFluxKWm2, 1)} kW/m²`],
+    ];
+    return (0, d.jsxs)("section", {
+      className: "parameter-group thermal-inspector",
+      children: [
+        (0, d.jsx)("h3", { children: "COMPORTEMENT THERMIQUE" }),
+        (0, d.jsx)("div", {
+          className: "room-data",
+          children: measures.map(([label, value]) =>
+            (0, d.jsxs)("div", {
+              children: [
+                (0, d.jsx)("span", { children: label }),
+                (0, d.jsx)("b", { children: value }),
+              ],
+            }, label),
+          ),
+        }),
+        flashoverIndicator && (0, d.jsx)("p", {
+          className: thermal.flashoverIndicatorsReached
+            ? "thermal-status is-reached"
+            : "thermal-status",
+          role: "status",
+          children: thermal.flashoverIndicatorsReached
+            ? "Conditions compatibles avec un embrasement généralisé selon les repères du modèle."
+            : "Repères d’embrasement généralisé non atteints.",
+        }),
+        flashoverIndicator && (0, d.jsx)("p", {
+          className: "inspector-hint",
+          children: `Repères indicatifs : couche haute ≥ ${FLASHOVER_UPPER_C} °C et flux au sol ≥ ${FLASHOVER_FLOOR_KW_M2} kW/m².`,
+        }),
+      ],
+    });
+  }
+
+  const TIMELINE_HISTORY_LIMIT = 1200;
+
+  function timelineFrame(scenario, snapshot) {
+    const power = new Map();
+    for (const fire of scenario.fires) {
+      if (!fire.active) continue;
+      const effectiveKW = snapshot.combustion.fires[fire.id]?.powerKW ?? 0;
+      power.set(fire.roomId, (power.get(fire.roomId) ?? 0) + effectiveKW);
+    }
+    const rooms = Object.fromEntries(Object.entries(snapshot.rooms).map(([id, room]) => [id, {
+      power: power.get(id) ?? 0,
+      temperature: room.thermal.upperC,
+      meanTemperature: room.temperatureC,
+      oxygen: room.oxygenVolumePercent,
+      co: room.coPPM,
+      smoke: room.concentration * 1000,
+    }]));
+    return { time: snapshot.time, rooms };
+  }
+
+  function timelineActions(before, after, time) {
+    const actions = [];
+    const openings = new Map(before.building.openings.map(opening => [opening.id, opening.fraction]));
+    for (const opening of after.building.openings) {
+      if (!openings.has(opening.id) || openings.get(opening.id) === opening.fraction) continue;
+      const label = opening.fraction === 0 ? "fermé" : opening.fraction === 1 ? "ouvert" : `${yt(opening.fraction * 100)} %`;
+      actions.push({ time, id: opening.id, label: `${opening.name} · ${label}` });
+    }
+    for (const [kind, name] of [["fires", "Foyer"], ["fans", "Ventilateur"]]) {
+      const previous = new Map(before[kind].map(item => [item.id, item.active]));
+      for (const [index, item] of after[kind].entries()) {
+        if (previous.get(item.id) === item.active || (!previous.has(item.id) && !item.active)) continue;
+        actions.push({ time, id: item.id, label: `${name} ${index + 1} · ${item.active ? "activé" : "arrêté"}` });
+      }
+    }
+    return actions;
+  }
+
+  const TIMELINE_MEASURES = [
+    { key: "power", label: "Puissance effective", unit: "kW" },
+    { key: "temperature", label: "Température de la couche haute", unit: "°C" },
+    { key: "oxygen", label: "Oxygène du volume", unit: "% vol." },
+    { key: "co", label: "CO du volume", unit: "ppm" },
+    { key: "smoke", label: "Fumée du volume", unit: SMOKE_CONCENTRATION_UNIT },
+  ];
+
+  function SimulationTimeline({ history, scenario, snapshot, ...selection }) {
+    const [open, setOpen] = (0, tt.useState)(false);
+    return (0, d.jsxs)("details", {
+      className: "parameter-group exercise-timeline",
+      onToggle: event => setOpen(event.currentTarget.open),
+      children: [
+        (0, d.jsx)("summary", { children: "Chronologie des mesures" }),
+        open && (0, d.jsx)(TimelineMeasures, {
+          ...selection, history, live: timelineFrame(scenario, snapshot), rooms: scenario.building.rooms,
+          thermalStudy: scenario.thermalStudy,
+        }),
+      ],
+    });
+  }
+
+  function TimelineMeasures({ history, live, rooms, roomId, selectRoom, thermalStudy }) {
+    const [readTime, setReadTime] = (0, tt.useState)(null);
+    (0, tt.useEffect)(() => setReadTime(null), [history.revision]);
+    const recorded = history.frames;
+    const last = recorded[recorded.length - 1];
+    const frames = last?.time === live.time ? [...recorded.slice(0, -1), live] : [...recorded, live];
+    const start = frames[0].time;
+    const end = live.time;
+    const requested = readTime === null ? end : Li(readTime, start, end);
+    const nextIndex = frames.findIndex(frame => frame.time > requested);
+    const index = nextIndex === -1 ? frames.length - 1 : nextIndex - 1;
+    const selected = frames[index];
+    const x = time => 32 + 206 * (time - start) / Math.max(0.1, end - start);
+    const actions = history.actions.filter(action => action.time >= start && action.time <= end);
+    const recent = actions.filter(action => action.time <= selected.time).slice(-3);
+    return (0, d.jsxs)(d.Fragment, {
+      children: [
+        rooms.length > 1 && (0, d.jsxs)("label", {
+          className: "model-field",
+          children: ["Volume suivi", (0, d.jsx)("select", {
+            value: roomId,
+            onChange: event => selectRoom(event.target.value),
+            children: rooms.map(room => (0, d.jsx)("option", { value: room.id, children: room.name }, room.id)),
+          })],
+        }),
+        (0, d.jsxs)("div", {
+          className: "exercise-timeline-cursor",
+          children: [
+            (0, d.jsx)("strong", { children: Bo(selected.time) }),
+            (0, d.jsx)("input", {
+              type: "range", min: 0, max: frames.length - 1, step: 1, value: index,
+              disabled: frames.length === 1,
+              "aria-label": "Temps de la chronologie",
+              "aria-valuetext": Bo(selected.time),
+              onChange: event => {
+                const point = Number(event.target.value);
+                setReadTime(point === frames.length - 1 ? null : frames[point].time);
+              },
+            }),
+            (0, d.jsx)("button", {
+              type: "button", className: "button", disabled: readTime === null,
+              onClick: () => setReadTime(null), children: "Direct",
+            }),
+          ],
+        }),
+        ...TIMELINE_MEASURES.map(({ key, label, unit }) => {
+          const useMeanTemperature = key === "temperature" && !thermalStudy;
+          const measure = useMeanTemperature ? "meanTemperature" : key;
+          const title = useMeanTemperature ? "Température moyenne du volume" : label;
+          const samples = frames.map(frame => frame.rooms[roomId][measure]);
+          const actualMax = Math.max(1, ...samples);
+          // Keep the temperature detail readable while it is far below the flashover reference.
+          const threshold = thermalStudy === "flashover-m12" && key === "temperature" && actualMax >= FLASHOVER_UPPER_C / 2
+            ? FLASHOVER_UPPER_C : undefined;
+          const upper = Math.max(actualMax, threshold ?? 0, key === "oxygen" ? 21 : 0);
+          const lower = Math.min(0, ...samples);
+          const y = value => 43 - 39 * (value - lower) / (upper - lower);
+          const path = samples.map((value, point) => `${x(frames[point].time)},${y(value)}`).join(" ");
+          return (0, d.jsxs)("div", {
+            className: `exercise-timeline-measure measure-${key}`,
+            children: [
+              (0, d.jsxs)("div", {
+                className: "exercise-timeline-reading",
+                children: [
+                  (0, d.jsx)("span", { children: title }),
+                  (0, d.jsx)("b", { children: `${yt(samples[index], 1)} ${unit}` }),
+                ],
+              }),
+              (0, d.jsxs)("svg", {
+                viewBox: "0 0 240 46", role: "img", "aria-label": `Évolution · ${title}`,
+                children: [
+                  (0, d.jsx)("path", { className: "exercise-chart-grid", d: "M32 4H238M32 23.5H238M32 43H238" }),
+                  (0, d.jsx)("text", { className: "exercise-chart-axis", x: 29, y: 8, children: yt(upper, upper < 100 ? 1 : 0) }),
+                  (0, d.jsx)("text", { className: "exercise-chart-axis", x: 29, y: 44, children: yt(lower) }),
+                  threshold !== undefined && (0, d.jsx)("line", {
+                    className: "exercise-chart-threshold", x1: 32, x2: 238, y1: y(threshold), y2: y(threshold),
+                    children: (0, d.jsx)("title", { children: `Repère de température ${threshold} °C` }),
+                  }),
+                  ...actions.map((action, i) => (0, d.jsx)("line", {
+                    className: "exercise-chart-action", x1: x(action.time), x2: x(action.time), y1: 4, y2: 43,
+                    children: (0, d.jsx)("title", { children: `${Bo(action.time)} · ${action.label}` }),
+                  }, i)),
+                  (0, d.jsx)("polyline", { className: "exercise-chart-curve", points: path }),
+                  (0, d.jsx)("line", { className: "exercise-chart-cursor", x1: x(selected.time), x2: x(selected.time), y1: 4, y2: 43 }),
+                  (0, d.jsx)("circle", { className: "exercise-chart-sample", cx: x(selected.time), cy: y(samples[index]), r: 2.5 }),
+                ],
+              }),
+            ],
+          }, key);
+        }),
+        (0, d.jsxs)("div", {
+          className: "chart-axis",
+          children: [(0, d.jsx)("span", { children: Bo(start) }), (0, d.jsx)("span", { children: Bo(end) })],
+        }),
+        recent.length > 0 && (0, d.jsx)("ul", {
+          className: "exercise-timeline-actions", "aria-label": "Actions récentes à ce temps",
+          children: recent.map((action, i) => (0, d.jsxs)("li", {
+            children: [(0, d.jsx)("span", { children: Bo(action.time) }), action.label],
+          }, i)),
+        }),
+      ],
+    });
+  }
+
+  function ThermalStudyInspector({ study, backdraft, pause }) {
+    return (0, d.jsxs)("section", {
+      className: "parameter-group thermal-study",
+      "aria-label": "Essai de référence",
+      children: [
+        (0, d.jsx)("h3", { children: "ESSAI DE RÉFÉRENCE" }),
+        (0, d.jsx)("h2", { children: study.name }),
+        (0, d.jsx)("p", { children: study.observation }),
+        (0, d.jsx)("p", { children: study.model }),
+        (0, d.jsxs)("p", {
+          children: [
+            (0, d.jsx)("a", {
+              href: study.url,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              children: study.reference,
+            }),
+            study.geometrySource && (0, d.jsx)("a", {
+              href: study.geometrySource,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              children: "Géométrie de l’ouverture · cas FDS",
+            }),
+          ],
+        }),
+        (0, d.jsx)(ThermalDemonstration, {
+          pause,
+          stages: study.stages,
+          style: backdraft ? "thermal-demo-backdraft" : "",
+          label: backdraft ? "Chronologie de l’essai backdraft" : "Chronologie de l’essai flashover",
+        }),
+      ],
+    });
+  }
+
+  const exerciseGuides = {
+    apartment: {
+      description: "Appartement de plain-pied avec un séjour, une cuisine, deux chambres et une salle d’eau reliés par un couloir.",
+      prepare: "Repérer les pièces, la porte d’entrée et les fenêtres avant de placer un foyer.",
+      objectives: ["Suivre les fumées de la chambre 1 vers le couloir.", "Comparer la fumée et le CO dans les deux volumes après un changement d’ouverture."],
+      watch: "La fermeture de la porte de la chambre change les échanges avec le couloir et l’alimentation en air du foyer.",
+    },
+    "housing-true-false": {
+      description: "Immeuble de trois niveaux, avec deux appartements par étage et une cage d’escalier cloisonnée.",
+      prepare: "Repérer les portes qui séparent les appartements, les paliers et la cage.",
+      objectives: ["Suivre les fumées de la chambre A vers le séjour et le hall.", "Comparer les échanges avec la cage selon l’état des portes."],
+      watch: "Vérifier l’état des portes à chaque niveau avant de comparer les mesures prises dans la cage.",
+    },
+    "housing-true-true": {
+      description: "Immeuble de trois niveaux, avec deux appartements par étage et une cage cloisonnée équipée d’un exutoire.",
+      prepare: "Repérer la liaison entre le foyer choisi, la cage et l’exutoire en toiture.",
+      objectives: ["Observer l’effet du ventilateur avec l’exutoire fermé au départ.", "Comparer le débit dans la cage avant et après ouverture de l’exutoire."],
+      watch: "Une porte fermée peut isoler un niveau même lorsque l’exutoire de la cage est ouvert.",
+    },
+    "housing-false-false": {
+      description: "Immeuble de trois niveaux, avec deux appartements par étage et une cage d’escalier ouverte entre les niveaux.",
+      prepare: "Repérer les passages continus de la cage et les portes des appartements.",
+      objectives: ["Observer la propagation de la chambre A vers le séjour et le hall.", "Suivre la montée des fumées lorsqu’elles atteignent la cage ouverte."],
+      watch: "Comparer les mêmes niveaux avant et après une action sur la porte d’un appartement.",
+    },
+    "housing-false-true": {
+      description: "Immeuble de trois niveaux, avec une cage ouverte entre les étages et un exutoire en toiture.",
+      prepare: "Identifier les cheminements entre les appartements, la cage ouverte et l’exutoire.",
+      objectives: ["Suivre les fumées du foyer et l’effet du ventilateur.", "Comparer les niveaux de la cage lorsque l’exutoire passe de fermé à ouvert."],
+      watch: "Le débit à l’exutoire et la concentration dans les appartements peuvent évoluer différemment.",
+    },
+    "parking-1-false": {
+      description: "Parking à un niveau desservi par une rampe commune et deux cages. Un local borgne se trouve à droite, accessible près de la place P5.",
+      prepare: "Repérer la rampe, les deux cages, les sauts-de-loup et l’accès du local borgne.",
+      objectives: ["Suivre la propagation du foyer vers la cage A avec la porte du garage fermée.", "Comparer les mesures du parking, de la cage et du local borgne selon l’état des accès."],
+      watch: "Les sauts-de-loup sont permanents. Un accès fermé change les communications avec la cage ou le local borgne.",
+    },
+    "parking-3-false": {
+      description: "Parking sur trois niveaux, reliés par une rampe à gauche et desservis par deux cages d’escalier.",
+      prepare: "Suivre sur la coupe les rampes et les liaisons des deux cages entre R-3 et R-1.",
+      objectives: ["Observer la propagation depuis le R-3 dans la cage A ouverte aux trois niveaux.", "Comparer les mesures aux trois niveaux et contrôler les échanges avec la cage B."],
+      watch: "Distinguer une hausse de fumée dans un autre niveau d’un changement de sens du débit. La réserve de combustible limite la durée du foyer.",
+    },
+    ferrajo: {
+      description: residentialPlans.ferrajo.description,
+      situations: {
+        isolated: {
+          objectives: ["Suivre l’accumulation des fumées dans le parking commun.", "Comparer les mesures du parking et des cages pendant que les accès aux cages sont fermés."],
+          watch: "La rampe et les cloisons ajourées des caves peuvent laisser passer des fumées même lorsque les portes des cages sont fermées.",
+        },
+        stair: {
+          objectives: ["Suivre l’entrée des fumées dans la cage A lorsque son accès est ouvert.", "Comparer les niveaux de la cage A et observer l’effet d’une action sur l’exutoire du R+2."],
+          watch: "Les cages A et B ont des liaisons distinctes. Vérifier le bâtiment affiché avant de comparer deux niveaux.",
+        },
+        ventilation: {
+          objectives: ["Repérer l’ouvrant capté par le ventilateur prépositionné.", "Comparer les débits et le CO dans le parking et la cage A en changeant l’état du ventilateur."],
+          watch: "Le débit effectif dépend de la position du ventilateur et des chemins d’air disponibles.",
+        },
+      },
+    },
+    moliere: {
+      description: residentialPlans.moliere.description,
+      situations: {
+        isolated: {
+          objectives: ["Suivre l’accumulation de fumée et de CO dans le parking du R-2.", "Comparer les mesures du parking et de la cage avec l’accès fermé."],
+          watch: "La cage d’escalier et le monte-voitures forment des liaisons distinctes entre les niveaux.",
+        },
+        stair: {
+          objectives: ["Suivre les échanges entre le R-2 et la cage ouverte.", "Comparer les mesures des deux parkings pour distinguer la cage du monte-voitures."],
+          watch: "Vérifier le niveau et la liaison sélectionnés avant de comparer les débits en coupe.",
+        },
+        ventilation: {
+          objectives: ["Suivre l’effet du ventilateur prépositionné près du monte-voitures.", "Comparer le R-2, le R-1 et le RDC avec les portes de gaine ouvertes."],
+          watch: "L’ouverture simultanée des portes du monte-voitures est une hypothèse de l’exercice.",
+        },
+      },
+    },
+    "flashover-m12": {
+      description: "Local d’essai ISO 9705 avec une ouverture et un brûleur nominal de 100 kW dans la situation de référence. L’étude se rapporte à l’essai M12.",
+      prepare: "Repérer l’ouverture d’essai et le volume avant de créer un foyer ou de charger la situation de référence.",
+      objectives: ["Suivre la température de la couche haute et le flux radiatif estimé au sol.", "Comparer les repères affichés par le moteur avec la chronologie observée à l’essai M12."],
+      watch: "L’embrasement observé appartient à l’essai de référence. Les calculs d’ECASmoke utilisent un foyer simplifié.",
+    },
+    "backdraft-nist": {
+      description: "Enceinte réduite à une ouverture inspirée des essais NIST sur l’inflammation après un apport d’air.",
+      prepare: "Repérer le compartiment et son unique ouverture en préparant la comparaison entre confinement et apport d’air.",
+      objectives: ["Suivre l’évolution de l’O₂, du CO et de la puissance dans l’enceinte fermée.", "Comparer les mesures avant et après l’ouverture, puis consulter la chronologie de l’essai."],
+      watch: "La chronologie décrit une inflammation observée dans des essais NIST. Le moteur calcule les échanges d’air et les concentrations du volume.",
+    },
+  };
+
+  function ExerciseGuide({ initial, snapshot }) {
+    const preset = startingPresetFor(initial);
+    const guide = exerciseGuides[preset?.id];
+    const residential = initial.residentialPlan && residentialPlans[initial.residentialPlan];
+    const situationGuide = guide?.situations?.[initial.situation] ?? guide;
+    const hasFire = initial.fires.some(fire => fire.active);
+    const description = guide?.description ?? initial.building.name;
+    const objectives = hasFire || !guide?.prepare
+      ? situationGuide?.objectives ?? [initial.objective || "Suivre la propagation des fumées dans les volumes.", "Comparer les mesures avant et après une modification."]
+      : [guide.prepare, "Mémoriser les réglages de départ pour pouvoir reprendre l’exercice."];
+    const watch = situationGuide?.watch ?? "Vérifier l’état des ouvrants, du foyer et des ventilateurs avant de comparer les résultats.";
+    const temperature = `${yt(initial.environment.temperatureC, 1)} °C`;
+    const fireDescriptions = initial.fires.map(fire => {
+      const room = initial.building.rooms.find(room => room.id === fire.roomId);
+      const state = !fire.active ? " · désactivé" : fire.delay > 0 ? ` · départ à ${yt(fire.delay, 1)} s` : "";
+      return `${room.name}, ${planFloorLabel(initial, R(fire))} · foyer nominal de ${yt(fire.powerKW)} kW${state}`;
+    });
+    const windows = initial.building.openings.filter(opening => opening.kind === "window" && opening.fraction > 0).length;
+    const fans = initial.fans.filter(fan => fan.active).length;
+    const accesses = initial.building.openings.filter(opening =>
+      !isPermanentlyOpen(opening) && opening.kind !== "window" && opening.fraction > 0);
+    const situation = preset?.situations[initial.situation]?.label;
+    const smokeInShafts = residential && initial.building.rooms.filter(room =>
+      ["stair", "shaft"].includes(room.role) && snapshot.rooms[room.id]?.concentration * 1000 >= 1).length;
+    return (0, d.jsxs)("section", {
+      className: "exercise-guide",
+      children: [
+        (0, d.jsxs)("details", {
+          children: [
+            (0, d.jsx)("summary", { children: "Fiche pédagogique" }),
+            (0, d.jsx)("p", { children: description }),
+            (0, d.jsx)("h3", { children: "Situation initiale" }),
+            situation && (0, d.jsx)("p", { children: (0, d.jsx)("strong", { children: situation }) }),
+            (0, d.jsx)("p", {
+              children: `${fireDescriptions.join(" · ") || "Aucun foyer au départ"} · ${temperature}.`,
+            }),
+            (0, d.jsx)("p", {
+              children: `${windows} fenêtre${windows > 1 ? "s ouvertes" : " ouverte"} · ${fans} ventilateur${fans > 1 ? "s actifs" : " actif"} · vent ${yt(initial.environment.windMPS, 1)} m/s.`,
+            }),
+            (0, d.jsx)("p", { children: "Accès ouverts ou entrouverts au départ" }),
+            accesses.length ? (0, d.jsx)("ul", {
+              children: accesses.map(opening => {
+                const level = planFloorLabel(initial, R(opening));
+                const name = opening.name.endsWith(` · ${level}`) ? opening.name : `${opening.name} · ${level}`;
+                return (0, d.jsx)("li", { children: `${name} · ${yt(opening.fraction * 100)} %` }, opening.id);
+              }),
+            }) : (0, d.jsx)("p", { children: "Aucun accès ouvert ou entrouvert." }),
+            (0, d.jsx)("h3", { children: "Objectifs" }),
+            (0, d.jsx)("ul", {
+              children: objectives.map(objective => (0, d.jsx)("li", { children: objective }, objective)),
+            }),
+            (0, d.jsx)("h3", { children: "Points de vigilance" }),
+            (0, d.jsx)("p", { children: watch }),
+            residential && (0, d.jsx)("p", { className: "plan-reference", children: residential.source }),
+          ],
+        }),
+        Boolean(residential) && snapshot.time > 0 && (0, d.jsx)("p", {
+          className: smokeInShafts ? "residential-alert" : "residential-reading",
+          role: "status",
+          children: smokeInShafts
+            ? `Fumée calculée dans ${smokeInShafts} volume(s) de cage ou de gaine. Voir la coupe.`
+            : "Cages et gaines sous le repère d’affichage de 1 mg/m³.",
+        }),
+      ],
+    });
+  }
+
+  function DetectorExerciseSummary({ history }) {
+    if (!history.sessions.length) return null;
+    return (0, d.jsxs)("details", {
+      className: "parameter-group",
+      children: [
+        (0, d.jsx)("summary", { children: "Bilan CO · Multigaz" }),
+        (0, d.jsx)("div", {
+          className: "room-data",
+          children: history.sessions.slice(-MAX_DETECTORS).map(session => {
+            const segment = session.segments[session.segments.length - 1];
+            const state = {
+              indisponible: "Mesure indisponible",
+              "déjà-sous-le-seuil": "Déjà sous 20 ppm",
+              "seuil-non-atteint": "Critère CO à atteindre",
+              "franchissement-indéterminé": "Franchissement indéterminé",
+              "remontée-au-seuil": "Remontée à 20 ppm ou plus",
+              "seuil-atteint": "Critère CO atteint",
+            }[detectorSegmentStatus(segment)];
+            const timing = segment.firstCrossing ? ` · ${yt(segment.firstCrossing.elapsedS, 1)} s` : "";
+            return (0, d.jsxs)("div", {
+              children: [
+                (0, d.jsx)("span", { children: `${session.detectorId.replace(/^detector-/, "D")} · ${segment.roomName ?? Xt(segment.floor)}` }),
+                (0, d.jsx)("b", { children: state + timing }),
+              ],
+            }, session.exerciseId);
+          }),
+        }),
+      ],
+    });
+  }
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
     n.current || (n.current = new ji(t));
     let l = (0, tt.useRef)(tn(t)),
+      modeSessions = (0, tt.useRef)({}),
       [a, i] = (0, tt.useState)(() => n.current.snapshot()),
       [u, o] = (0, tt.useState)(!1),
       [f, h] = (0, tt.useState)(1),
@@ -17712,23 +20902,39 @@ Error generating stack: ` +
         type: t.fans.length ? "fan" : "room",
         id: t.fans[0]?.id ?? t.building.rooms[0].id,
       }),
-      [S, T] = (0, tt.useState)(Math.min(...t.building.rooms.map(R))),
-      [C, v] = (0, tt.useState)("apartment"),
+      [S, T] = (0, tt.useState)(() => initialPlanFloor(t)),
+      [selectedPlanBuilding, setPlanBuilding] = (0, tt.useState)(""),
+      [planViewRevision, setPlanViewRevision] = (0, tt.useState)(0),
+      [C, v] = (0, tt.useState)(() => {
+        const preset = startingPresetFor(t);
+        if (t.residentialPlan && t.name !== preset.title) return "";
+        return t.thermalStudy ?? preset?.id ?? "";
+      }),
       [c, p] = (0, tt.useState)("batfan"),
-      [b, z] = (0, tt.useState)(new Set(t.building.rooms.map(R)).size > 1),
+      [sectionVisible, setSectionVisible] = (0, tt.useState)(false),
       [w, O] = (0, tt.useState)(!0),
       [x, A] = (0, tt.useState)(!0),
-      [E, _] = (0, tt.useState)(!0),
+      [gridVisible, setGridVisible] = (0, tt.useState)(false),
       [U, q] = (0, tt.useState)(null),
       [X, k] = (0, tt.useState)("use"),
       [L, et] = (0, tt.useState)(""),
       [It, nh] = (0, tt.useState)(!1),
       [qe, Ps] = (0, tt.useState)([{ time: 0, c: 0 }]),
+      [timelineHistory, setTimelineHistory] = (0, tt.useState)(() => ({
+        revision: 0, frames: [timelineFrame(t, a)], actions: [],
+      })),
+      [trackedRoomId, setTrackedRoomId] = (0, tt.useState)(null),
       Yo = (0, tt.useRef)(null),
       tf = (0, tt.useRef)(null),
+      togglePlayback = () => {
+        if (u) i(n.current.snapshot());
+        else if (!alarmSound.muted) alarmSound.prepare();
+        o(running => !running);
+      },
       an = (y, M = !1) => {
         (et(y), nh(M));
       };
+    const alarmSound = useDetectorAlarmSound(u ? highestDetectorAlarm(t, a) : undefined);
     ((0, tt.useEffect)(() => {
       if (!L) return;
       let y = setTimeout(() => et(""), 6e3);
@@ -17747,6 +20953,12 @@ Error generating stack: ` +
               (Go > 0 && (n.current.step(Go), (H -= Go * 0.1)), En - xt > 100)
             ) {
               let Zi = n.current.snapshot();
+              const scenario = n.current.scenario;
+              setTimelineHistory(history => {
+                const previousTime = history.frames[history.frames.length - 1].time;
+                if (Zi.time - previousTime < 1 - 1e-8) return history;
+                return { ...history, frames: [...history.frames.slice(1 - TIMELINE_HISTORY_LIMIT), timelineFrame(scenario, Zi)] };
+              });
               (i(Zi),
                 (xt = En),
                 Ps((ki) =>
@@ -17777,13 +20989,13 @@ Error generating stack: ` +
             return;
           }
           if (
-            ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(
+            ["INPUT", "SELECT", "TEXTAREA"].includes(
               M.target.tagName,
             ) ||
             U
           )
             return;
-          M.code === "Space" && (M.preventDefault(), o((xt) => !xt));
+          M.code === "Space" && M.target.tagName !== "BUTTON" && (M.preventDefault(), togglePlayback());
           let H = {
             v: "select",
             f: "fire",
@@ -17791,6 +21003,7 @@ Error generating stack: ` +
             h: "pan",
             d: "duct",
             s: "stop",
+            m: "detector",
           };
           H[M.key.toLowerCase()] && s(H[M.key.toLowerCase()]);
         };
@@ -17798,52 +21011,123 @@ Error generating stack: ` +
           window.addEventListener("keydown", y),
           () => window.removeEventListener("keydown", y)
         );
-      }, [U]));
+      }, [U, u, alarmSound.muted]));
     let ef = (y) => {
-        (n.current.configure(y), e(y), i(n.current.snapshot()));
+        const previous = n.current.scenario;
+        n.current.configure(y);
+        if (n.current.time > 0) {
+          const actions = timelineActions(previous, y, n.current.time);
+          if (actions.length) setTimelineHistory(history => ({
+            ...history, actions: [...history.actions, ...actions].slice(-TIMELINE_HISTORY_LIMIT),
+          }));
+        }
+        e(y);
+        i(n.current.snapshot());
       },
       ht = (y) => {
         let M = tn(t);
         (y(M), ef(M));
       },
+      updateEnvironment = changes => ht(scenario => {
+        Object.assign(scenario.environment, changes);
+      }),
       Xi = (y = t) => {
-        (z(new Set(y.building.rooms.map(R)).size > 1),
-          o(!1),
-          (n.current = new ji(y)),
-          e(tn(y)),
-          i(n.current.snapshot()),
-          Ps([{ time: 0, c: 0 }]));
+        o(!1);
+        n.current = new ji(y);
+        const snapshot = n.current.snapshot();
+        e(tn(y));
+        i(snapshot);
+        Ps([{ time: 0, c: 0 }]);
+        setTimelineHistory(history => ({
+          revision: history.revision + 1, frames: [timelineFrame(y, snapshot)], actions: [],
+        }));
       },
       W = t.fans.find((y) => y.id === m.id) ?? t.fans[0] ?? Bi().fans[0],
       al = Qs(W),
       Qt = t.fires.find((y) => y.id === m.id) ?? t.fires[0] ?? Bi().fires[0],
+      fireCoSource = t.coModel?.sources.find(source => source.fireId === Qt.id),
+      expertMode = Boolean(t.thermalStudy),
+      currentMode = expertMode ? "expert" : "standard",
+      visiblePresets = presetsForMode(currentMode),
+      startingPreset = startingPresetFor(t),
+      parkingSection = startingPreset?.id.startsWith("parking-") ?? false,
+      activeStudy = expertMode ? thermalStudies[t.thermalStudy] : null,
+      backdraftStudy = t.thermalStudy === "backdraft-nist",
+      fireReading = a.combustion?.fires[Qt.id],
       nf = [...new Set(t.building.rooms.map(R))].sort((y, M) => y - M),
-      lf = (y) => {
-        let M = Yi.find((H) => H.id === y).create();
-        (v(y),
-          (l.current = tn(M)),
-          Xi(M),
-          T(Math.min(...M.building.rooms.map(R))),
-          g({
-            type: M.fans.length ? "fan" : "room",
-            id: M.fans[0]?.id ?? M.building.rooms[0].id,
-          }),
-          s("select"));
+      planGroups = t.residentialPlan === "ferrajo" && S >= 0
+        ? [...new Set(t.building.rooms.filter(room => R(room) === S).map(room => room.planBuilding).filter(Boolean))]
+        : [],
+      planGroup = planGroups.includes(selectedPlanBuilding) ? selectedPlanBuilding : "",
+      displayedPlan = J1(t, S, planGroup),
+      listedOpenings = t.building.openings.filter(isListedOpening),
+      selectFloor = (floor) => {
+        T(floor);
+        if (t.residentialPlan && !isDuctPlacementTool(r)) {
+          const rooms = t.building.rooms.filter(room => R(room) === floor);
+          const room = rooms.find(room => selectedPlanBuilding && room.planBuilding === selectedPlanBuilding) ?? rooms[0];
+          g({ type: "room", id: room.id });
+        }
+      },
+      selectRoom = id => {
+        const room = t.building.rooms.find(item => item.id === id);
+        T(R(room));
+        setPlanBuilding(room.planBuilding ?? "");
+        g({ type: "room", id });
+      },
+      resetPlanView = () => {
+        setSectionVisible(false);
+        setGridVisible(false);
+        setPlanViewRevision(revision => revision + 1);
+      },
+      openScenario = (scenario, presetId, initial = scenario) => {
+        resetPlanView();
+        v(presetId);
+        l.current = tn(initial);
+        Xi(scenario);
+        setTrackedRoomId(null);
+        T(initialPlanFloor(scenario));
+        setPlanBuilding("");
+        g({
+          type: scenario.fans.length ? "fan" : "room",
+          id: scenario.fans[0]?.id ?? scenario.building.rooms[0].id,
+        });
+        s("select");
+      },
+      lf = (id) => {
+        const preset = presetById(id);
+        openScenario(preset.create(), id);
+      },
+      rememberMode = () => {
+        modeSessions.current[currentMode] = { scenario: t, presetId: C, initial: l.current };
+      },
+      changeMode = (mode) => {
+        rememberMode();
+        const saved = modeSessions.current[mode];
+        if (saved) openScenario(saved.scenario, saved.presetId, saved.initial);
+        else lf(presetsForMode(mode)[0].id);
+        an("Mode changé. Simulation remise à zéro.");
       },
       af = () => {
         (ht((y) => {
           ((y.fans = y.fans.filter((M) => M.id !== m.id)),
             (y.fires = y.fires.filter((M) => M.id !== m.id)));
+          if (m.type === "detector")
+            y.detectors = y.detectors.filter(detector => detector.id !== m.id);
+          if (m.type === "fire" && y.coModel)
+            y.coModel.sources = y.coModel.sources.filter(source => source.fireId !== m.id);
         }),
           g({ type: "room", id: t.building.rooms.find((y) => R(y) === S).id }));
+        if (isDuctPlacementTool(r)) s("select");
       },
       I = t.building.openings.find((y) => y.id === m.id),
       Be = t.building.rooms.find((y) => y.id === m.id),
+      selectedDetector = m.type === "detector" ? t.detectors?.find(detector => detector.id === m.id) : undefined,
       jo = a.captures.find((y) => y.fanId === W.id),
       Qi = t.building.openings.find((y) => y.id === jo?.openingId),
       lh = a.flows.find((y) => y.id === jo?.openingId),
       ah =
-        Math.max(...Object.values(a.rooms).map((y) => y.concentration)) * 1e3,
+        Math.max(...Object.values(a.rooms).map((y) => y.concentration)),
       ih =
         a.flows.reduce(
           (y, M) => y + (M.b === null ? M.ab : M.a === null ? M.ba : 0),
@@ -17868,18 +21152,11 @@ Error generating stack: ` +
       oh = async (y) => {
         try {
           if (y.size > 1e6) throw new Error("Le fichier dépasse 1 Mo.");
-          let M = Ho(await y.text());
-          ((l.current = tn(M)),
-            Xi(M),
-            g({
-              type: M.fans.length ? "fan" : "room",
-              id: M.fans[0]?.id ?? M.building.rooms[0].id,
-            }),
-            T(Math.min(...M.building.rooms.map(R))),
-            v(""),
-            an(
-              "Scénario chargé. Le temps et les fumées ont été remis à zéro.",
-            ));
+          const scenario = loadScenarioForLibrary(await y.text());
+          if (Boolean(scenario.thermalStudy) !== expertMode) rememberMode();
+          const presetId = scenario.residentialPlan ? "" : startingPresetFor(scenario)?.id ?? "";
+          openScenario(scenario, presetId);
+          an("Scénario chargé. Le temps et les fumées ont été remis à zéro.");
         } catch (M) {
           an(M.message, !0);
         }
@@ -17918,23 +21195,56 @@ Error generating stack: ` +
           }, "image/png"),
           an("Image du plan exportée avec le temps et les limites du modèle."));
       },
-      rh = () =>
+      rh = () => {
+        const hasDetectorHistory = n.current.detectorHistory.sessions.length > 0;
+        const snapshot = hasDetectorHistory ? n.current.snapshot() : a;
         F1(
           `ECASMOKE-v${en}-mesures.json`,
           JSON.stringify(
             {
               applicationVersion: en,
-              model: "ecasmoke-volumes-homogenes-v0.2",
+              model: "ecasmoke-oxygenes-et-couches-thermiques-v0.1",
               warning:
                 "Estimations pédagogiques non validées pour une intervention réelle",
               scenario: t,
-              snapshot: a,
+              units: {
+                "snapshot.rooms.*.concentration": "g/m³",
+                "snapshot.rooms.*.concentrationMgM3": SMOKE_CONCENTRATION_UNIT,
+                "concentrationHistory.*.c": SMOKE_CONCENTRATION_UNIT,
+                "snapshot.rooms.*.coPPM": "ppm",
+                "snapshot.rooms.*.oxygenVolumePercent": "% vol.",
+                ...(hasDetectorHistory && {
+                  "multiGasHistory.detectors.*.segments.*.samples.*.coPPM": "ppm",
+                  "multiGasHistory.detectors.*.segments.*.samples.*.oxygenVolumePercent": "% vol.",
+                  "multiGasHistory.detectors.*.segments.*.samples.*.h2sPPM": "ppm",
+                  "multiGasHistory.detectors.*.segments.*.samples.*.exLELPercent": "% LIE",
+                }),
+              },
+              snapshot: {
+                ...snapshot,
+                rooms: Object.fromEntries(Object.entries(snapshot.rooms).map(([id, room]) => [
+                  id, { ...room, concentrationMgM3: room.concentration * 1000 },
+                ])),
+              },
               concentrationHistory: qe,
+              ...(hasDetectorHistory && {
+                multiGasHistory: n.current.detectorHistory.export(),
+              }),
             },
             null,
             2,
           ),
         );
+      };
+    const selectedRoomId = (m.type === "room" && Be?.id) || (m.type === "fire" && Qt.roomId) ||
+      (selectedDetector && jt(t, selectedDetector.position, R(selectedDetector))?.id);
+    (0, tt.useEffect)(() => {
+      if (selectedRoomId) setTrackedRoomId(selectedRoomId);
+    }, [selectedRoomId, planViewRevision]);
+    const defaultTimelineRoomId = t.fires.find(fire => fire.active)?.roomId ??
+      (displayedPlan.building.rooms[0] ?? t.building.rooms[0]).id;
+    const timelineRoomId = selectedRoomId ||
+      (t.building.rooms.some(room => room.id === trackedRoomId) ? trackedRoomId : defaultTimelineRoomId);
     return (0, d.jsxs)("div", {
       className: "app-shell",
       children: [
@@ -18076,18 +21386,38 @@ Error generating stack: ` +
                   children: [
                     (0, d.jsxs)("label", {
                       children: [
-                        "SCÉNARIOS PROGRESSIFS",
+                        "MODE DE SIMULATION",
+                        (0, d.jsxs)("select", {
+                          "aria-label": "Mode de simulation",
+                          value: currentMode,
+                          onChange: (event) => changeMode(event.target.value),
+                          children: [
+                            (0, d.jsx)("option", {
+                              value: "standard",
+                              children: "Standard · Flux et fumées",
+                            }),
+                            (0, d.jsx)("option", {
+                              value: "expert",
+                              children: "Expert · Phénomènes thermiques",
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                    (0, d.jsxs)("label", {
+                      children: [
+                        expertMode ? "PHÉNOMÈNES THERMIQUES" : "SCÉNARIOS DE VENTILATION",
                         (0, d.jsxs)("select", {
                           "aria-label": "Scénario",
                           value: C,
                           onChange: (y) => lf(y.target.value),
                           children: [
-                            (0, d.jsx)("option", {
+                            C === "" && (0, d.jsx)("option", {
                               value: "",
                               disabled: !0,
                               children: "Scénario importé",
                             }),
-                            Yi.map((y) =>
+                            visiblePresets.map((y) =>
                               (0, d.jsx)(
                                 "option",
                                 { value: y.id, children: y.title },
@@ -18098,11 +21428,24 @@ Error generating stack: ` +
                         }),
                       ],
                     }),
+                    startingPreset && (0, d.jsxs)("label", {
+                      children: [
+                        "SITUATION DE DÉPART",
+                        (0, d.jsx)("select", {
+                          "aria-label": "Situation de départ",
+                          value: t.situation,
+                          onChange: event => openScenario(startingPreset.create(event.target.value), startingPreset.id),
+                          children: Object.entries(startingPreset.situations).map(([key, situation]) =>
+                            (0, d.jsx)("option", {value: key, children: situation.label}, key),
+                          ),
+                        }),
+                      ],
+                    }),
                     (0, d.jsx)("p", { children: t.objective }),
                     (0, d.jsxs)("span", {
                       children: [
-                        "Difficulté ",
-                        t.difficulty ?? "libre",
+                        activeStudy ? "Essai de référence · Expert"
+                          : t.residentialPlan ? "Plans architecturaux" : `Difficulté ${t.difficulty ?? "libre"}`,
                         " · Changer remet le temps à zéro",
                       ],
                     }),
@@ -18130,7 +21473,7 @@ Error generating stack: ` +
                                 " volumes · ",
                                 yt(
                                   t.building.rooms.reduce(
-                                    (y, M) => y + M.width * M.depth,
+                                    (y, M) => y + roomArea(M),
                                     0,
                                   ),
                                   0,
@@ -18149,17 +21492,40 @@ Error generating stack: ` +
                         (0, d.jsx)("select", {
                           "aria-label": "Niveau affiché",
                           value: S,
-                          onChange: (y) => T(Number(y.target.value)),
+                          onChange: (y) => selectFloor(Number(y.target.value)),
                           children: nf.map((y) =>
                             (0, d.jsx)(
                               "option",
-                              { value: y, children: Xt(y) },
+                              { value: y, children: planFloorLabel(t, y) },
                               y,
                             ),
                           ),
                         }),
                         (0, d.jsxs)("small", {
                           children: [nf.length, " niveau(x)"],
+                        }),
+                      ],
+                    }),
+                    planGroups.length > 0 && (0, d.jsxs)("label", {
+                      className: "plan-building-picker",
+                      children: [
+                        "Bâtiment",
+                        (0, d.jsxs)("select", {
+                          "aria-label": "Bâtiment affiché",
+                          value: planGroup,
+                          onChange: event => {
+                            const group = event.target.value;
+                            setPlanBuilding(group);
+                            const room = t.building.rooms.find(room => R(room) === S &&
+                              (!group || room.planBuilding === group));
+                            if (!isDuctPlacementTool(r)) g({ type: "room", id: room.id });
+                          },
+                          children: [
+                            (0, d.jsx)("option", { value: "", children: "Vue d’ensemble" }),
+                            ...planGroups.map(group => (0, d.jsx)("option", {
+                              value: group, children: `Bâtiment ${group}`,
+                            }, group)),
+                          ],
                         }),
                       ],
                     }),
@@ -18175,17 +21541,24 @@ Error generating stack: ` +
                         ["select", "cursor", "Sélection", "V"],
                         ["fire", "fire", "+ Foyer", "F"],
                         ["fan", "fan", "+ Ventilateur", "G"],
-                        ["duct", "wind", "Sortie gaine", "D"],
+                        ["duct", "wind", "Manche à air", "D"],
                         ["stop", "shield", "Stop-fumée", "S"],
-                        ["pan", "hand", "Déplacer", "H"],
+                        ["detector", "detector", "Multigaz", "M"],
                       ].map(([y, M, H, xt]) =>
                         (0, d.jsxs)(
                           "button",
                           {
-                            className: `tool-button ${r === y ? "active" : ""}`,
+                            className: `tool-button ${(r === "duct-move" ? "duct" : r) === y ? "active" : ""}`,
                             disabled: y === "duct" && t.fans.length === 0,
-                            "aria-pressed": r === y,
+                            "aria-pressed": (r === "duct-move" ? "duct" : r) === y,
                             onClick: () => s(y),
+                            ...(y === "detector" && {
+                              draggable: true,
+                              onDragStart: event => {
+                                event.dataTransfer.setData(DETECTOR_DRAG_TYPE, "multigaz");
+                                event.dataTransfer.effectAllowed = "copy";
+                              },
+                            }),
                             children: [
                               (0, d.jsx)(G, { name: M, size: 19 }),
                               (0, d.jsx)("span", { children: H }),
@@ -18225,7 +21598,7 @@ Error generating stack: ` +
                     (0, d.jsx)("p", {
                       className: "tool-instructions",
                       children:
-                        "Choisis + Foyer ou + Ventilateur puis clique sur le plan. Sélection : glisser pour déplacer. Maximum 20 de chaque type.",
+                        "Choisis un outil puis clique sur le plan. Tu peux aussi y déposer Multigaz. Glisse un équipement pour le déplacer. H déplace la vue.",
                     }),
                   ],
                 }),
@@ -18238,7 +21611,9 @@ Error generating stack: ` +
                         t.fans.length,
                         " V / ",
                         t.fires.length,
-                        " F)",
+                        " F",
+                        t.detectors?.length > 0 ? ` / ${t.detectors.length} D` : "",
+                        ")",
                       ],
                     }),
                     [
@@ -18254,6 +21629,13 @@ Error generating stack: ` +
                         floor: R(y),
                         name: `F${M + 1} · ${t.building.rooms.find((H) => H.id === y.roomId)?.name}`,
                       })),
+                      ...(t.detectors ?? []).map((detector, index) => ({
+                        type: "detector",
+                        id: detector.id,
+                        floor: R(detector),
+                        planBuilding: jt(t, detector.position, R(detector))?.planBuilding,
+                        name: `D${index + 1} · Multigaz`,
+                      })),
                     ].map((y) =>
                       (0, d.jsxs)(
                         "button",
@@ -18263,10 +21645,11 @@ Error generating stack: ` +
                             (g({ type: y.type, id: y.id }),
                               T(y.floor),
                               s("select"));
+                            if (y.type === "detector" && y.planBuilding) setPlanBuilding(y.planBuilding);
                           },
                           children: [
                             (0, d.jsx)(G, {
-                              name: y.type === "fan" ? "fan" : "fire",
+                              name: y.type,
                               size: 14,
                             }),
                             y.name,
@@ -18287,10 +21670,10 @@ Error generating stack: ` +
                         (0, d.jsx)("h2", { children: "OUVRANTS" }),
                         (0, d.jsxs)("span", {
                           children: [
-                            t.building.openings.filter((y) => y.fraction > 0)
+                            listedOpenings.filter((y) => y.fraction > 0)
                               .length,
                             "/",
-                            t.building.openings.length,
+                            listedOpenings.length,
                             " ouverts",
                           ],
                         }),
@@ -18298,8 +21681,8 @@ Error generating stack: ` +
                     }),
                     (0, d.jsx)("div", {
                       className: "opening-list",
-                      children: t.building.openings
-                        .filter((y) => R(y) === S)
+                      children: (t.residentialPlan ? displayedPlan.building.openings.filter(isListedOpening)
+                        : listedOpenings.filter((y) => R(y) === S))
                         .map((y) =>
                           (0, d.jsxs)(
                             "div",
@@ -18315,12 +21698,8 @@ Error generating stack: ` +
                                   title: `Régler : ${y.name}`,
                                   children: [
                                     (0, d.jsx)(G, {
-                                      name:
-                                        y.kind === "ramp"
-                                          ? "arrow"
-                                          : y.kind === "door"
-                                            ? "door"
-                                            : "window",
+                                      name: y.kind === "door" || isGarageDoor(y) ? "door"
+                                        : y.kind === "ramp" ? "arrow" : "window",
                                       size: 16,
                                     }),
                                     (0, d.jsx)("span", {
@@ -18333,8 +21712,13 @@ Error generating stack: ` +
                                     }),
                                   ],
                                 }),
-                                (0, d.jsx)("button", {
-                                  className: `opening-state ${y.fraction > 0 ? "is-open" : ""}`,
+                                isPermanentlyOpen(y)
+                                  ? (0, d.jsx)("span", {
+                                      className: "opening-state is-open",
+                                      children: "Toujours ouvert",
+                                    })
+                                  : (0, d.jsx)("button", {
+                                  className: `opening-state ${y.fraction > 0 ? "is-open" : hasOpeningStateColour(y) ? "is-closed" : ""}`,
                                   "aria-label": `${y.fraction > 0 ? "Fermer" : "Ouvrir"} : ${y.name}`,
                                   onClick: () =>
                                     ht((M) => {
@@ -18376,8 +21760,9 @@ Error generating stack: ` +
                     (0, d.jsxs)("button", {
                       className: "text-button",
                       onClick: () => {
+                        resetPlanView();
                         (Xi(l.current),
-                          T(Math.min(...l.current.building.rooms.map(R))),
+                          T(initialPlanFloor(l.current)),
                           g({
                             type: l.current.fans.length ? "fan" : "room",
                             id:
@@ -18417,22 +21802,14 @@ Error generating stack: ` +
                     }),
                     (0, d.jsx)("button", {
                       className: "button",
-                      "aria-pressed": b,
-                      onClick: () => z((y) => !y),
+                      "aria-pressed": sectionVisible,
+                      onClick: () => setSectionVisible(visible => !visible),
                       children: "Coupe",
-                    }),
-                    (0, d.jsxs)("button", {
-                      className: "button conditions-button",
-                      onClick: () => q("environment"),
-                      children: [
-                        (0, d.jsx)(G, { name: "settings", size: 16 }),
-                        "Conditions",
-                      ],
                     }),
                   ],
                 }),
                 (0, d.jsxs)("div", {
-                  className: `canvas-wrapper ${b ? "with-section" : ""}`,
+                  className: `canvas-wrapper${sectionVisible ? parkingSection ? " with-section with-parking-section" : " with-section" : ""}`,
                   children: [
                     (0, d.jsx)($1, {
                       scenario: t,
@@ -18440,22 +21817,32 @@ Error generating stack: ` +
                       selected: m,
                       tool: r,
                       floor: S,
+                      planBuilding: planGroup,
+                      viewRevision: planViewRevision,
+                      sectionVisible,
                       addModel: c,
                       smoke: w,
                       flux: x,
-                      grid: E,
+                      grid: gridVisible,
                       onSelect: g,
                       onChange: ef,
+                      onDetectorPlaced: () => s("select"),
+                      alarmMuted: alarmSound.muted,
+                      onToggleAlarmSound: alarmSound.toggle,
+                      onEnvironmentChange: updateEnvironment,
                       onCanvas: (y) => {
                         Yo.current = y;
                       },
                     }),
-                    b &&
-                      (0, d.jsx)(Y1, {
+                    sectionVisible &&
+                      (0, d.jsx)(BuildingSection, {
                         scenario: t,
-                        state: a,
+                        snapshot: a,
                         floor: S,
-                        onFloor: T,
+                        selectedRoomId: m.type === "room" ? m.id : undefined,
+                        onFloor: selectFloor,
+                        onRoom: selectRoom,
+                        parkingSection,
                       }),
                   ],
                 }),
@@ -18478,12 +21865,27 @@ Error generating stack: ` +
                       ],
                     }),
                     (0, d.jsxs)("div", {
-                      className: "legend-item air",
+                      className: "legend-item air natural-flow",
                       children: [
                         (0, d.jsx)(G, { name: "arrow", size: 16 }),
-                        "Flux calculé",
+                        "Flux naturel",
                       ],
                     }),
+                    (0, d.jsxs)("div", {
+                      className: "legend-item air mechanical-flow",
+                      children: [
+                        (0, d.jsx)(G, { name: "arrow", size: 16 }),
+                        "Flux avec ventilateur",
+                      ],
+                    }),
+                    displayedPlan.building.openings.some(opening => opening.kind === "partition") &&
+                      (0, d.jsxs)("div", {
+                        className: "legend-item",
+                        children: [
+                          (0, d.jsx)("span", { className: "legend-partition" }),
+                          "Cloison de cave ajourée",
+                        ],
+                      }),
                     (0, d.jsx)("span", {
                       className: "homogeneous",
                       children: "Volumes homogènes",
@@ -18498,7 +21900,7 @@ Error generating stack: ` +
                       children: [
                         (0, d.jsxs)("button", {
                           className: `play-button ${u ? "is-running" : ""}`,
-                          onClick: () => o((y) => !y),
+                          onClick: togglePlayback,
                           children: [
                             (0, d.jsx)(G, {
                               name: u ? "pause" : "play",
@@ -18572,12 +21974,16 @@ Error generating stack: ` +
                             (0, d.jsx)("span", { children: "Flux" }),
                           ],
                         }),
-                        (0, d.jsx)("button", {
-                          className: `grid-control ${E ? "enabled" : ""}`,
-                          "aria-pressed": E,
-                          "aria-label": "Afficher la grille",
-                          onClick: () => _((y) => !y),
-                          children: (0, d.jsx)(G, { name: "grid", size: 17 }),
+                        (0, d.jsxs)("button", {
+                          className: `grid-control ${gridVisible ? "enabled" : ""}`,
+                          "aria-pressed": gridVisible,
+                          "aria-label": "Grille",
+                          title: "Afficher ou masquer la grille",
+                          onClick: () => setGridVisible(visible => !visible),
+                          children: [
+                            (0, d.jsx)(G, { name: "grid", size: 17 }),
+                            (0, d.jsx)("span", { children: "Grille" }),
+                          ],
                         }),
                       ],
                     }),
@@ -18617,6 +22023,28 @@ Error generating stack: ` +
                 (0, d.jsxs)("div", {
                   className: "inspector-content",
                   children: [
+                    (0, d.jsx)(ExerciseGuide, { initial: l.current, snapshot: a }),
+                    (0, d.jsx)(SimulationTimeline, {
+                      history: timelineHistory,
+                      scenario: t,
+                      snapshot: a,
+                      roomId: timelineRoomId,
+                      selectRoom,
+                    }),
+                    activeStudy && (0, d.jsx)(ThermalStudyInspector, {
+                      study: activeStudy,
+                      backdraft: backdraftStudy,
+                      pause: () => o(!1),
+                    }, t.thermalStudy),
+                    selectedDetector && (0, d.jsx)(DetectorInspector, {
+                      detector: selectedDetector,
+                      scenario: t,
+                      onRemove: af,
+                      onApply: (channel, settings) => ht(scenario => {
+                        const detector = scenario.detectors.find(item => item.id === selectedDetector.id);
+                        (detector.alarms ??= {})[channel] = settings;
+                      }),
+                    }, selectedDetector.id),
                     (m.type === "fan" || m.type === "duct") &&
                       t.fans.some((y) => y.id === W.id) &&
                       (0, d.jsxs)(d.Fragment, {
@@ -18648,10 +22076,12 @@ Error generating stack: ` +
                                   }),
                                 ],
                               }),
-                              (0, d.jsx)(W1, {
-                                checked: W.active,
-                                label: "Activer le ventilateur",
-                                onChange: () =>
+                              (0, d.jsx)(EquipmentActions, {
+                                active: W.active,
+                                toggleLabel: "Activer le ventilateur",
+                                removeLabel: "Supprimer ce ventilateur",
+                                onRemove: af,
+                                onToggle: () =>
                                   ht((y) => {
                                     y.fans.find((M) => M.id === W.id).active =
                                       !W.active;
@@ -18815,95 +22245,15 @@ Error generating stack: ` +
                                   ],
                                 }),
                               (0, d.jsx)("p", {
-                                children:
-                                  "Le débit traversant dépend des ouvrants et de la résistance du parcours.",
-                              }),
-                            ],
-                          }),
-                          (0, d.jsxs)("div", {
-                            className: "duct-controls",
-                            children: [
-                              (0, d.jsx)("button", {
-                                className: "button",
-                                onClick: () => {
-                                  W.duct
-                                    ? ht((y) => {
-                                        delete y.fans.find((M) => M.id === W.id)
-                                          .duct;
-                                      })
-                                    : (s("duct"),
-                                      an(
-                                        "Clique dans une pièce pour placer la sortie de gaine du ventilateur sélectionné.",
-                                      ));
-                                },
                                 children: W.duct
-                                  ? "Retirer la gaine"
-                                  : "Raccorder une gaine",
+                                  ? "Le calcul tient compte du ventilateur et des pressions aux extrémités. La perte de charge des manches est fixée à zéro."
+                                  : "Le débit traversant dépend des ouvrants et de la résistance du parcours.",
                               }),
-                              W.duct &&
-                                (0, d.jsxs)(d.Fragment, {
-                                  children: [
-                                    (0, d.jsx)("button", {
-                                      className: "text-button",
-                                      onClick: () => {
-                                        s("duct");
-                                      },
-                                      children:
-                                        "Déplacer la sortie sur ce niveau",
-                                    }),
-                                    (0, d.jsxs)("label", {
-                                      className: "number-field",
-                                      children: [
-                                        (0, d.jsx)("span", {
-                                          children:
-                                            "Diamètre de gaine — automatique",
-                                        }),
-                                        (0, d.jsx)("div", {
-                                          children: (0, d.jsx)("input", {
-                                            "aria-label": "Diamètre de gaine",
-                                            readOnly: !0,
-                                            value: al
-                                              ? `${Math.round(al.diameter * 1e3)} mm`
-                                              : "À confirmer",
-                                          }),
-                                        }),
-                                      ],
-                                    }),
-                                    (0, d.jsx)("p", {
-                                      className: "duct-reference",
-                                      children: al
-                                        ? `${al.source} · ${al.accessory}. ${al.note}`
-                                        : "Référence constructeur non confirmée pour ce ventilateur. Aucun diamètre n’est attribué ; le calcul de cette gaine reste en attente.",
-                                    }),
-                                    (0, d.jsx)(Vi, {
-                                      label: "Longueur de gaine",
-                                      value: W.duct.length,
-                                      min: 0.1,
-                                      max: 200,
-                                      step: 1,
-                                      unit: "m",
-                                      onChange: (y) =>
-                                        ht((M) => {
-                                          M.fans.find(
-                                            (H) => H.id === W.id,
-                                          ).duct.length = y;
-                                        }),
-                                    }),
-                                    (0, d.jsxs)("p", {
-                                      children: [
-                                        "Sortie : ",
-                                        Xt(W.duct.floor),
-                                        ". Longueur calculée ≥ distance entre les extrémités. Pertes et pression génériques non calibrées.",
-                                      ],
-                                    }),
-                                  ],
-                                }),
                             ],
                           }),
-                          (0, d.jsx)("button", {
-                            className: "text-button remove-equipment",
-                            onClick: af,
-                            children: "Supprimer ce ventilateur",
+                          (0, d.jsx)(DuctControls, {
+                            fan: W, scenario: t, onTool: s,
+                            onEdit: update => ht(scenario => update(scenario.fans.find(fan => fan.id === W.id))),
                           }),
                           (0, d.jsxs)("p", {
                             className: "inspector-hint",
@@ -18944,10 +22294,12 @@ Error generating stack: ` +
                                   }),
                                 ],
                               }),
-                              (0, d.jsx)(W1, {
-                                checked: Qt.active,
-                                label: "Activer le foyer",
-                                onChange: () =>
+                              (0, d.jsx)(EquipmentActions, {
+                                active: Qt.active,
+                                toggleLabel: "Activer le foyer",
+                                removeLabel: "Supprimer ce foyer",
+                                onRemove: af,
+                                onToggle: () =>
                                   ht((y) => {
                                     y.fires.find((M) => M.id === Qt.id).active =
                                       !Qt.active;
@@ -18962,7 +22314,7 @@ Error generating stack: ` +
                                 children: "PRODUCTION DU FOYER",
                               }),
                               (0, d.jsx)(Vi, {
-                                label: "Puissance thermique",
+                                label: "Puissance nominale",
                                 value: Qt.powerKW,
                                 min: 0,
                                 max: 3e3,
@@ -18976,7 +22328,7 @@ Error generating stack: ` +
                                   }),
                               }),
                               (0, d.jsx)(ll, {
-                                label: "Production de fumée",
+                                label: "Fumée nominale",
                                 value: Qt.smokeGPS,
                                 min: 0,
                                 max: 10,
@@ -18987,6 +22339,17 @@ Error generating stack: ` +
                                     M.fires.find(
                                       (H) => H.id === Qt.id,
                                     ).smokeGPS = y;
+                                  }),
+                              }),
+                              (0, d.jsx)(Vi, {
+                                label: "Réserve initiale de combustible",
+                                value: Qt.fuelMJ ?? DEFAULT_FUEL_MJ,
+                                min: 0,
+                                max: MAX_FUEL_MJ,
+                                unit: "MJ",
+                                onChange: (value) =>
+                                  ht((scenario) => {
+                                    scenario.fires.find((fire) => fire.id === Qt.id).fuelMJ = value;
                                   }),
                               }),
                               (0, d.jsx)(Vi, {
@@ -19003,11 +22366,59 @@ Error generating stack: ` +
                               }),
                             ],
                           }),
-                          (0, d.jsx)("button", {
-                            className: "text-button remove-equipment",
-                            onClick: af,
-                            children: "Supprimer ce foyer",
+                          (0, d.jsxs)("section", {
+                            className: "parameter-group",
+                            children: [
+                              (0, d.jsx)("h3", { children: "ÉMISSIONS DE CO" }),
+                              (0, d.jsx)("p", {
+                                className: "inspector-hint",
+                                title: fireCoSource?.reference,
+                                children: fireCoSource
+                                  ? `Débit fixe du profil · ${yt(fireCoSource.emissionGPerS, 4)} g/s`
+                                  : `Profil d’exercice automatique · ${yt(Qt.powerKW * propaneCoGPerKJ, 4)} g/s à la puissance réglée (exemple propane du guide NIST FDS).`,
+                              }),
+                              (0, d.jsx)("button", {
+                                className: "button",
+                                disabled: !fireCoSource && Qt.powerKW <= 0,
+                                children: fireCoSource ? "Revenir au profil automatique" : "Fixer le débit du profil CO",
+                                onClick: () => ht(scenario => {
+                                  if (fireCoSource) {
+                                    scenario.coModel.sources = scenario.coModel.sources.filter(source => source.fireId !== Qt.id);
+                                    if (!scenario.coModel.sources.length) delete scenario.coModel;
+                                  } else {
+                                    (scenario.coModel ??= { sources: [] }).sources.push(createPropaneCoSource(Qt));
+                                  }
+                                }),
+                              }),
+                            ],
                           }),
+                          fireReading &&
+                            (0, d.jsxs)("div", {
+                              className: "parameter-group",
+                              children: [
+                                (0, d.jsx)("h3", { children: "COMBUSTION · DERNIER PAS" }),
+                                (0, d.jsx)("div", {
+                                  className: "room-data",
+                                  children: [
+                                    ["Puissance effective", `${yt(fireReading.powerKW, 1)} kW`],
+                                    ["Débit de fumée estimé", `${yt(fireReading.smokeGPS, 3)} g/s`],
+                                    ["Oxygène dans le local", `${yt(a.rooms[Qt.roomId].oxygenVolumePercent, 1)} % vol.`],
+                                    ["Combustible restant", `${yt(fireReading.fuelRemainingMJ, 1)} MJ`],
+                                  ].map(([label, value]) =>
+                                    (0, d.jsxs)("div", {
+                                      children: [
+                                        (0, d.jsx)("span", { children: label }),
+                                        (0, d.jsx)("b", { children: value }),
+                                      ],
+                                    }, label),
+                                  ),
+                                }),
+                              ],
+                            }),
+                          expertMode && fireReading && (0, d.jsx)(ThermalInspector, {
+                            reading: a.rooms[Qt.roomId],
+                            flashoverIndicator: !backdraftStudy,
+                          }, Qt.roomId),
                           (0, d.jsxs)("div", {
                             className: "info-card",
                             children: [
@@ -19016,15 +22427,16 @@ Error generating stack: ` +
                                 children: Qt.active
                                   ? a.time < Qt.delay
                                     ? `Foyer en attente jusqu’à ${Bo(Qt.delay)}.`
-                                    : "Foyer actif. Les paramètres peuvent être modifiés en cours d’exercice."
+                                    : fireReading?.fuelRemainingMJ === 0
+                                      ? "Réserve de combustible épuisée."
+                                      : "Foyer activé. Les paramètres peuvent être modifiés en cours d’exercice."
                                   : "Foyer éteint. La fumée présente continue de circuler.",
                               }),
                             ],
                           }),
                           (0, d.jsx)("p", {
                             className: "inspector-hint",
-                            children:
-                              "La production de fumée et la puissance thermique se règlent séparément. Glisse le foyer pour changer de pièce.",
+                            children: "Les valeurs nominales sont des réglages de référence. Les valeurs effectives varient selon l’oxygène et le combustible. Glisse le foyer pour changer de pièce.",
                           }),
                         ],
                       }),
@@ -19038,7 +22450,7 @@ Error generating stack: ` +
                               (0, d.jsx)("span", {
                                 className: "element-icon teal",
                                 children: (0, d.jsx)(G, {
-                                  name: I.kind === "door" ? "door" : "window",
+                                  name: I.kind === "partition" ? "building" : I.kind === "door" || isGarageDoor(I) ? "door" : "window",
                                   size: 23,
                                 }),
                               }),
@@ -19047,15 +22459,15 @@ Error generating stack: ` +
                                   (0, d.jsx)("h2", { children: I.name }),
                                   (0, d.jsxs)("span", {
                                     children: [
-                                      I.kind === "door"
+                                      I.kind === "door" || isGarageDoor(I)
                                         ? "Porte"
                                         : I.kind === "window"
                                           ? "Fenêtre"
                                           : I.kind === "roof"
-                                            ? "Toiture"
+                                            ? "Exutoire en toiture"
                                             : I.kind === "lightwell"
                                               ? "Saut-de-loup"
-                                              : "Communication verticale",
+                                              : I.kind === "partition" ? "Cloison perméable" : "Communication verticale",
                                       " · ",
                                       yt(I.width, 1),
                                       " × ",
@@ -19071,9 +22483,9 @@ Error generating stack: ` +
                             className: "parameter-group",
                             children: [
                               (0, d.jsx)("h3", {
-                                children: "ÉTAT DE L’OUVRANT",
+                                children: I.kind === "partition" ? "PASSAGE DE L’AIR ET DES FUMÉES" : "ÉTAT DE L’OUVRANT",
                               }),
-                              I.kind === "door" &&
+                              canInstallSmokeStop(t, I) &&
                                 (0, d.jsxs)("div", {
                                   className: "stop-controls",
                                   children: [
@@ -19113,11 +22525,21 @@ Error generating stack: ` +
                                     }),
                                   ],
                                 }),
-                              (0, d.jsxs)("div", {
+                              isPermanentlyOpen(I) && (0, d.jsx)("p", {
+                                className: "inspector-hint",
+                                children: I.kind === "partition"
+                                  ? `Passage permanent entre les lattes · ${yt(I.porosity * 100)} % de section libre.`
+                                  : I.route
+                                    ? `Communication permanente · dénivelé ${yt(I.rise,1)} m · développé estimé ${yt(I.runM,1)} m.`
+                                    : "Toujours ouvert · ouverture permanente vers l’extérieur.",
+                              }),
+                              !isPermanentlyOpen(I) && (0, d.jsxs)("div", {
                                 className: "binary-buttons",
                                 children: [
                                   (0, d.jsx)("button", {
                                     className: I.fraction === 0 ? "active" : "",
+                                    style: I.fraction === 0 && hasOpeningStateColour(I)
+                                      ? { background: openingStateColour(I) } : undefined,
                                     onClick: () =>
                                       ht((y) => {
                                         y.building.openings.find(
@@ -19128,6 +22550,8 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("button", {
                                     className: I.fraction === 1 ? "active" : "",
+                                    style: I.fraction === 1 && hasOpeningStateColour(I)
+                                      ? { background: openingStateColour(I) } : undefined,
                                     onClick: () =>
                                       ht((y) => {
                                         y.building.openings.find(
@@ -19138,7 +22562,7 @@ Error generating stack: ` +
                                   }),
                                 ],
                               }),
-                              (0, d.jsx)(ll, {
+                              !isPermanentlyOpen(I) && (0, d.jsx)(ll, {
                                 label: "Ouverture partielle",
                                 value: I.fraction * 100,
                                 min: 0,
@@ -19208,7 +22632,7 @@ Error generating stack: ` +
                                     (0, d.jsx)("p", {
                                       children:
                                         I.fraction === 0 && I.leakageArea === 0
-                                          ? "Fermeture étanche : aucun passage de fumée."
+                                          ? "Aucun passage de fumée par cet ouvrant fermé."
                                           : Math.abs(y.net) < 0.005
                                             ? "Pas de débit net significatif ; un échange thermique reste possible."
                                             : `Sens net : ${M(y.net > 0 ? I.a : I.b)} → ${M(y.net > 0 ? I.b : I.a)}.`,
@@ -19238,7 +22662,7 @@ Error generating stack: ` +
                                 children: [
                                   (0, d.jsx)("h2", { children: Be.name }),
                                   (0, d.jsx)("span", {
-                                    children: "Volume homogène",
+                                    children: expertMode ? "Couches thermiques estimées" : "Volume homogène",
                                   }),
                                 ],
                               }),
@@ -19249,8 +22673,16 @@ Error generating stack: ` +
                             children: [
                               (0, d.jsxs)("div", {
                                 children: [
+                                  (0, d.jsx)("span", { children: "Oxygène" }),
+                                  (0, d.jsx)("b", {
+                                    children: `${yt(a.rooms[Be.id].oxygenVolumePercent, 1)} % vol.`,
+                                  }),
+                                ],
+                              }),
+                              (0, d.jsxs)("div", {
+                                children: [
                                   (0, d.jsx)("span", {
-                                    children: "Dimensions",
+                                    children: Be.westRecess || Be.outline ? "Dimensions hors tout" : "Dimensions",
                                   }),
                                   (0, d.jsxs)("b", {
                                     children: [
@@ -19264,10 +22696,24 @@ Error generating stack: ` +
                               }),
                               (0, d.jsxs)("div", {
                                 children: [
+                                  (0, d.jsx)("span", { children: "Surface au sol" }),
+                                  (0, d.jsx)("b", {
+                                    children: `${yt(roomArea(Be), 1)} m²`,
+                                  }),
+                                ],
+                              }),
+                              (0, d.jsxs)("div", {
+                                children: [
+                                  (0, d.jsx)("span", { children: "Hauteur sous plafond (HSP)" }),
+                                  (0, d.jsx)("b", { children: `${yt(Be.height, 2)} m` }),
+                                ],
+                              }),
+                              (0, d.jsxs)("div", {
+                                children: [
                                   (0, d.jsx)("span", { children: "Volume" }),
                                   (0, d.jsxs)("b", {
                                     children: [
-                                      yt(Be.width * Be.depth * Be.height, 1),
+                                      yt(roomVolume(Be), 1),
                                       " m³",
                                     ],
                                   }),
@@ -19276,18 +22722,13 @@ Error generating stack: ` +
                               (0, d.jsxs)("div", {
                                 children: [
                                   (0, d.jsx)("span", { children: "Fumée" }),
-                                  (0, d.jsxs)("b", {
-                                    children: [
-                                      yt(a.rooms[Be.id].concentration * 1e3),
-                                      " mg/m³",
-                                    ],
-                                  }),
+                                  (0, d.jsx)("b", { children: smokeConcentrationLabel(a.rooms[Be.id].concentration) }),
                                 ],
                               }),
-                              (0, d.jsxs)("div", {
+                              !expertMode && (0, d.jsxs)("div", {
                                 children: [
                                   (0, d.jsx)("span", {
-                                    children: "Température de zone",
+                                    children: "Température moyenne du local",
                                   }),
                                   (0, d.jsxs)("b", {
                                     children: [
@@ -19312,11 +22753,15 @@ Error generating stack: ` +
                               }),
                             ],
                           }),
-                          (0, d.jsx)("p", {
-                            className: "inspector-hint",
-                            children:
-                              "Valeurs moyennes sur la pièce entière. Aucune stratification ni température locale n’est résolue.",
-                          }),
+                          expertMode
+                            ? (0, d.jsx)(ThermalInspector, {
+                                reading: a.rooms[Be.id],
+                                flashoverIndicator: !backdraftStudy,
+                              }, Be.id)
+                            : (0, d.jsx)("p", {
+                                className: "inspector-hint",
+                                children: "Valeurs moyennes sur la pièce entière.",
+                              }),
                         ],
                       }),
                     (0, d.jsxs)("section", {
@@ -19359,26 +22804,27 @@ Error generating stack: ` +
                             (0, d.jsxs)("div", {
                               children: [
                                 (0, d.jsx)("span", {
-                                  children: "Pic de concentration",
+                                  children: "Concentration max. actuelle",
                                 }),
                                 (0, d.jsxs)("strong", {
                                   "data-testid": "peak-concentration",
                                   children: [
-                                    yt(ah),
-                                    (0, d.jsx)("small", { children: "mg/m³" }),
+                                    formatSmokeConcentration(ah),
+                                    (0, d.jsx)("small", { children: SMOKE_CONCENTRATION_UNIT }),
                                   ],
                                 }),
                               ],
                             }),
                           ],
                         }),
+                        (0, d.jsx)(DetectorExerciseSummary, { history: n.current.detectorHistory }),
                         (0, d.jsxs)("div", {
                           className: "chart-heading",
                           children: [
                             (0, d.jsx)("span", {
                               children: "Concentration maximale",
                             }),
-                            (0, d.jsx)("small", { children: "mg/m³" }),
+                            (0, d.jsx)("small", { children: SMOKE_CONCENTRATION_UNIT }),
                           ],
                         }),
                         (0, d.jsxs)("svg", {
@@ -19541,10 +22987,7 @@ Error generating stack: ` +
                         }),
                         (0, d.jsx)("h2", {
                           id: "modal-title",
-                          children:
-                            U === "environment"
-                              ? "Conditions extérieures"
-                              : "Comprendre le simulateur",
+                          children: "Comprendre le simulateur",
                         }),
                       ],
                     }),
@@ -19556,61 +22999,7 @@ Error generating stack: ` +
                     }),
                   ],
                 }),
-                U === "environment"
-                  ? (0, d.jsxs)("div", {
-                      className: "modal-body environment-body",
-                      children: [
-                        (0, d.jsx)("p", {
-                          children:
-                            "Ces paramètres agissent immédiatement sur les pressions et les échanges d’air.",
-                        }),
-                        (0, d.jsx)(Vi, {
-                          label: "Température extérieure",
-                          value: t.environment.temperatureC,
-                          min: -20,
-                          max: 45,
-                          unit: "°C",
-                          onChange: (y) =>
-                            ht((M) => {
-                              M.environment.temperatureC = y;
-                            }),
-                        }),
-                        (0, d.jsx)(ll, {
-                          label: "Vitesse du vent",
-                          value: t.environment.windMPS,
-                          min: 0,
-                          max: 20,
-                          step: 0.5,
-                          unit: "m/s",
-                          onChange: (y) =>
-                            ht((M) => {
-                              M.environment.windMPS = y;
-                            }),
-                        }),
-                        (0, d.jsx)(ll, {
-                          label: "Direction du vent",
-                          value: t.environment.windAngle,
-                          min: 0,
-                          max: 360,
-                          unit: "°",
-                          onChange: (y) =>
-                            ht((M) => {
-                              M.environment.windAngle = y;
-                            }),
-                        }),
-                        (0, d.jsx)("p", {
-                          className: "inspector-hint",
-                          children:
-                            "Direction vers laquelle souffle le vent : 0° est, 90° sud, 180° ouest, 270° nord. Le vent est uniforme ; les effets du voisinage ne sont pas résolus.",
-                        }),
-                        (0, d.jsx)("button", {
-                          className: "button primary",
-                          onClick: () => q(null),
-                          children: "Revenir au plan",
-                        }),
-                      ],
-                    })
-                  : (0, d.jsxs)(d.Fragment, {
+                (0, d.jsxs)(d.Fragment, {
                       children: [
                         (0, d.jsx)("div", {
                           className: "modal-tabs",
@@ -19664,7 +23053,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Clique sur un ouvrant pour l’ouvrir ou le fermer. Sélectionne-le dans la liste pour régler une ouverture partielle. Glisse un équipement sélectionné pour le déplacer. Les outils + ajoutent de nouveaux équipements. La molette règle le zoom ; l’outil « Déplacer » permet de déplacer la vue.",
+                                      "Clique sur un ouvrant pour l’ouvrir ou le fermer. Sélectionne-le dans la liste pour régler une ouverture partielle. Clique sur Vent pour régler la vitesse, la direction et la température extérieure. Glisse un équipement sélectionné pour le déplacer. Dépose le Multigaz dans un volume pour afficher ses lectures. La molette règle le zoom. La touche H active le déplacement de la vue.",
                                   }),
                                   (0, d.jsxs)("p", {
                                     children: [
@@ -19710,7 +23099,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Chaque pièce est un volume parfaitement mélangé. Un réseau de pressions équilibre les débits aux ouvrants. Les flux suivent une loi d’orifice avec un coefficient de décharge de 0,62. Les pressions du ventilateur, du vent et la flottabilité thermique simplifiée modifient ce réseau.",
+                                      "Le calcul des flux et du transport de fumée considère chaque pièce comme un volume parfaitement mélangé. Un réseau de pressions équilibre les débits aux ouvrants. Les flux suivent une loi d’orifice avec un coefficient de décharge de 0,62. Les pressions du ventilateur, du vent et la flottabilité thermique simplifiée modifient ce réseau. Le modèle applique un vent uniforme à l’ensemble du bâtiment.",
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
@@ -19724,8 +23113,15 @@ Error generating stack: ` +
                                     children: "Limites à retenir",
                                   }),
                                   (0, d.jsx)("p", {
+                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. Le rendement en fumée varie selon une loi illustrative. L’oxygène affiché est exprimé en pourcentage du volume.",
+                                  }),
+                                  expertMode && (0, d.jsx)("p", {
                                     children:
-                                      "Pas de résolution spatiale dans les pièces, de stratification, de toxicité, de visibilité, de combustion dépendante de l’oxygène, de backdraft, de propagation du feu ou de refroidissement par l’eau. Les températures sont des moyennes de zone très simplifiées.",
+                                      "Le mode Expert estime deux températures par pièce et le flux radiatif au centre du sol à partir de couches d’épaisseur fixe. Les flux d’air utilisent la température moyenne. Les repères thermiques constituent un indicateur pédagogique sans déclenchement automatique de la combustion des surfaces.",
+                                  }),
+                                  expertMode && (0, d.jsx)("p", {
+                                    children:
+                                      "Le modèle ne calcule ni toxicité, ni visibilité, ni pyrolyse séparée, ni backdraft, ni propagation du feu, ni extinction par l’eau. Une reprise calculée après réouverture illustre l’effet de l’apport d’air sur un foyer encore activé.",
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
@@ -19747,6 +23143,8 @@ Error generating stack: ` +
                                       "Résidu maximal des débits : ",
                                       a.flowResidualM3S.toExponential(2),
                                       " m³/s.",
+                                      (0, d.jsx)("br", {}),
+                                      `Erreur de bilan d’oxygène : ${a.combustion.oxygenErrorKg.toExponential(2)} kg.`,
                                     ],
                                   }),
                                 ],
@@ -19758,18 +23156,19 @@ Error generating stack: ` +
                                     children: ["ECASMOKE v", en],
                                   }),
                                   (0, d.jsx)("p", {
-                                    children:
-                                      "Ajout de plusieurs foyers et ventilateurs, Batfan, MT236, RVE, RVT, gaines à sortie déplaçable, dix scénarios progressifs, immeubles à trois niveaux, cages étanches ou ouvertes, exutoire en toiture, parkings avec sauts-de-loup et rampes communes ou séparées.",
+                                    children: expertMode
+                                      ? "Deux scénarios illustrent le flashover et le backdraft à partir d’essais publiés. L’inspecteur distingue les observations et les estimations du modèle."
+                                      : "Exercices de ventilation dans un appartement, un immeuble ou un parking. Tu peux utiliser plusieurs foyers, ventilateurs et gaines à sortie déplaçable.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Choisis un niveau pour placer une sortie de gaine, y compris sur un autre étage. La coupe s’affiche automatiquement pour plusieurs niveaux. Le bouton Coupe permet de la masquer ou de la réafficher à droite ; le plan se recadre à gauche. Le mobilier est graphique ; les cloisons et portes des appartements délimitent de véritables volumes du moteur.",
+                                      "Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. La coupe est repliée au départ. Le bouton Coupe affiche ou replie la vue verticale et recadre le plan. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Limites" }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Un stop-fumée réduit la conductance de passage et les échanges thermiques ; le réseau recalcule ensuite ses pressions. Les débits nominaux des quatre types sont ceux fournis pour cet exercice. Pression maximale générique de 80 Pa, pertes de gaines et échanges verticaux simplifiés, sans calibration constructeur. Chaque niveau de parking est un volume ouvert unique, avec deux cages séparées ; les détails de poteaux et véhicules ne sont pas résolus. Les places de 2,5 × 5 m et l’allée de 6 m sont des dimensions d’exercice, sans validation réglementaire. Le modèle n’est pas une CFD validée.",
+                                      "Un stop-fumée réduit la conductance de passage et les échanges thermiques ; le réseau recalcule ensuite ses pressions. Les débits nominaux des quatre types sont ceux fournis pour cet exercice. Pression maximale générique de 80 Pa et échanges verticaux simplifiés, sans calibration constructeur. Le calcul suppose des manches à air sans perte de charge. Chaque niveau de parking est un volume ouvert unique, avec deux cages séparées ; les détails de poteaux et véhicules ne sont pas résolus. Les places de 2,5 × 5 m et l’allée de 6 m sont des dimensions d’exercice, sans validation réglementaire. Le modèle n’est pas une CFD validée.",
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
@@ -19778,9 +23177,9 @@ Error generating stack: ` +
                                   (0, d.jsx)("button", {
                                     className: "button",
                                     onClick: () => {
-                                      (lf("apartment"), q(null));
+                                      (lf(C || t.thermalStudy || t.residentialPlan || visiblePresets[0].id), q(null));
                                     },
-                                    children: "Recharger l’appartement fourni",
+                                    children: "Recharger le scénario fourni",
                                   }),
                                 ],
                               }),

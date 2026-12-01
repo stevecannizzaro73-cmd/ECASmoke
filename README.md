@@ -1,18 +1,25 @@
 # ECASmoke
 
-Simulateur pédagogique de ventilation pour les sapeurs-pompiers. Cette version reprend l’export autonome ECASMOKE v0.4.1. Les résultats de simulation sont des estimations pédagogiques. Ils ne doivent pas guider une intervention réelle.
+Simulateur pédagogique de ventilation pour les sapeurs-pompiers. Les sources de la v0.20.3 ont été restaurées à partir du HTML autonome fourni par l’auteur. Les résultats sont destinés à la formation et au débriefing.
 
 ## Ouvrir l’application
 
-Depuis la racine du dépôt, lance `python3 scripts/build.py`, puis ouvre `dist/ECASmoke.html` dans un navigateur. La génération utilise uniquement la bibliothèque standard de Python 3. Le fichier obtenu contient tout le nécessaire pour fonctionner hors ligne et peut être copié seul sur un autre ordinateur.
+Ouvre [ECASMOKE-v0.20.3.html](releases/ECASMOKE-v0.20.3.html) dans un navigateur. Le fichier peut être copié seul sur un autre ordinateur et ouvert hors ligne.
+
+Depuis la racine du dépôt, lance `python3 scripts/build.py` pour générer le HTML versionné et les deux documents dans `dist/`. La commande utilise uniquement la bibliothèque standard de Python 3.
+
+Pour vérifier la restauration, lance `cmp dist/ECASMOKE-v0.20.3.html releases/ECASMOKE-v0.20.3.html` après la génération. Le fichier généré correspond à l’export fourni à l’octet près.
+
+[Mode d’emploi](docs/Mode-emploi.md) · [Historique des versions](docs/Historique-des-versions.md)
 
 ## Modifier l’application
 
 - `src/index.html` contient la page et les notices de licence.
 - `src/styles.css` contient les styles et les polices embarquées.
+- `src/residential-plans.js` contient les plans des deux résidences.
 - `src/app.js` contient le JavaScript récupéré et remis en forme, avec React embarqué. Les noms issus de la minification subsistent dans le code récupéré.
 
-Après une modification, relance la génération et vérifie dans le navigateur que le scénario initial s’affiche et que le bouton **Démarrer** fait avancer le temps simulé. Le fichier généré dans `dist/` est ignoré par Git.
+Après une modification, mets à jour la propriété `version` dans `src/app.js` et l’historique, puis relance la génération. Vérifie dans le navigateur que le scénario s’affiche et que le bouton **Démarrer** fait avancer le temps simulé. Le dernier chiffre correspond à une correction, le chiffre du milieu à une évolution compatible et le premier à une évolution qui rompt la compatibilité. Les fichiers générés dans `dist/` sont ignorés par Git.
 
 L’export d’origine est conservé dans le premier commit du dépôt, avec ses notices de licence.
 
