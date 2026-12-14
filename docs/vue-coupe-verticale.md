@@ -1,4 +1,4 @@
-# La coupe verticale dans ECASmoke v0.23.0
+# La coupe verticale dans ECASmoke v0.23.1
 
 ## Choisir le cadrage
 
@@ -26,7 +26,7 @@ Dans **Calques**, active séparément les fumées, particules, flux frais, flux 
 
 - Sur le plan, le vert identifie la ventilation naturelle et le bleu les flux mécaniques.
 - Dans la coupe, les flèches bleues indiquent l’air frais. Les flèches orange identifient l’air enfumé ou chaud. Les traits mobiles suivent le temps de simulation. La taille, l’épaisseur et la vitesse dépendent du débit. Deux sens peuvent coexister.
-- Les strates grises illustrent l’accumulation sous plafond avec une interface fixe à 70 % de la hauteur libre. Aucune hauteur de fumée réelle ne peut en être déduite.
+- Au repos, les cages et les gaines gardent un fond blanc. Le gris apparaît sous le plafond, s’étend et fonce selon la concentration. En activant **Particules**, on voit aussi la fumée entrer dans l’étage supérieur lorsqu’un courant montant transporte des fumées. Cette représentation ne donne aucune hauteur de fumée mesurée.
 - Le trait horizontal discontinu correspond à un niveau de pression neutre estimé. Plusieurs traits sont possibles. Le débit réel, sous l’influence du vent et des ventilateurs, peut être opposé au tirage thermique théorique.
 
 ## Exemple en salle
@@ -37,4 +37,4 @@ Dans **Calques**, active séparément les fumées, particules, flux frais, flux 
 4. Essaie les bâtiments à deux, quatre et huit niveaux. Pour conserver les mêmes conditions, relève les valeurs au même instant.
 5. Utilise **Comparer l’effet de cheminée** pour rejouer le départ et les actions avec et sans gradient thermique. L’exercice reste en pause. Le journal de relecture est conservé en mémoire jusqu’à la réinitialisation ou au changement d’exercice.
 
-Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.0/plan.png), de la [coupe](captures/v0.23.0/coupe.png) et de la [double vue](captures/v0.23.0/double.png).
+Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.1/plan.png), de la [coupe](captures/v0.23.1/coupe.png) de la [montée de fumée après deux minutes](captures/v0.23.1/fumee.png) et de la [double vue](captures/v0.23.1/double.png).

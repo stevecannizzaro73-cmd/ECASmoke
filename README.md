@@ -25,8 +25,8 @@ L’export d’origine est conservé dans le premier commit du dépôt, avec ses
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
-## v0.23.0
+## v0.23.1
 
-[HTML autonome](ECASMOKE-v0.23.0.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](ECASMOKE-v0.23.1.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
 Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, contrôle les interactions et régénère les trois captures. L’application distribuée fonctionne sans ces outils.

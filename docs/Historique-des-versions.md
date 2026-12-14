@@ -44,6 +44,13 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Conditions thermiques, hauteurs par niveau et huit configurations de démonstration. Comparaison avec et sans tirage à actions identiques.
 - Sauvegarde des préférences et migration des anciens scénarios. Les fichiers sans température initiale reprennent la température extérieure dans les limites du réglage intérieur.
 
+### v0.23.1
+
+- Les cages d’escalier ouvertes permettent la montée des fumées avec retour d’air même lorsque le débit massique net est nul. Les deux courants apparaissent dans la coupe et le tableau de bord.
+- Les volumes vides sont blancs en coupe. Un dégradé de gris suit l’accumulation et l’évacuation des fumées.
+- Scénario 08, les séjours des bâtiments A et B se trouvent de part et d’autre de leurs cages respectives dans le schéma automatique.
+- Scénario 09, suppression des marquages P7 et P17 devant le monte-voitures aux niveaux R-1 et R-2, y compris au rechargement d’un ancien exercice. Les autres numéros sont conservés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

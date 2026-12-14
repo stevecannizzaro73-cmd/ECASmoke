@@ -8,10 +8,10 @@ const app = readFileSync(join(source, 'app.js'), 'utf8');
 const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
 const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise,
-  compareMetrics, createFire, resizeLevel, airDensity, solve } = runInNewContext(
+  compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
   'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,'+
-  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s};})();');
+  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle};})();');
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -174,5 +174,70 @@ test('extreme weather and two fires keep air, tracers and replay finite',()=>{
     balanced(snap);
     s.environment.windAngle=(s.environment.windAngle+180)%360;
     engine.configure(s);
+  }
+});
+test('an open stair exchanges air in a closed column only with an unstable density gradient',()=>{
+  const s=demo('sealed');
+  const unstable=solve(s,[50,20,20,20]);
+  assert.ok(unstable.converged);
+  const link=unstable.flows[0];
+  assert.ok(link.actualAB>.005 && link.actualBA>.005);
+  close(link.kgS,0);
+  close(link.actualAB*airDensity(50),link.actualBA*airDensity(20));
+  for (const flow of solve(s,[10,20,20,20]).flows) {
+    close(flow.actualAB,0);close(flow.actualBA,0);
+  }
+  s.environment.stack=false;
+  close(solve(s,[50,20,20,20]).flows[0].exchange,0);
+  s.environment.stack=true;
+  s.building.openings[0].fraction=0;
+  close(solve(s,[50,20,20,20]).flows[0].exchange,0);
+});
+test('smoke rises through open stairs in housing, garages and residences, without leaking through a sealed landing door',()=>{
+  for(const [number,room] of [[2,'stair-1'],[3,'stair-1'],[4,'stair-2'],[5,'stair-2'],[7,'stair-a--1'],[8,'f0-A-stair'],[9,'f-1-stair']]){
+    const preset=catalogue[number-1],s=preset.create(Object.keys(preset.situations)[1]);
+    const open=id=>{s.building.openings.find(port=>port.id===id).fraction=1;};
+    if(number<=5)open('door-a-0');
+    if(number<=3){
+      const closed=new Engine(s).step(300);
+      assert.ok(closed.rooms['landing-0'].massG>0);
+      assert.equal(closed.rooms['stair-0'].massG,0);
+      open('stair-door-0');
+    }
+    const engine=new Engine(s),snapshot=engine.step(1200);
+    assert.ok(snapshot.rooms[room].massG>0,room);
+    assert.ok(snapshot.rooms[room].coPPM>0,room);
+    assert.equal(engine.unbalanced,undefined);
+    balanced(snapshot);
+  }
+});
+test('optical density and spread in the section grow smoothly from clean air to heavy smoke',()=>{
+  const clear=sectionSmokeStyle(0);
+  assert.equal(clear.opacity,0);
+  let prev=clear;
+  for (const value of [.0005,.002,.01,.05,.15,.4,1]){
+    const style=sectionSmokeStyle(value);
+    assert.ok(style.opacity>prev.opacity && style.opacity<=1);
+    assert.ok(style.spread>prev.spread && style.spread<=1);
+    prev=style;
+  }
+});
+test('the vehicle lift stays clear after import and both living rooms flank each residential core',()=>{
+  for(const situation of Object.keys(catalogue[8].situations)){
+    const s=catalogue[8].create(situation);
+    const bays=plan=>Array.from(plan.building.rooms.filter(r=>r.bays).flatMap(r=>r.bays.map(b=>b.number))).sort((a,b)=>a-b);
+    const expected=[1,2,3,4,5,6,8,9,10,11,12,13,14,15,16,18,19,20];
+    assert.deepEqual(bays(s),expected);
+    for(const r of s.building.rooms.filter(r=>r.bays))r.bays.push({...r.bays[0],number:r.floor===-1?7:17});
+    assert.deepEqual(bays(load(JSON.stringify(s))),expected);
+  }
+  for(const situation of Object.keys(catalogue[7].situations)){
+    const s=catalogue[7].create(situation);
+    const {byRoom}=geometry(s,view());
+    for(const level of [0,1,2])for(const building of ['A','B']){
+      const box=key=>byRoom.get('f'+level+'-'+building+'-'+key);
+      assert.ok(box('left-day').x<box('stair').x);
+      assert.ok(box('stair').x<box('right-day').x);
+    }
   }
 });

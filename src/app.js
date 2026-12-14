@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.23.0",
+    version: "0.23.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16109,7 +16109,8 @@ Error generating stack: ` +
       const columns = Array.from({ length: columnCount }, () => ({ volumes: [], links: [] }));
       // The standard housing plans separate the two apartments with the staircase and landing.
       const stairCore = rooms.find(room => room.id === `stair-${level}` && room.role === "stair");
-      levelVolumes.sort(spreadAcrossPlan
+      // Within each residential building, place the two apartments on opposite sides of the core.
+      levelVolumes.sort(spreadAcrossPlan && !buildingColumns.size
         ? (a, b) => centreY(a) - centreY(b) || centreX(a) - centreX(b)
         : (a, b) => centreX(a) - centreX(b) || centreY(a) - centreY(b));
       levelVolumes.forEach((volume, index) => {
@@ -16237,7 +16238,7 @@ Error generating stack: ` +
                     const flow = flowById.get(opening.id);
                     const net = flow?.actualNet ?? 0;
                     const exchange = flow ? Math.min(flow.actualAB,flow.actualBA) : 0;
-                    const direction = Math.abs(net) > 0.005 ? (net > 0 ? "↑" : "↓") : exchange>.005?"↕":"·";
+                    const direction = hasOpposingFlows(flow) ? "↕" : Math.abs(net) > 0.005 ? (net > 0 ? "↑" : "↓") : "·";
                     const value = Math.round((Math.abs(net) + exchange) * 3600);
                     return (0, d.jsxs)("span", {
                       title: `${opening.name} · ${Math.round(Math.abs(net) * 3600)} m³/h nets · ${Math.round(exchange * 3600)} m³/h échangés/sens`,
@@ -16436,7 +16437,14 @@ Error generating stack: ` +
           const cp = (facing>=0?.6:-.3)*facing**2;
           wind = (from<0?1:-1)*.5*outdoor*t.environment.windMPS**2*cp;
         }
-        const count = !nl(port) && port.height>=.6 && fraction>0 &&
+        // An open stair can exchange hot and cold air even when its net mass flux vanishes.
+        // Two half-areas share the same pressure solve. A strong through-flow overrides the split.
+        const stair = !duct && port.kind==="vertical" && fraction>0 &&
+          l[from]?.role==="stair" && l[to]?.role==="stair";
+        const unstable = stair && t.environment.stack!==false ?
+          Math.max(0,(density[to]-density[from])*Math.sign(centre[to]-centre[from])) : 0;
+        const exchangeHead = 2 * (0.10/G1)**2 * Ks * unstable * Math.sqrt(area);
+        const count = exchangeHead>0 ? 2 : !nl(port) && port.height>=.6 && fraction>0 &&
           Math.abs((gradient[from]??0)-(gradient[to]??0))>1e-10 ? 8 : 1;
         const resistance = rho => (duct?0:rho*(port.lossFactor??1)/(2*(cd*area)**2)) +
           (head ? Math.abs(head)/free**2 : 0);
@@ -16450,7 +16458,8 @@ Error generating stack: ` +
           if (port.kind==="lightwell") z = roomBase(room)+room.height/2+(port.rise??room.height/2);
           const thermal = (from<0?0:gradient[from]*(z-centre[from])) -
             (to<0?0:gradient[to]*(z-centre[to]));
-          return { id:port.id,a:from,b:to,z,source:thermal+wind+head,fanHead:head,
+          const splitHead = index===0 ? exchangeHead : -exchangeHead;
+          return { id:port.id,a:from,b:to,z,source:thermal+wind+head+splitHead,fanHead:head,
             rhoA,rhoB,kA:kA*rhoA/AIR_DENSITY_KG_M3,kB:kB*rhoB/AIR_DENSITY_KG_M3 };
         });
       }),
@@ -16591,7 +16600,8 @@ Error generating stack: ` +
         members.reduce((sum,i)=>sum+roomVolume(rooms[i]),0);
       const theoretical=Ks*(airDensity(external)-airDensity(mean))*(top-bottom);
       const rates=Array.from(paths,edge=>edge.q);
-      const up=rates.some(q=>q>.005), down=rates.some(q=>q<-.005);
+      const counterflow=Array.from(paths,edge=>byId.get(edge.port.id)).some(hasOpposingFlows);
+      const up=counterflow || rates.some(q=>q>.005), down=counterflow || rates.some(q=>q<-.005);
       const roots=[];
       function root(z,i){
         if(!roots.some(entry=>Math.abs(entry.z-z)<.01))roots.push({z,id:rooms[i].id});
@@ -17703,7 +17713,12 @@ Error generating stack: ` +
       ? { x: t.center.x + t.normal.x * 0.5, y: t.center.y + t.normal.y * 0.5 }
       : t.center;
 
-  function openingFlowDirection(opening, { net, actualNet, exchange }) {
+  function hasOpposingFlows(flow) {
+    return flow?.actualAB > .005 && flow.actualBA > .005;
+  }
+  function openingFlowDirection(opening, flow) {
+    let { net, actualNet, exchange } = flow;
+    if (opening.kind==="vertical" && hasOpposingFlows(flow)) return "↕";
     net = actualNet ?? net;
     const wallLightwell = opening.kind === "lightwell" && opening.wallId;
     if (Math.abs(net) <= 0.005) {
@@ -20231,6 +20246,13 @@ Error generating stack: ` +
           note.startsWith("Les altitudes proviennent des plans et de la coupe AA. Les hauteurs libres sont estimées")));
       if (previous >= 0) assumptions[previous] = reference.assumptions[1];
     }
+    if (scenario.residentialPlan === "moliere") {
+      // Older exports still contain the two bay markings across the vehicle lift.
+      for (const room of rooms) {
+        const blocked = room.id === "f-1-parking" ? 7 : room.id === "f-2-parking" ? 17 : null;
+        if (blocked && Array.isArray(room.bays)) room.bays = room.bays.filter(bay => bay.number !== blocked);
+      }
+    }
     if (scenario.residentialPlan === "ferrajo") {
       addFerrajoRoofVent(scenario);
       const definitions = reference.floors.find(level => level.floor === -1).plan.openings;
@@ -21225,13 +21247,23 @@ Error generating stack: ` +
         },
       };
     }
+    const smokeId = tt.useId();
+    const risingSmoke = new Map();
+    if (view.smoke && view.particles) {
+      for (const port of scenario.building.openings) {
+        if (port.kind!=="vertical") continue;
+        const flow=flowById.get(port.id);
+        // All inter-storey ports run from the lower room (a) to the upper room (b).
+        if (flow?.actualAB>.005 && snapshot.rooms[port.a]?.concentration>.0001)
+          risingSmoke.set(port.b,(risingSmoke.get(port.b)??0)+flow.actualAB);
+      }
+    }
     function roomShape(box,index) {
       const { group, x,y,w,h,name } = box, room = group[0];
       const active = selected.type === "room" && group.some(r => r.id === selected.id);
       const highlighted = hovered?.type === "room" && group.some(r => r.id === hovered.id);
       const volume = group.reduce((sum,r) => sum+roomVolume(r),0);
       const average = key => group.reduce((sum,r) => sum+snapshot.rooms[r.id][key]*roomVolume(r),0)/volume;
-      const data = snapshot.rooms[room.id];
       const label = name+" · "+yt(volume,1)+" m³ · "+yt(average("concentration")*1000,1)+" mg/m³";
       const detail = view.numbers ? [
         view.temperatures && yt(average("temperatureC"),1)+" °C",
@@ -21242,12 +21274,12 @@ Error generating stack: ` +
         textLength:value.length*7.8*textScale > w-12 ? w-12 : undefined,lengthAdjust:"spacingAndGlyphs"},value);
       return el("g",{key:"room-"+index,...hit("room",room.id,name+" · "+Xt(R(room)),()=>onRoom(room.id))},
         el("title",null,view.numbers ? label : name),
-        el("rect",{x,y,width:w,height:h,fill:stair?"#eff4f8":"white",stroke:"#535457",strokeWidth:3}),
+        el("rect",{x,y,width:w,height:h,fill:"white",stroke:"#535457",strokeWidth:3}),
         stair && el("path",{ d:room.role === "stair" ?
           "M"+(x+w*.08)+" "+(y+h-3)+(" h"+(w*.084)+" v-"+(h-6)/10).repeat(10) :
           "M"+x+" "+y+" l"+w+" "+h+" m0 -"+h+" l-"+w+" "+h,
-          stroke:"#bac7d2",strokeWidth:2,fill:"none"}),
-        view.smoke && smokeLayers(box,average("concentration"),data.thermal),
+          stroke:"#b9b9bb",strokeWidth:2,fill:"none"}),
+        view.smoke && smokeLayers(box,average("concentration"),smokeId+"-"+index,risingSmoke.get(room.id),snapshot.time),
         (active || highlighted) && w>9 && el("rect",{x:x+4,y:y+4,width:w-8,height:h-8,fill:"none",
           stroke:highlighted?"var(--flow)":"var(--red)",strokeDasharray:"6 4",strokeWidth:2.5}),
         w>36 && view.names && text(name,detail?-5:4,"cut-label"),
@@ -21278,7 +21310,7 @@ Error generating stack: ` +
         el("svg",{style:{"--text-scale":textScale},viewBox:"0 0 "+(width+120)+" "+height,width:(width+120)*factor,height:height*factor},
           el("text",{x:75+width/2,y:14,className:"cut-detail"},"Toiture"),
           ...levels.map(({level,top,bottom})=>el("g",{key:"floor-"+level,...hit("floor",level,"Afficher "+Xt(level),()=>onFloor(level))},
-            el("rect",{x:4,y:top-5,width:width+86,height:bottom-top+10,rx:5,fill:level===floor?"#ecf5fc":"transparent",
+            el("rect",{x:4,y:top-5,width:width+86,height:bottom-top+10,rx:5,fill:"transparent",
               stroke:level===floor?"var(--flow)":"none",strokeWidth:2}),
             el("text",{x:36,y:(top+bottom)/2+5,className:"cut-label"},planFloorLabel(scenario,level).split(" · ")[0]))),
           ...boxes.map(roomShape),
@@ -21293,17 +21325,37 @@ Error generating stack: ` +
         view.orientation !== "auto" && el("input",{type:"range",min:0,max:1000,value:view.position*1000,
           "aria-label":"Position de la coupe",onChange:event=>update({position:+event.target.value/1000})}),
         view.neutral && snapshot.stack.columns.some(col=>col.roots.length) && el("span",{className:"neutral-key"},"Plan neutre"),
-        "Ouvrants projetés · Strates indicatives"));
+        "Ouvrants projetés · Fumée indicative"));
   }
-  function smokeLayers({x,y,w,h},concentration,thermal) {
+  // Visual optical loading only. No height of a gas layer is inferred from a mass of particles.
+  function sectionSmokeStyle(concentration) {
+    const load = Math.sqrt(Math.max(0,concentration) / SMOKE_OPACITY_REFERENCE_G_M3);
+    const strength = 1 - Math.exp(-load);
+    return { opacity: .97*strength, spread: .12+.88*strength, base: strength**3 };
+  }
+  function smokeLayers({x,y,w,h},concentration,id,inflow,time) {
     if (!(concentration>0)) return null;
-    // Redistribute for display only, keeping the room mean and the existing fixed layer volume.
-    const contrast = Math.max(0, thermal.upperC-thermal.lowerC);
-    const bottom = concentration / (1+contrast/20);
-    const f = UPPER_LAYER_FRACTION, top = bottom+(concentration-bottom)/f;
-    return el("g",{fill:"#33373d"},
-      el("rect",{x,y,width:w,height:h*f,opacity:.86*smokeOpacity(top)}),
-      el("rect",{x,y:y+h*f,width:w,height:h*(1-f),opacity:.86*smokeOpacity(bottom)}));
+    const {opacity,spread,base}=sectionSmokeStyle(concentration);
+    const tint="#282a2d";
+    const rising = inflow>0 && w>12;
+    return el("g",{pointerEvents:"none","data-smoke":id},
+      el("defs",null,
+        el("linearGradient",{id,x1:0,y1:0,x2:0,y2:1},
+          el("stop",{offset:0,stopColor:tint}),
+          el("stop",{offset:spread*.62,stopColor:tint,stopOpacity:.92}),
+          el("stop",{offset:spread,stopColor:tint,stopOpacity:base}),
+          el("stop",{offset:1,stopColor:tint,stopOpacity:base*.85})),
+        rising && el("radialGradient",{id:id+"-plume"},
+          el("stop",{offset:0,stopColor:tint}),
+          el("stop",{offset:1,stopColor:tint,stopOpacity:0}))),
+      el("rect",{x,y,width:w,height:h,fill:"url(#"+id+")",opacity}),
+      rising && [0,.25,.5,.75].map(step=>{
+        const phase=(time*(.12+.35*Math.sqrt(inflow))+step)%1;
+        const radius=Math.min(w*.24,h*.34);
+        return el("ellipse",{key:step,cx:x+w*.5+radius*.3*Math.sin(phase*7),
+          cy:y+h*(.86-.72*phase),rx:radius*(.55+phase*.45),ry:h*.14,
+          fill:"url(#"+id+"-plume)",opacity:opacity*.7*Math.sin(phase*Math.PI)});
+      }));
   }
   function sectionFixtures(box,geometry,props,hit) {
     const {x,y,w,h,ports,items} = box;
@@ -21426,7 +21478,7 @@ Error generating stack: ` +
     const a=byRoom.get(port.a), b=byRoom.get(port.b);
     const vertical=port.kind==="vertical";
     const sense=vertical ? (a && b ? Math.sign(a.y-b.y) : 1) : (a?1:-1);
-    const both=flow.actualAB>.005 && flow.actualBA>.005;
+    const both=hasOpposingFlows(flow);
     const directions=[[port.a,flow.actualAB,1],[port.b,flow.actualBA,-1]];
     return el("g",{key:"air-"+port.id,pointerEvents:"none"},
       ...directions.map(([source,rate,sign])=>{
@@ -21450,7 +21502,7 @@ Error generating stack: ` +
             el("path",{d:"M0 "+len/2+" V"+(-len/2+4),stroke:tint,strokeWidth:stroke,strokeLinecap:"round",
               strokeDasharray:view.particles?"6 6":undefined,strokeDashoffset:-offset}),
             el("path",{d:"M0 "+(-len/2-4)+" l-7 12 h14 Z",fill:tint,stroke:"white",strokeWidth:1})),
-          label && el("text",{x:box.w>190?-76:0,y:box.w>190?4:20,className:"cut-detail",fill:tint},yt(rate,2)+" m³/s"));
+          label && el("text",{x:box.w>190?(both?-sign*76:-76):0,y:box.w>190?4:both?-sign*21:20,className:"cut-detail",fill:tint},yt(rate,2)+" m³/s"));
       }));
   }
   function neutralLines(geometry,props) {
@@ -21548,6 +21600,10 @@ Error generating stack: ` +
           el("p",{title:"Flux réel avec le vent, les ouvertures et les ventilateurs."},col.direction),
           view.numbers && col.rates.map((rate,i)=>{
             const port=scenario.building.openings.find(item=>item.id===col.portIds[i]);
+            const flow=snapshot.flows.find(item=>item.id===port.id);
+            if (hasOpposingFlows(flow)) return el("div",{key:port.id},
+              entry(Xt(R(port))+" ↑",yt(flow.actualAB,3)+" m³/s",port.name+" · courant montant"),
+              entry(Xt(R(port))+" ↓",yt(flow.actualBA,3)+" m³/s",port.name+" · courant descendant"));
             return el("div",{key:port.id},entry(Xt(R(port))+" "+(Math.abs(rate)<.005?"·":rate>0?"↑":"↓"),
               yt(Math.abs(rate),3)+" m³/s",port.name+" · débit réel dans cette liaison."));
           }),
@@ -23933,7 +23989,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Le plan représente la concentration moyenne. En coupe, la couche haute occupe toujours 30 % du volume. Le contraste des fumées est illustratif. La pression relative est donnée à mi-hauteur du local. Les plans neutres sont estimés par colonne et peuvent être multiples ou absents.",
+                                      "Le plan représente la concentration moyenne. En coupe, le voile de fumée s’étend sous le plafond et s’assombrit avec la concentration. Sa hauteur est illustrative. Deux courants opposés peuvent transporter les fumées dans une cage ouverte même si le débit massique net est nul. La pression relative est donnée à mi-hauteur du local. Les plans neutres sont estimés par colonne et peuvent être multiples ou absents.",
                                   }),
                                   (0, d.jsx)("h3", {
                                     children: "Contrôles numériques en cours",

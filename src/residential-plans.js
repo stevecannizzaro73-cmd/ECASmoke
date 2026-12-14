@@ -220,7 +220,7 @@ const residentialPlans = (() => {
         room("parking", `R${floor} · Parking`, garage, "parking", {
           bays: [
             ...[245,328,411,494,577,660].map((x,i) => [x,845,83,196,bayStart+i,"south"]),
-            ...[289,488,573,658].map((x,i) => [x,430,83,204,bayStart+i+6,"north"]),
+            ...[488,573,658].map((x,i) => [x,430,83,204,bayStart+i+7,"north"]),
           ],
         }),
         room("car-lift","Gaine du monte-voitures",[[201,190],[lineX([352,164],[370,360],175),175],[370,360],[370,402],[left(414),414]],"shaft"),
@@ -464,7 +464,7 @@ const residentialPlans = (() => {
         "Le participant distingue les deux trajets entre parkings, par la cage ou par la gaine du monte-voitures.",
         "Le participant compare la propagation et les débits avant et après une action sur un ouvrant ou un ventilateur.",
       ],
-      description:"Deux parkings de dix places aux niveaux R-1 et R-2, des caves au R-3, des bureaux au rez-de-chaussée et des logements aux étages et à l’attique. Le monte-voitures et l’ascenseur pour personnes sont des gaines distinctes.",
+      description:"Deux parkings de neuf places aux niveaux R-1 et R-2, des caves au R-3, des bureaux au rez-de-chaussée et des logements aux étages et à l’attique. Le monte-voitures et l’ascenseur pour personnes sont des gaines distinctes.",
       assumptions:[
         "Contour et façades obliques relevés sur les plans. L’échelle est calée sur les largeurs cotées de 14,70 m au parking et 13,00 m aux étages. Les liaisons d’escalier et d’ascenseur reprennent les dénivelés des plans entre les niveaux représentés.",
         "Les altitudes proviennent des plans et de la coupe AA. Hauteurs de référence de 2,60 m aux niveaux de parking et de 2,50 m aux niveaux de logements. Les hauteurs des niveaux de caves et de bureaux sont estimées en déduisant les dalles. Les ouvertures intérieures illisibles ne sont pas ajoutées, notamment l’accès du bureau nord-est depuis le hall.",

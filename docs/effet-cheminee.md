@@ -1,4 +1,4 @@
-# Effet de cheminée dans ECASmoke v0.23.0
+# Effet de cheminée dans ECASmoke v0.23.1
 
 ECASmoke sert à expliquer des tendances en formation. Les valeurs ne constituent ni une expertise d’ingénierie incendie, ni une validation réglementaire, ni une aide à la décision en intervention.
 
@@ -39,7 +39,19 @@ Q [m³/h] = 3600 Q [m³/s]
 
 Cette forme simple vaut pour un orifice sans perte supplémentaire. Le facteur de perte spécifique d’un ouvrant multiplie sa résistance. Cd vaut 0,62 par défaut, réglable de 0,10 à 1. Ces coefficients sont pédagogiques. Le signe positif suit le sens A vers B. Pour les liaisons interétages du catalogue, A est le niveau inférieur.
 
-À partir de 0,60 m de hauteur, un ouvrant en paroi avec deux gradients différents est divisé en huit bandes horizontales. Deux courants opposés sont alors possibles. Le modèle n’ajoute plus d’échange thermique forfaitaire. Les surfaces nulles sont écartées. Une fuite résiduelle seule est concentrée à mi-hauteur. Les communications entre niveaux restent des liaisons ponctuelles, sans contre-courant résolu sur une même trémie.
+À partir de 0,60 m de hauteur, un ouvrant en paroi avec deux gradients différents est divisé en huit bandes horizontales. Deux courants opposés sont alors possibles. Le modèle n’ajoute plus d’échange thermique forfaitaire. Les surfaces nulles sont écartées. Une fuite résiduelle seule est concentrée à mi-hauteur. Les rampes et gaines restent des liaisons ponctuelles.
+
+### Courants opposés en cage d’escalier
+
+Lorsque l’air du volume inférieur est moins dense que celui du dessus et que le tirage est activé, la trémie ouverte est représentée par deux passages de demi-surface, au même niveau. Le réseau résout les deux passages ensemble, avec des écarts de pression opposés autour de la pression commune. La correction de pression de chaque branche a pour amplitude
+
+```text
+δp = 2 (0,10 / 0,62)² g max(ρhaut − ρbas, 0) √Aeff
+```
+
+Le facteur 0,10 est une hypothèse pédagogique non calibrée. Pour Cd = 0,62 sans perte supplémentaire et à différence de pression commune nulle, chaque passage suit l’échelle 0,10 Aeff √(g Δρ √Aeff / ρamont). La pression commune est ajustée par le bilan massique. Un tirage traversant suffisant peut imposer le même sens aux deux passages. Une liaison sans surface de passage reste étanche. Pour une stratification stable ou à températures égales, la correction est nulle.
+
+Les transferts de particules, de chaleur, de CO et d’oxygène utilisent chacun des courants. Le débit massique net peut donc être nul alors que de la fumée atteint les étages. Le tableau de bord indique les deux valeurs lorsque les deux sens dépassent le seuil d’affichage.
 
 ## Résolution et conservation
 
@@ -77,6 +89,6 @@ Le test analytique remplace les deux ouvrants de façade par des orifices de 0,4
 
 ## Limites
 
-Il s’agit d’un modèle multizone quasi stationnaire. La densité moyenne commande la poussée thermique. Les couches thermiques ont une épaisseur imposée. Pour visualiser la fumée, une fraction illustrative est redistribuée vers les 30 % supérieurs en fonction de l’écart thermique entre couches. Si D est l’écart positif en °C, la concentration basse vaut C / (1 + D / 20) et la haute est ajustée pour conserver exactement la moyenne C. Le facteur 20 °C est un choix visuel. La séparation ne descend pas avec la masse et n’agit pas sur le transport.
+Il s’agit d’un modèle multizone quasi stationnaire. La densité moyenne commande la poussée thermique. Les couches thermiques ont une épaisseur imposée. Le rendu en coupe utilise un dégradé continu. Avec C en g/m³, le facteur visuel vaut 1 − exp(−√(C / 0,15)). Quand C augmente, le gris fonce et le voile s’étend depuis le plafond. La même loi s’applique quand C diminue. Elle ne définit aucune interface physique et ne modifie pas le transport. Les particules montantes dépendent du courant de fumée entre les niveaux et s’immobilisent à la pause.
 
 Le modèle ne résout ni les jets turbulents, ni la compressibilité, ni les champs tridimensionnels de vitesse, ni une interface de fumée mobile comme dans une étude spécialisée. Il ne remplace pas une simulation CFD (*Computational Fluid Dynamics*). Les contrôles sont numériques et analytiques, sans validation expérimentale du bâtiment ou du matériel.
