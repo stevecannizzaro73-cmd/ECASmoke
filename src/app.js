@@ -16236,8 +16236,8 @@ Error generating stack: ` +
                   children: links.map(({ opening, name }) => {
                     const flow = flowById.get(opening.id);
                     const net = flow?.actualNet ?? 0;
-                    const exchange = flow?.exchange ?? 0;
-                    const direction = Math.abs(net) > 0.005 ? (net > 0 ? "↑" : "↓") : "↕";
+                    const exchange = flow ? Math.min(flow.actualAB,flow.actualBA) : 0;
+                    const direction = Math.abs(net) > 0.005 ? (net > 0 ? "↑" : "↓") : exchange>.005?"↕":"·";
                     const value = Math.round((Math.abs(net) + exchange) * 3600);
                     return (0, d.jsxs)("span", {
                       title: `${opening.name} · ${Math.round(Math.abs(net) * 3600)} m³/h nets · ${Math.round(exchange * 3600)} m³/h échangés/sens`,
@@ -17703,7 +17703,8 @@ Error generating stack: ` +
       ? { x: t.center.x + t.normal.x * 0.5, y: t.center.y + t.normal.y * 0.5 }
       : t.center;
 
-  function openingFlowDirection(opening, { net, exchange }) {
+  function openingFlowDirection(opening, { net, actualNet, exchange }) {
+    net = actualNet ?? net;
     const wallLightwell = opening.kind === "lightwell" && opening.wallId;
     if (Math.abs(net) <= 0.005) {
       return exchange > 0.005 ? (wallLightwell && opening.normal.x ? "↔" : "↕") : "";
@@ -19726,7 +19727,7 @@ Error generating stack: ` +
           const departure = R(c) === e.floor;
           const slot = E + (departure ? -8 : 8);
           r.fillStyle = "#fff";
-          r.strokeStyle = Math.abs(U?.net ?? 0) > 0.005 ||
+          r.strokeStyle = Math.abs(U?.actualNet ?? 0) > 0.005 ||
             (U?.exchange ?? 0) > 0.005 ? U.mechanical ? "#216ba5" : "#15734a" : "#6d6d6e";
           r.lineWidth = a.id === c.id ? 2 : 1;
           r.beginPath();
@@ -19941,8 +19942,8 @@ Error generating stack: ` +
           r.fillText(`S${Math.round(c.smokeStop * 100)}%`, b, z + 3)));
       let x = l.flows.find((A) => A.id === c.id);
       const flowColour = x?.mechanical ? "#216ba5" : "#15734a";
-      if (e.flux && x && Math.abs(x.net) > 0.005) {
-        let A = Math.sign(x.net),
+      if (e.flux && x && Math.abs(x.actualNet) > 0.005) {
+        let A = Math.sign(x.actualNet),
           E = isPartition ? 8 : Li(Math.abs(x.actualNet) * 12, 16, 32);
         g(
           { x: b - c.normal.x * A * E, y: z - c.normal.y * A * E },
@@ -21111,7 +21112,7 @@ Error generating stack: ` +
     const cross = view.orientation === "cross", axis = cross ? "x" : "y";
     const start = Math.min(...rooms.map(room => room[axis]));
     const length = Math.max(...rooms.map(room => room[axis] + (cross ? room.width : room.depth))) - start;
-    return { cross, axis, start, length, value: start + view.position * length };
+    return { cross, axis, start, length, value: start + Math.min(view.position,.99999999) * length };
   }
 
   // Geometry only. Adjacency in this drawing never creates a flow path.
@@ -21124,8 +21125,8 @@ Error generating stack: ` +
     const high = Math.max(...rooms.map(room => roomBase(room) + room.height));
     const left = Math.min(...rooms.map(room => cross ? room.y : room.x));
     const span = Math.max(...rooms.map(room => cross ? room.y + room.depth : room.x + room.width)) - left;
-    const width = Math.max(540, ...levels.map(row => row.columns.reduce((n, col) => n + col.volumes.length * 116, 0)));
-    const scale = Math.min(62, Math.max(37, 390 / (high - low)));
+    const width = Math.max(330, ...levels.map(row => row.columns.reduce((n, col) => n + col.volumes.length * 116, 0)));
+    const scale = Math.min(92, Math.max(41, 415 / (high - low)));
     const altitude = z => 52 + (high - z) * scale;
     const boxes = [], byRoom = new Map();
     const weights = Array.from({ length: columnCount }, (_, i) =>
@@ -21169,13 +21170,20 @@ Error generating stack: ` +
       if ((!source && !target) || source === target) continue;
       (source || target).ports.push(port);
     }
+    const captures = j1(scenario);
     for (const [type, items] of [["fan",scenario.fans],["fire",scenario.fires],["detector",scenario.detectors ?? []]]) {
       for (const item of items) {
-        const room = rooms.find(room => room.id === item.roomId) ?? jt(scenario,item.position,R(item)) ??
-          rooms.filter(room => R(room) === R(item)).sort((a,b) =>
-            Math.hypot(a.x+a.width/2-item.position.x,a.y+a.depth/2-item.position.y) -
-            Math.hypot(b.x+b.width/2-item.position.x,b.y+b.depth/2-item.position.y))[0];
-        byRoom.get(room?.id)?.items.push({ type, item });
+        const room = rooms.find(room => room.id === item.roomId) ?? jt(scenario,item.position,R(item));
+        if (room) {
+          byRoom.get(room.id)?.items.push({type,item});
+          continue;
+        }
+        // Project an outside fan at its captured facade instead of assigning it to the nearest room.
+        const capture = captures.find(c=>c.fanId===item.id);
+        const port = openings.find(p=>p.id===capture?.openingId);
+        const exterior = boxes.filter(box=>R(box.group[0])===R(item));
+        const box = byRoom.get(port?.a??port?.b) ?? exterior[0];
+        box?.items.push({type,item,outside:true});
       }
     }
     return { levels, boxes, byRoom, width, scale, altitude, height: altitude(low) + 42 };
@@ -21189,6 +21197,7 @@ Error generating stack: ` +
   function VerticalSection(props) {
     const { scenario, snapshot, view, update, floor, selected, hovered, onHover, onRoom, onFloor, onItem } = props;
     const geometry = tt.useMemo(() => sectionGeometry(scenario, view), [scenario,view.orientation,view.position]);
+    tt.useEffect(()=>setZoom(1),[scenario.building.name]);
     const { levels, boxes, width, height } = geometry;
     const flowById = new Map(snapshot.flows.map(flow=>[flow.id,flow]));
     const [zoom, setZoom] = tt.useState(1), stage = tt.useRef(null), drag = tt.useRef(null);
@@ -21200,7 +21209,8 @@ Error generating stack: ` +
       return () => resize.disconnect();
     }, [view.table]);
     const fit = Math.min(size.w / (width+120), size.h / height);
-    const factor = Math.max(.54,fit) * zoom;
+    const factor = fit * zoom;
+    const textScale=Li(1/Math.max(.1,factor),1,1.4);
     const center = () => {
       const node = stage.current;
       if (node) node.scrollTo((node.scrollWidth-node.clientWidth)/2,(node.scrollHeight-node.clientHeight)/2);
@@ -21222,15 +21232,15 @@ Error generating stack: ` +
       const volume = group.reduce((sum,r) => sum+roomVolume(r),0);
       const average = key => group.reduce((sum,r) => sum+snapshot.rooms[r.id][key]*roomVolume(r),0)/volume;
       const data = snapshot.rooms[room.id];
-      const label = name+" · "+yt(volume,1)+" m³";
+      const label = name+" · "+yt(volume,1)+" m³ · "+yt(average("concentration")*1000,1)+" mg/m³";
       const detail = view.numbers ? [
         view.temperatures && yt(average("temperatureC"),1)+" °C",
         view.pressures && yt(average("pressurePa"),2)+" Pa",
       ].filter(Boolean).join(" · ") : "";
       const stair = ["stair","shaft"].includes(room.role);
       const text = (value,dy,style) => el("text",{x:x+w/2,y:y+h/2+dy,className:style,
-        textLength:value.length*7.8 > w-12 ? w-12 : undefined,lengthAdjust:"spacingAndGlyphs"},value);
-      return el("g",{key:index,...hit("room",room.id,name+" · "+Xt(R(room)),()=>onRoom(room.id))},
+        textLength:value.length*7.8*textScale > w-12 ? w-12 : undefined,lengthAdjust:"spacingAndGlyphs"},value);
+      return el("g",{key:"room-"+index,...hit("room",room.id,name+" · "+Xt(R(room)),()=>onRoom(room.id))},
         el("title",null,view.numbers ? label : name),
         el("rect",{x,y,width:w,height:h,fill:stair?"#eff4f8":"white",stroke:"#535457",strokeWidth:3}),
         stair && el("path",{ d:room.role === "stair" ?
@@ -21240,8 +21250,8 @@ Error generating stack: ` +
         view.smoke && smokeLayers(box,average("concentration"),data.thermal),
         (active || highlighted) && w>9 && el("rect",{x:x+4,y:y+4,width:w-8,height:h-8,fill:"none",
           stroke:highlighted?"var(--flow)":"var(--red)",strokeDasharray:"6 4",strokeWidth:2.5}),
-        w>36 && view.names && text(name,detail?-4:4,"cut-label"),
-        w>42 && detail && text(detail,view.names?14:5,"cut-detail"));
+        w>36 && view.names && text(name,detail?-5:4,"cut-label"),
+        w>42 && detail && text(detail,view.names?16:5,"cut-detail"));
     }
     const toolbar = el("div",{className:"cut-tools"},
       el("select",{"aria-label":"Orientation de la coupe",value:view.orientation,onChange:event=>update({orientation:event.target.value,table:false})},
@@ -21250,9 +21260,9 @@ Error generating stack: ` +
       el("details",null,el("summary",{title:"Affichage de la coupe"},"Calques"),
         el("div",{className:"cut-options"},...Object.entries(sectionOptions).map(([key,label])=>
           el("label",{key},el("input",{type:"checkbox",checked:view[key],onChange:event=>update({[key]:event.target.checked})}),label)))),
-      !view.table && control("Réduire la coupe","−",()=>setZoom(Math.max(.35,zoom/1.25))),
-      !view.table && control("Recentrer la coupe","⊙",()=>{setZoom(Math.min(1,fit/.54));center();}),
-      !view.table && control("Agrandir la coupe","+",()=>setZoom(Math.min(5,zoom*1.25))));
+      !view.table && control("Réduire la coupe","−",()=>setZoom(Math.max(.5,zoom/1.25))),
+      !view.table && control("Recentrer la coupe","⊙",()=>{setZoom(1);center();}),
+      !view.table && control("Agrandir la coupe","+",()=>setZoom(Math.min(16,zoom*1.35))));
     return el("section",{className:"vertical-cut","aria-label":"Coupe verticale"},toolbar,
       view.table ? el(BuildingSection,{...props,selectedRoomId:selected.type==="room"?selected.id:undefined}) :
       el("div",{className:"cut-stage",ref:stage,
@@ -21265,20 +21275,24 @@ Error generating stack: ` +
             stage.current.scrollTo(p.left+p.x-event.clientX,p.top+p.y-event.clientY);
           }
         },onPointerUp:()=>drag.current=null,onPointerCancel:()=>drag.current=null},
-        el("svg",{viewBox:"0 0 "+(width+120)+" "+height,width:(width+120)*factor,height:height*factor},
+        el("svg",{style:{"--text-scale":textScale},viewBox:"0 0 "+(width+120)+" "+height,width:(width+120)*factor,height:height*factor},
           el("text",{x:75+width/2,y:14,className:"cut-detail"},"Toiture"),
-          ...levels.map(({level,top,bottom})=>el("g",{key:level,...hit("floor",level,"Afficher "+Xt(level),()=>onFloor(level))},
+          ...levels.map(({level,top,bottom})=>el("g",{key:"floor-"+level,...hit("floor",level,"Afficher "+Xt(level),()=>onFloor(level))},
             el("rect",{x:4,y:top-5,width:width+86,height:bottom-top+10,rx:5,fill:level===floor?"#ecf5fc":"transparent",
               stroke:level===floor?"var(--flow)":"none",strokeWidth:2}),
             el("text",{x:36,y:(top+bottom)/2+5,className:"cut-label"},planFloorLabel(scenario,level).split(" · ")[0]))),
           ...boxes.map(roomShape),
-          ...boxes.map(({x,y,w,h},index)=>el("path",{key:index,d:"M"+x+" "+y+" h"+w+" M"+x+" "+(y+h)+" h"+w,
+          ...levels.map(({level,top,bottom})=>el("path",{key:"wall"+level,pointerEvents:"none",
+            d:"M74 "+top+" V"+bottom+" M"+(74+width)+" "+top+" V"+bottom,
+            stroke:"#48494c",strokeWidth:6,visibility:view.orientation==="auto"?"visible":"hidden"})),
+          ...boxes.map(({x,y,w,h},index)=>el("path",{key:"slab-"+index,d:"M"+x+" "+y+" h"+w+" M"+x+" "+(y+h)+" h"+w,
             stroke:"#48494c",strokeWidth:6,pointerEvents:"none"})),
           neutralLines(geometry,props),
           ...boxes.flatMap(box=>sectionFixtures(box,geometry,{...props,flowById},hit)))),
       !view.table && el("div",{className:"cut-caption"},
         view.orientation !== "auto" && el("input",{type:"range",min:0,max:1000,value:view.position*1000,
           "aria-label":"Position de la coupe",onChange:event=>update({position:+event.target.value/1000})}),
+        view.neutral && snapshot.stack.columns.some(col=>col.roots.length) && el("span",{className:"neutral-key"},"Plan neutre"),
         "Ouvrants projetés · Strates indicatives"));
   }
   function smokeLayers({x,y,w,h},concentration,thermal) {
@@ -21297,14 +21311,30 @@ Error generating stack: ` +
     const current = id => props.hovered?.id===id || props.selected.id===id;
     const roof = ports.filter(p=>p.kind==="roof" || p.kind==="lightwell" || p.kind==="vertical");
     const side = ports.filter(p=>!roof.includes(p));
+    const facade=side.filter(p=>(p.a===null || p.b===null) &&
+      (x===74 || Math.abs(x+w-geometry.width-74)<.01));
     for (const port of ports) {
       const overhead = roof.includes(port);
       const group = overhead?roof:side;
+      if (facade.length===1 && facade.includes(port)) {
+        const right=x!==74 || (w===geometry.width && port.normal.y<0);
+        const px=right?x+w:x, py=y+h-(port.sill+port.height/2)*geometry.scale;
+        const length=Math.min(port.height*geometry.scale,h-6);
+        const color=port.fraction?"var(--natural-flow)":"var(--red)";
+        marks.push(el("g",{key:port.id,...hit("opening",port.id,port.name,()=>props.onItem("opening",port))},
+          el("title",null,port.name),
+          el("rect",{x:px-9,y:py-length/2,width:18,height:length,fill:current(port.id)?"#c5e1f5":"white"}),
+          el("path",{d:"M"+px+" "+(py-length/2)+" v"+length,stroke:color,strokeWidth:port.kind==="window"?7:4}),
+          port.kind==="window" && el("path",{d:"M"+px+" "+(py-length/2)+" v"+length,stroke:"white",strokeWidth:2})));
+        marks.push(sectionAir(box,geometry,props,port,px,py,false,right?1:-1));
+        continue;
+      }
       const cx=x+w*(group.indexOf(port)+1)/(group.length+1);
       const cy=overhead ? y : y+h;
       const airflow=sectionAir(box,geometry,props,port,cx,cy,overhead);
       const color=port.fraction>0 ? "var(--natural-flow)" : "var(--red)";
-      const label=port.name+" · "+(port.fraction>0?"ouvert":"fermé");
+      const ends = [port.a,port.b].map(id=>geometry.byRoom.get(id)?.name??(id?"hors coupe":"extérieur"));
+      const label=port.name+" · "+ends.join(" ↔ ")+" · "+(port.fraction>0?"ouvert":"fermé");
       const size=Math.min(22,w/(group.length+1)*.85);
       marks.push(el("g",{key:port.id,...hit("opening",port.id,label,()=>props.onItem("opening",port))},
         el("title",null,label),el("rect",{x:cx-size/2-3,y:cy-14,width:size+6,height:23,rx:3,
@@ -21315,11 +21345,11 @@ Error generating stack: ` +
           height:port.kind==="window"?12:22,fill:"white",stroke:color,strokeWidth:2})));
       marks.push(airflow);
     }
-    items.forEach(({type,item},i)=>{
-      const name = {fan:"Ventilateur",fire:"Foyer",detector:"Multigaz"}[type];
+    items.forEach(({type,item,outside},i)=>{
+      const name = {fan:"Ventilateur",fire:"Foyer",detector:"Multigaz"}[type]+(outside?" · extérieur":"");
       const active=item.active && (type!=="fire" || props.snapshot.combustion.fires[item.id]?.powerKW>0);
       marks.push(el("g",{key:item.id,...hit(type,item.id,name,()=>props.onItem(type,item)),
-        transform:"translate("+(x+w*(i+1)/(items.length+1))+" "+(y+18)+")"},
+        transform:"translate("+(x+w*(i+1)/(items.length+1))+" "+(outside?y+h+20:y+18)+")"},
         el("title",null,name),el("circle",{r:13,fill:"white",stroke:current(item.id)?"var(--red)":"#aaa",strokeWidth:2}),
         type==="fire"?el("path",{d:"M0 -10 Q12 4 3 8 Q-10 11 -6 -3 L-3 0 Z",fill:active?"var(--red)":"#777"}):
         el("text",{y:6,fontSize:18,fill:active?"var(--flow)":"#777"},type==="fan"?"✣":"▣")));
@@ -21387,7 +21417,7 @@ Error generating stack: ` +
       },onDoubleClick:()=>update({split:.6})});
   }
 
-  function sectionAir(box,geometry,props,port,cx,cy,overhead) {
+  function sectionAir(box,geometry,props,port,cx,cy,overhead,facade=0) {
     const {snapshot,view,scenario}=props;
     if (!view.flows) return null;
     const flow=props.flowById.get(port.id);
@@ -21402,7 +21432,7 @@ Error generating stack: ` +
       ...directions.map(([source,rate,sign])=>{
         if(rate<=.005)return null;
         const data=snapshot.rooms[source];
-        const hot=data && (data.concentration>.0001 || data.temperatureC>scenario.environment.indoorC+2);
+        const hot=data && (data.concentration>.0001 || data.temperatureC>Math.max(40,scenario.environment.temperatureC+2));
         if(hot?!view.hot:!view.fresh)return null;
         const tint=hot?"#d56319":"var(--flow)";
         const gain=Math.min(1,Math.sqrt(rate/5));
@@ -21410,9 +21440,9 @@ Error generating stack: ` +
         const dir=sign*sense;
         // Outside is above for roof vents and below for projected facade ports.
         const horizontal=!!(a&&b&&!vertical);
-        const angle=horizontal?(b.x>a.x?90:-90)*sign:dir*(overhead?1:-1)>0?0:180;
-        const x=cx+(both?sign*6:0), y=cy-(horizontal?12:0);
-        const label=view.numbers && view.rates && (vertical || (!both && box.w>150 && box.ports.length<4));
+        const angle=facade?90*facade*dir:horizontal?(b.x>a.x?90:-90)*sign:dir*(overhead?1:-1)>0?0:180;
+        const x=cx+(both&&!horizontal&&!facade?sign*6:0), y=cy-(horizontal?12:0)+(both&&(facade||horizontal)?sign*6:0);
+        const label=view.numbers && view.rates && (vertical || (!both && box.w>150 && box.ports.length<4 && !facade));
         const offset=(snapshot.time*(16+gain*38))%12;
         return el("g",{key:sign,"data-flow":port.id,transform:"translate("+x+" "+y+")"},
           el("g",{transform:"rotate("+angle+")"},
@@ -21420,7 +21450,7 @@ Error generating stack: ` +
             el("path",{d:"M0 "+len/2+" V"+(-len/2+4),stroke:tint,strokeWidth:stroke,strokeLinecap:"round",
               strokeDasharray:view.particles?"6 6":undefined,strokeDashoffset:-offset}),
             el("path",{d:"M0 "+(-len/2-4)+" l-7 12 h14 Z",fill:tint,stroke:"white",strokeWidth:1})),
-          label && el("text",{x:box.w>190?62:0,y:box.w>190?4:20,className:"cut-detail",fill:tint},yt(rate,2)+" m³/s"));
+          label && el("text",{x:box.w>190?-76:0,y:box.w>190?4:20,className:"cut-detail",fill:tint},yt(rate,2)+" m³/s"));
       }));
   }
   function neutralLines(geometry,props) {
@@ -21432,7 +21462,8 @@ Error generating stack: ` +
       const span=Math.min(box.w/2+16,geometry.width/2);
       return el("g",{key:i+"-"+j,pointerEvents:"none"},
         el("path",{d:"M"+(x-span)+" "+y+" h"+(span*2),stroke:"#55575a",strokeWidth:2,strokeDasharray:"7 4"}),
-        el("text",{x:x+span*.5,y:y-6,className:"cut-detail"},"Neutre"+(props.view.numbers?" "+yt(z,2)+" m":"")));
+        el("text",{x:x+span*.56,y:y+(y-box.y<box.h/2?-4:15),className:"cut-detail"},
+          props.view.numbers?yt(z,2)+" m":"Neutre"));
     }));
   }
 
@@ -21625,7 +21656,7 @@ Error generating stack: ` +
           ...results[0].links.map(({name},i)=>row("link"+i,name,data=>yt(data.links[i].rate,3)+" m³/s")),
           row("co","Premier retour du CO sous 20 ppm partout",data=>time(data.goals.co)),
           row("green","Premier retour au vert de la jauge",data=>time(data.goals.green)))),
-      el("p",null,"Moyennes par étage pondérées par le volume. Débit positif vers le haut. Un tiret indique un repère non franchi. Résultats pédagogiques.")); 
+      el("p",null,"Moyennes par étage pondérées par le volume. Débit positif vers le haut. Un tiret indique un repère non franchi. Résultats pédagogiques."));
   }
 
   function P1() {
@@ -21649,14 +21680,17 @@ Error generating stack: ` +
       [planViewRevision, setPlanViewRevision] = (0, tt.useState)(0),
       [C, v] = (0, tt.useState)(() => {
         const preset = startingPresetFor(t);
-        if (t.residentialPlan && t.name !== preset.title) return "";
+        if (t.residentialPlan && t.name !== preset?.title) return "";
         return t.thermalStudy ?? preset?.id ?? "";
       }),
       [c, p] = (0, tt.useState)("batfan"),
       [hovered, setHovered] = tt.useState(null),
       onHover = item => setHovered(old => old?.id===item?.id && old?.type===item?.type ? old : item),
       [view, setView] = (0, tt.useState)(() => readView(t.view)),
-      updateView = changes => setView(previous => ({ ...previous, ...changes })),
+      updateView = changes => {
+        if(changes.mode || changes.orientation || changes.table!==undefined)onHover(null);
+        setView(previous => ({ ...previous, ...changes }));
+      },
       sectionVisible = view.mode !== "plan",
       [preparationCollapsed, setPreparationCollapsed] = (0, tt.useState)(false),
       [inspectorCollapsed, setInspectorCollapsed] = (0, tt.useState)(false),
@@ -21797,7 +21831,7 @@ Error generating stack: ` +
         const room = t.building.rooms.find(room => room.id === (item.roomId ?? item.a ?? item.b)) ??
           jt(t,item.position ?? item.center,R(item));
         if (room) selectRoom(room.id);
-        else T(R(item));
+        else {T(R(item));setPlanBuilding("");}
         g({type,id:item.id});
         if (type === "opening" && !isPermanentlyOpen(item))
           ht(next => next.building.openings.find(port=>port.id===item.id).fraction = item.fraction>0?0:1);
@@ -21966,7 +22000,7 @@ Error generating stack: ` +
       };
     (0, tt.useEffect)(() => {
       const handleShortcuts = (event) => {
-        if (event.defaultPrevented || event.isComposing) return;
+        if (event.defaultPrevented || event.isComposing || comparison) return;
         if (event.key === "Escape") {
           q(null);
           s("select");
@@ -21989,7 +22023,7 @@ Error generating stack: ` +
       };
       window.addEventListener("keydown", handleShortcuts);
       return () => window.removeEventListener("keydown", handleShortcuts);
-    }, [t, m, S, r, U, u, alarmSound.muted]);
+    }, [t, m, S, r, U, u, alarmSound.muted, comparison]);
     const selectedRoomId = (m.type === "room" && Be?.id) || (m.type === "fire" && Qt.roomId) ||
       (selectedDetector && jt(t, selectedDetector.position, R(selectedDetector))?.id);
     (0, tt.useEffect)(() => {
@@ -23378,7 +23412,7 @@ Error generating stack: ` +
                                         }),
                                         (0, d.jsxs)("b", {
                                           children: [
-                                            yt(y.exchange * 3600),
+                                            yt(Math.min(y.actualAB,y.actualBA) * 3600),
                                             " ",
                                             (0, d.jsx)("small", {
                                               children: "m³/h / sens",
@@ -23387,6 +23421,8 @@ Error generating stack: ` +
                                         }),
                                       ],
                                     }),
+                                    el("div",null,el("span",null,"Débit massique net"),
+                                      el("b",null,yt(Math.abs(y.kgS),3)+" kg/s")),
                                     smoke && (0, d.jsxs)("div", {
                                       children: [
                                         (0, d.jsx)("span", { children: "Fumée sortante" }),
@@ -23397,9 +23433,9 @@ Error generating stack: ` +
                                       children:
                                         I.fraction === 0 && I.leakageArea === 0
                                           ? "Aucun passage de fumée par cet ouvrant fermé."
-                                          : Math.abs(y.net) < 0.005
+                                          : Math.abs(y.actualNet) < 0.005
                                             ? "Pas de débit net significatif ; un échange thermique reste possible."
-                                            : `Sens net : ${M(y.net > 0 ? I.a : I.b)} → ${M(y.net > 0 ? I.b : I.a)}.`,
+                                            : `Sens net : ${M(y.actualNet > 0 ? I.a : I.b)} → ${M(y.actualNet > 0 ? I.b : I.a)}.`,
                                     }),
                                   ],
                                 });

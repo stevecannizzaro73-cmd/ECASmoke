@@ -1,0 +1,178 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const source = join(__dirname, '../src');
+const app = readFileSync(join(source, 'app.js'), 'utf8');
+const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
+const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
+const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise,
+  compareMetrics, createFire, resizeLevel, airDensity, solve } = runInNewContext(
+  plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
+  'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,'+
+  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s};})();');
+const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
+function balanced(snapshot) {
+  assert.ok(snapshot.converged);
+  assert.ok(snapshot.massResidualKgS<1e-7);
+  for(const id of Object.keys(snapshot.rooms)) {
+    const sum=snapshot.flows.reduce((s,f)=>s+f.kgS*((id===f.a)-(id===f.b)),0);
+    close(sum,0,1e-7);
+  }
+  for (const error of [snapshot.massErrorG,snapshot.co.massErrorG,snapshot.combustion.oxygenErrorKg]) close(error,0,1e-7);
+}
+test('hydrostatic gradient and a two-orifice column match the analytic series solution',()=>{
+  const s=demo('low');
+  const [link,low,high]=s.building.openings;
+  low.height=high.height=.4;
+  const a=new Engine(s).snapshot();
+  const outside=101325/(287.05*268.15),inside=101325/(287.05*293.15);
+  close(airDensity(20),inside);
+  close(a.rooms['stair-0'].gradient,9.81*(outside-inside));
+  const dp=9.81*(outside-inside)*(3+high.sill-low.sill);
+  const resistance=(o,rho)=>1/(2*rho*(.62*o.width*o.height)**2);
+  const expected=Math.sqrt(dp/(resistance(low,outside)+resistance(link,inside)+resistance(high,inside)));
+  close(a.flows[0].kgS,expected,1e-5);
+  close(a.flows[0].actualNet,expected/inside,1e-5);
+  s.environment.discharge=.31;
+  close(new Engine(s).snapshot().flows[0].kgS,expected/2,1e-5);
+  balanced(a);
+});
+test('winter, inverse stack, height, extraction, absence of a fictitious neutral plane',()=>{
+  const rates={};
+  for(const key in examples){
+    const s=load(save(demo(key)));
+    const engine=new Engine(s),a=engine.snapshot();
+    const col=a.stack.columns[0];
+    rates[key]=col.rates[0];
+    balanced(a);
+    assert.ok(col.roots.every(root=>root.z>=0 && root.z<=a.stack.height));
+    if(['balance','sealed','mechanical'].includes(key))assert.equal(col.roots.length,0);
+    if(key==='winter'){
+      assert.ok(col.roots.length);
+      for(const {id,z} of col.roots) {
+        const r=s.building.rooms.find(room=>room.id===id);
+        close(a.rooms[id].pressurePa+a.rooms[id].gradient*(z-r.elevation-r.height/2),0);
+      }
+    }
+    const later=engine.step(100);
+    balanced(later);
+    if(['balance','sealed'].includes(key))
+      assert.ok(later.flows.every(flow=>Math.abs(flow.kgS)<1e-7));
+    if(key==='winter')assert.ok(later.rooms['stair-0'].temperatureC<20);
+  }
+  assert.ok(rates.winter>0 && rates.summer<0 && rates.mechanical<0);
+  assert.ok(rates.low<rates.medium && rates.medium<rates.high);
+});
+test('finite pressure near zero, isolated rooms and opposing streams in one tall doorway',()=>{
+  const s=demo('sealed');
+  s.building.openings.find(o=>o.id==='in-0').fraction=1;
+  const a=new Engine(s).snapshot();
+  balanced(a);
+  const door=a.flows.find(flow=>flow.id==='in-0');
+  assert.ok(door.actualAB>0 && door.actualBA>0);
+  close(door.kgS,0);
+  s.environment.stack=false;
+  assert.ok(new Engine(s).snapshot().flows.every(f=>!f.actualAB&&!f.actualBA));
+  s.environment.stack=true;
+  s.environment.temperatureC=20+1e-10;
+  s.building.openings.forEach(port=>port.width=0);
+  const net=solve(s,[20,20,20,20],[Infinity,NaN,8,9]);
+  assert.ok(net.pressures.every(p=>p===0));
+});
+test('changing outside temperature does not reset room heat, fire, oxygen or time',()=>{
+  const s=demo('sealed');
+  s.fires.push(createFire(s,{x:5,y:4},'stair-0',0));
+  const engine=new Engine(s),a=engine.step(40);
+  s.environment.temperatureC=45;
+  s.environment.indoorC=0;
+  engine.configure(s);
+  const b=engine.snapshot();
+  close(a.rooms['stair-0'].temperatureC,b.rooms['stair-0'].temperatureC);
+  close(a.rooms['stair-0'].thermal.upperC,b.rooms['stair-0'].thermal.upperC);
+  close(a.time,b.time);
+  assert.equal(a.massG,b.massG);
+  assert.equal(a.rooms['stair-0'].oxygenKg,b.rooms['stair-0'].oxygenKg);
+  assert.ok(a.rooms['stair-0'].temperatureC>20);
+  balanced(b);
+});
+test('all 24 situations survive projection, view changes, import and deterministic play',()=>{
+  let count=0;
+  for(const preset of catalogue)for(const key in preset.situations){
+    const s=preset.create(key);
+    s.view=view({mode:'both',orientation:'cross',position:.42,split:.72,numbers:false,particles:false});
+    s.environment.discharge=.57;
+    const loaded=load(save(s));
+    assert.deepEqual(loaded.view,s.view);
+    assert.equal(loaded.environment.discharge,.57);
+    const engine=new Engine(loaded), other=new Engine(loaded);
+    for(const orientation of ['auto','long','cross']){
+      const g=geometry(loaded,{...s.view,orientation});
+      if(orientation==='auto')assert.equal(g.byRoom.size,loaded.building.rooms.length);
+      assert.ok(g.boxes.every(b=>b.w>0&&b.h>0&&Number.isFinite(b.x+b.y)));
+      engine.step(2);
+    }
+    const actual=engine.snapshot();
+    assert.deepEqual(actual,other.step(6));
+    balanced(actual); count++;
+  }
+  assert.equal(count,24);
+});
+test('old JSON keeps its heights and defaults to the old starting temperature',()=>{
+  const s=demo('low');
+  delete s.environment.stack;delete s.environment.discharge;delete s.environment.indoorC;delete s.view;
+  s.environment.temperatureC=18;
+  delete s.building.rooms[0].height;
+  const loaded=load(JSON.stringify(s));
+  assert.equal(loaded.building.rooms[0].height,2.5);
+  assert.equal(loaded.environment.indoorC,18);
+  assert.equal(loaded.view.mode,'plan');
+  resizeLevel(loaded.building,0,2.75);
+  resizeLevel(loaded.building,0,4);
+  assert.equal(load(save(loaded)).building.rooms[0].height,2.75);
+});
+test('replay applies the same timed actions to both cases, leaving the live snapshot intact',async()=>{
+  const start=demo('winter'),engine=new Engine(start);
+  const log={initial:start,actions:[]};
+  for(const tick of [12,30,40]){
+    engine.step(tick-engine.ticks);
+    const before=engine.scenario;
+    const next=structuredClone(before);
+    if(tick===12)next.fires.push(createFire(next,{x:6,y:4},'stair-0',0));
+    if(tick===30)next.environment.windMPS=1;
+    if(tick===40)next.building.openings.at(-1).fraction=.35;
+    engine.configure(next); recordExercise(log,tick,before,engine.scenario);
+  }
+  const live=engine.step(10);
+  const result=await replayExercise(log,50,true);
+  assert.deepEqual(result.rows,compareMetrics(engine.scenario,live).rows);
+  const off=await replayExercise(log,50,false);
+  assert.equal(result.time,off.time);
+  assert.notDeepEqual(result.links,off.links);
+  assert.deepEqual(live,engine.snapshot());
+  assert.ok(result.rows.some(row=>row.level>0 && row.mass>0));
+});
+test('the automatic section associates an outdoor fan with its captured portal',()=>{
+  const s=catalogue.find(p=>p.id==='housing-true-true').create('housing-true-true-fire');
+  const snapshot=new Engine(s).snapshot(),g=geometry(s,view());
+  const intake=s.building.openings.find(p=>p.id===snapshot.captures[0].openingId);
+  assert.ok(g.byRoom.get(intake.a??intake.b).items.some(i=>i.type==='fan'&&i.outside));
+});
+test('extreme weather and two fires keep air, tracers and replay finite',()=>{
+  const s=demo('high');
+  s.environment.windMPS=20;
+  s.environment.windAngle=90;
+  s.environment.temperatureC=-20;
+  s.fires.push(createFire(s,{x:5,y:4},'stair-0',0));
+  s.fires.push(createFire(s,{x:7,y:4},'stair-4',4));
+  const engine=new Engine(s);
+  for(let i=0;i<4;i++){
+    const snap=engine.step(100);
+    assert.equal(engine.unbalanced,undefined);
+    assert.ok(Object.values(snap.rooms).every(r=>Number.isFinite(r.pressurePa+r.temperatureC+r.coPPM)&&r.oxygenKg>=0));
+    balanced(snap);
+    s.environment.windAngle=(s.environment.windAngle+180)%360;
+    engine.configure(s);
+  }
+});

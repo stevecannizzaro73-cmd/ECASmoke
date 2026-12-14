@@ -1,0 +1,142 @@
+// Run separately with Playwright after scripts/build.py. No browser dependency in the shipped HTML.
+const assert=require('node:assert/strict');
+const {readFileSync,mkdirSync}=require('node:fs');
+const {chromium}=require('playwright/test');
+const file=process.argv[2] || 'dist/ECASMOKE-v0.23.0.html';
+const captures='docs/captures/v0.23.0';
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
+  try {
+    const p=await browser.newPage({offline:true,viewport:{width:1680,height:1000}});
+    const errors=[],requests=[];
+    p.on('pageerror',err=>errors.push(err.message));
+    p.on('request',req=>requests.push(req.url()));
+    p.setDefaultTimeout(4500);
+    // Serve the bytes directly inside the browser context. There is no HTTP server.
+    const url='https://ecasmoke.test/';
+    await p.route(url,route=>route.fulfill({body:readFileSync(file),contentType:'text/html'}));
+    await p.goto(url);
+    const node=css=>p.locator(css);
+    const byTitle=title=>node('[title="'+title+'"]');
+    const mode=async title=>{
+      await byTitle(title).click();
+      await p.waitForTimeout(180);
+      assert.equal(await byTitle(title).getAttribute('aria-pressed'),'true');
+    };
+    mkdirSync(captures,{recursive:true});
+    const capture=async name=>{
+      await p.mouse.move(1,1);
+      await p.waitForTimeout(200);
+      await p.screenshot({path:captures+'/'+name+'.png'});
+    };
+    await p.getByLabel('Scénario',{exact:true}).selectOption('housing-true-true');
+    await p.getByLabel('Situation de départ').selectOption('housing-true-true-fire');
+    await p.getByLabel('Vitesse du temps').selectOption('10');
+    await node('.play-button').click();
+    await p.waitForFunction(()=>Number(document.querySelector('.time-display span').innerText.split(':').at(-1))>=24);
+    await node('.play-button').click();
+    await capture('plan');
+    await mode('Coupe verticale');
+    assert.equal(await node('.cut-stage [data-element="stair-1"]').count(),1);
+    await node('.cut-stage [data-element="stair-1"] rect').first().click({position:{x:20,y:26}});
+    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
+    await capture('coupe');
+    await node('.thermal-card summary').first().click();
+    await p.getByLabel('Démonstrations').selectOption('winter');
+    await node('.thermal-card summary').first().click();
+    await node('.stack-card summary').click();
+    await node('.cut-stage [data-element="stair-2"]').waitFor();
+    await capture('double');
+    const inlet=node('[data-element="in-0"]');
+    const flow=node('[data-flow="link-1"]');
+    assert.equal(await flow.count(),1);
+    await inlet.click();
+    assert.equal(await flow.count(),0);
+    assert.ok((await node('.right-panel').innerText()).includes('Porte basse'));
+    // The lower opening can be reopened from the plan.
+    const canvas=node('.plan-host canvas');
+    const bounds=await canvas.boundingBox();
+    const door=await canvas.evaluate(c=>{
+      const {width:w,height:h}=c;
+      const pixels=c.getContext('2d').getImageData(0,0,w,h).data;
+      for(let y=h-1;y>h/2;y--){
+        const offset=4*(y*w+Math.floor(w/2));
+        if(pixels[offset]>130&&pixels[offset+1]<95&&pixels[offset+2]<110)return y*c.clientHeight/h;
+      }
+    });
+    assert.ok(door);
+    await canvas.click({position:{x:bounds.width/2,y:door}});
+    assert.equal(await flow.count(),1);
+    await canvas.click({position:{x:bounds.width/2,y:bounds.height*.64}});
+    assert.ok(await node('[data-element="stair-0"] rect[stroke-dasharray]').count());
+    await node('.view-divider').press('ArrowLeft');
+    assert.equal(await node('.view-divider').getAttribute('aria-valuenow'),'55');
+    await p.getByLabel('Orientation de la coupe').selectOption('long');
+    const line=node('.cut-line');
+    const bb=await line.boundingBox();
+    await p.mouse.move(bb.x+bb.width*.6,bb.y+6);
+    await p.mouse.down();await p.mouse.move(bb.x+bb.width*.6,bb.y+46,{steps:5});await p.mouse.up();
+    assert.ok(+(await line.getAttribute('aria-valuenow'))>50);
+    await p.getByLabel('Orientation de la coupe').selectOption('cross');
+    assert.equal(await node('.cut-line.cross').count(),1);
+    await p.getByLabel('Orientation de la coupe').selectOption('auto');
+    await node('.play-button').click();
+    await mode('Plan 2D');await mode('Coupe verticale');
+    await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
+    await node('.play-button').click();
+    const time=await node('.time-display').innerText();
+    const readings=await node('.stack-card').innerText();
+    await mode('Double vue');await mode('Plan 2D');await mode('Double vue');
+    assert.equal(await node('.time-display').innerText(),time);
+    assert.equal(await node('.stack-card').innerText(),readings);
+    await node('.stack-card button').click();
+    await node('.compare-dialog table').waitFor();
+    await node('.compare-dialog button').click();
+    assert.equal(await node('.time-display').innerText(),time);
+    await node('.reset-button').click();
+    await node('.thermal-card summary').first().click();
+    await node('input[aria-label="HSP · RDC"]').press('ArrowRight');
+    await node('.climates button').last().click();
+    const download=p.waitForEvent('download');
+    await p.getByRole('button',{name:'Enregistrer',exact:true}).click();
+    const filePath=await (await download).path();
+    const saved=JSON.parse(readFileSync(filePath));
+    assert.equal(saved.view.mode,'both');
+    assert.equal(saved.environment.indoorC,22);
+    assert.equal(saved.building.rooms[0].height,2.51);
+    assert.equal(saved.environment.temperatureC,35);
+    await mode('Plan 2D');
+    await node('input[type=file]').setInputFiles({name:'essai.json',mimeType:'application/json',buffer:readFileSync(filePath)});
+    await node('.view-divider').waitFor();
+    assert.equal(await node('.view-divider').getAttribute('aria-valuenow'),'55');
+    await p.setViewportSize({width:1280,height:740});
+    for(const m of ['Plan 2D','Coupe verticale','Double vue']){
+      await mode(m);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await node('.cut-tools summary').click();
+    await node('.cut-options').getByText('Tableau des volumes').click();
+    assert.ok(await node('.section-view').count());
+    await node('.cut-options').getByText('Tableau des volumes').click();
+    await node('.cut-tools summary').click();
+    await node('.left-panel').evaluate(panel=>panel.scrollTo(0,0));
+    for(const type of ['standard','expert']){
+      await p.getByLabel('Mode de simulation').selectOption(type);
+      const select=p.getByLabel('Scénario',{exact:true});
+      const ids=await select.locator('option').evaluateAll(list=>list.map(o=>o.value).filter(Boolean));
+      for(const id of ids){
+        await select.selectOption(id);
+        const situations=p.getByLabel('Situation de départ');
+        for(const value of await situations.locator('option').evaluateAll(list=>list.map(o=>o.value))){
+          await situations.selectOption(value);
+          await byTitle('Double vue').click();
+          assert.ok(await node('.cut-stage svg').isVisible(),value);
+          assert.ok(await canvas.isVisible(),value);
+        }
+      }
+    }
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(requests,[url]);
+    console.log('OK · 3 modes, 24 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

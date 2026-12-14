@@ -2900,8 +2900,8 @@ button:disabled {
 .cut-stage { flex:1; min-height:0; display:grid; overflow:auto; touch-action:none; cursor:grab; user-select:none; }
 .cut-stage svg { margin:auto; display:block; }
 .cut-stage text { text-anchor:middle; pointer-events:none; }
-.cut-label,.cut-detail { font-size:15px; font-weight:700; stroke:white; stroke-width:4; paint-order:stroke; stroke-linejoin:round; }
-.cut-detail { font-size:13px; font-weight:550; }
+.cut-label,.cut-detail { font-size:calc(15px * var(--text-scale)); font-weight:700; stroke:white; stroke-width:4; paint-order:stroke; stroke-linejoin:round; }
+.cut-detail { font-size:calc(13px * var(--text-scale)); font-weight:550; }
 .cut-stage [role=button] { cursor:pointer; }
 .vertical-cut .section-view { width:100%; flex:1; }
 .cut-line { position:absolute; z-index:1; display:flex; justify-content:space-between; align-items:center; color:var(--flow); touch-action:none; }
@@ -2946,3 +2946,5 @@ button:disabled {
 .compare-dialog thead { position:sticky; top:-20px; background:var(--surface); }
 .compare-dialog tbody th { font-weight:500; }
 .compare-dialog td { white-space:nowrap; }
+.neutral-key:before { content:""; display:inline-block; width:20px; margin:0 5px 3px 0; border-top:2px dashed; }
+.neutral-key { margin-right:8px; }
