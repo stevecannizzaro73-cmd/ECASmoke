@@ -21435,6 +21435,98 @@ Error generating stack: ` +
     }));
   }
 
+  const stackExamples = {
+    balance:["Équilibre thermique",3,20,20],
+    winter:["Effet hivernal",4,-5,20],
+    summer:["Tirage inversé",4,35,22],
+    low:["Hauteur · 2 niveaux",2,-5,20],
+    medium:["Hauteur · 4 niveaux",4,-5,20],
+    high:["Hauteur · 8 niveaux",8,-5,20],
+    mechanical:["Extraction mécanique",4,-5,20],
+    sealed:["Bâtiment fermé",4,-5,20],
+  };
+  function stackDemo(key) {
+    const [name,count,temperatureC,indoorC]=stackExamples[key];
+    const demo=R1(name,1,"Comparer le tirage thermique et le flux réel entre les niveaux de la cage.");
+    Object.assign(demo.environment,{temperatureC,indoorC});
+    demo.stackExample=key;
+    demo.view=readView({mode:"both",pressures:true});
+    for(let level=0;level<count;level++) {
+      const room={id:"stair-"+level,name:"Cage d’escalier",floor:level,elevation:3*level,
+        x:4,y:2,width:6,depth:5,height:2.5,role:"stair"};
+      demo.building.rooms.push(room);
+      Ue(demo,"north",level,4,2,10,2);
+      Ue(demo,"south",level,4,7,10,7);
+      Ue(demo,"west",level,4,2,4,7);
+      Ue(demo,"east",level,10,2,10,7);
+      if(level)U1(demo,"link-"+level,demo.building.rooms[level-1],room);
+    }
+    const open=key==="sealed"?0:1;
+    ln(demo,"in","Porte basse",0,"south",7,7,"stair-0",null,0,1,open);
+    Object.assign(ln(demo,"out","Fenêtre haute",count-1,"north",7,2,"stair-"+(count-1),null,0,-1,open,1.5),
+      {kind:"window",sill:1,height:1.4});
+    if(key==="mechanical")demo.fans.push({...Da(demo,{x:7,y:5.5},0),angle:90,speed:1});
+    return demo;
+  }
+  function ThermalSettings({scenario,floor,edit,resize,started,load}) {
+    const env=scenario.environment;
+    const range=levelHeightRange(scenario.building,floor);
+    const height=scenario.building.rooms.find(room=>R(room)===floor).height;
+    function slider(name,value,min,max,step,unit,apply,disabled=false) {
+      return el("label",null,el("span",null,name,el("b",null,yt(value,step===1?0:2)+unit)),
+        el("input",{type:"range","aria-label":name,min,max,step,value,disabled,onChange:event=>apply(+event.target.value)}));
+    }
+    return el("details",{className:"thermal-card"},
+      el("summary",null,"Conditions thermiques"),
+      el("div",{className:"thermal-body"},
+        el("label",{className:"thermal-check"},el("input",{type:"checkbox",checked:env.stack,
+          onChange:event=>edit({stack:event.target.checked})}),"Effet de cheminée"),
+        el("div",{className:"climates"},...[["Hiver",-5,20],["Mi-saison",20,20],["Été",35,22]].map(([label,temperatureC,indoorC])=>
+          el("button",{key:label,title:temperatureC+" °C dehors · "+indoorC+" °C au départ",
+            onClick:()=>edit({temperatureC,indoorC})},label))),
+        slider("Extérieur",env.temperatureC,-20,45,1," °C",temperatureC=>edit({temperatureC})),
+        slider("Intérieur initial",env.indoorC,0,40,1," °C",indoorC=>edit({indoorC})),
+        slider("HSP · "+Xt(floor),height,range.min,range.max,.01," m",resize,started||range.min>=range.max),
+        slider("Coefficient Cd",env.discharge,.1,1,.01,"",discharge=>edit({discharge})),
+        started && el("small",null,"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
+        el("label",null,"Démonstrations",el("select",{"aria-label":"Démonstrations",value:"",
+          onChange:event=>load(event.target.value)},el("option",{value:"",disabled:true},"Choisir un exercice…"),
+          ...Object.entries(stackExamples).map(([key,[label]])=>el("option",{key,value:key},label))))));
+  }
+  function StackPanel({scenario,snapshot,view,update,compare}) {
+    const {columns,height}=snapshot.stack;
+    const [index,setIndex]=tt.useState(0);
+    const col=columns[index]??columns[0], outside=scenario.environment.temperatureC;
+    const entry=(name,value,title)=>el("div",{className:"thermal-row",title},name,el("strong",null,value));
+    return el("details",{className:"thermal-card stack-card"},
+      el("summary",null,"Effet de cheminée"),
+      el("div",{className:"thermal-body"},
+        columns.length>1 && el("select",{"aria-label":"Colonne verticale",value:columns[index]?index:0,
+          onChange:event=>setIndex(+event.target.value)},...columns.map((column,i)=>el("option",{key:i,value:i},(i+1)+" · "+column.name))),
+        el("label",{className:"thermal-check"},el("input",{type:"checkbox",checked:view.numbers,
+          onChange:event=>update({numbers:event.target.checked})}),"Valeurs numériques"),
+        view.numbers && entry("Extérieur",yt(outside,1)+" °C","Température de référence de l’air extérieur."),
+        view.numbers && entry("Hauteur",yt(height,2)+" m","Du sol le plus bas au plafond le plus haut."),
+        col ? el("div",null,
+          view.numbers && entry("Colonne",yt(col.mean,1)+" °C","Température moyenne pondérée par les volumes reliés."),
+          view.numbers && entry("Écart",yt(col.mean-outside,1)+" °C","Température de la colonne moins celle de l’extérieur."),
+          view.numbers && entry("ΔP théorique",yt(col.theoretical,2)+" Pa","Potentiel thermique sur la hauteur de la colonne, hors vent et ventilateur."),
+          entry("Tirage théorique",!scenario.environment.stack?"Désactivé":Math.abs(col.theoretical)<.01?"Négligeable":
+            col.theoretical>0?"Ascendant":"Descendant","Sens attendu d’après les densités seules."),
+          el("p",{title:"Flux réel avec le vent, les ouvertures et les ventilateurs."},col.direction),
+          view.numbers && col.rates.map((rate,i)=>{
+            const port=scenario.building.openings.find(item=>item.id===col.portIds[i]);
+            return el("div",{key:port.id},entry(Xt(R(port))+" "+(Math.abs(rate)<.005?"·":rate>0?"↑":"↓"),
+              yt(Math.abs(rate),3)+" m³/s",port.name+" · débit réel dans cette liaison."));
+          }),
+          view.numbers && entry("Plan neutre",col.roots.length?col.roots.map(root=>yt(root.z,2)+" m").join(", "):"—",
+            "Altitude estimée où la pression relative s’annule, par rapport au RDC.")) :
+          el("small",null,"Aucune colonne verticale ouverte."),
+        el("label",{className:"thermal-check"},el("input",{type:"checkbox",checked:view.neutral,
+          onChange:event=>update({neutral:event.target.checked})}),"Afficher le plan neutre"),
+        compare && el("button",{className:"button",onClick:compare},"Comparer l’effet de cheminée")));
+  }
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
@@ -21982,7 +22074,7 @@ Error generating stack: ` +
                             C === "" && (0, d.jsx)("option", {
                               value: "",
                               disabled: !0,
-                              children: "Scénario importé",
+                              children: t.stackExample ? t.name : "Scénario importé",
                             }),
                             visiblePresets.map((y) =>
                               (0, d.jsx)(
@@ -22087,6 +22179,15 @@ Error generating stack: ` +
                     }),
                   ],
                 }),
+                el(ThermalSettings,{scenario:t,floor:S,started:a.time>0 || u,edit:updateEnvironment,
+                  load:key=>openScenario(stackDemo(key),""),
+                  resize:height=>{
+                    if (n.current.ticks || u) return;
+                    const next=tn(t);
+                    resizeLevel(next.building,S,height);
+                    Xi(next);
+                  }}),
+                el(StackPanel,{scenario:t,snapshot:a,view,update:updateView}),
                 (0, d.jsxs)("section", {
                   className: "tools-section",
                   children: [
