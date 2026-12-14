@@ -16934,6 +16934,7 @@ Error generating stack: ` +
           ),
           u = $s(e, i, this.pressures);
         this.pressures = u.pressures;
+        if (!u.converged) this.unbalanced = true;
         let o = new Map(n.map((m, g) => [m.id, g])),
           f = n.map(() => 0);
         for (let m of u.flows)
@@ -21527,12 +21528,114 @@ Error generating stack: ` +
         compare && el("button",{className:"button",onClick:compare},"Comparer l’effet de cheminée")));
   }
 
+  // The live engine is never rewound. Record only mutable fields, without duplicating the plans on every drag.
+  function recordExercise(log,tick,before,after) {
+    if (!tick) { log.initial=tn(after); log.actions=[]; return; }
+    const changes={}, openings=[];
+    for(const key of ["environment","fans","fires","coModel","detectors"]) {
+      if(JSON.stringify(before[key])!==JSON.stringify(after[key]))changes[key]=after[key];
+    }
+    after.building.openings.forEach((port,index)=>{
+      const old=before.building.openings[index];
+      if(["fraction","smokeStop","leakageArea"].some(key=>port[key]!==old[key]))
+        openings.push([index,port.fraction,port.smokeStop,port.leakageArea]);
+    });
+    if(openings.length || Object.keys(changes).length)log.actions.push({tick,changes,openings});
+  }
+  function compareMetrics(scenario,snapshot,goals) {
+    const floors=[...new Set(scenario.building.rooms.map(R))].sort((a,b)=>b-a);
+    const rows=floors.map(level=>{
+      const rooms=scenario.building.rooms.filter(r=>R(r)===level);
+      const volume=rooms.reduce((sum,r)=>sum+roomVolume(r),0);
+      const mean=key=>rooms.reduce((sum,r)=>sum+snapshot.rooms[r.id][key]*roomVolume(r),0)/volume;
+      const mass=rooms.reduce((sum,r)=>sum+snapshot.rooms[r.id].massG,0);
+      return {level,mass,concentration:1000*mass/volume,pressure:mean("pressurePa"),temperature:mean("temperatureC")};
+    });
+    const links=scenario.building.openings.filter(port=>port.kind==="vertical").map(port=>({
+      name:port.name,rate:snapshot.flows.find(flow=>flow.id===port.id).actualNet,
+    }));
+    return {rows,links,goals,time:snapshot.time};
+  }
+  async function replayExercise(log,ticks,stack,progress=()=>true) {
+    const scenario=tn(log.initial);
+    scenario.environment.stack=stack;
+    const engine=new ji(scenario);
+    let next=0;
+    const goals={co:null,green:null};
+    let crossed=false;
+    for(;;) {
+      while(log.actions[next]?.tick===engine.ticks) {
+        const {changes,openings}=log.actions[next++];
+        Object.assign(scenario,changes);
+        scenario.environment={...scenario.environment,stack};
+        for (const [index,fraction,smokeStop,leakageArea] of openings)
+          Object.assign(scenario.building.openings[index],{fraction,smokeStop,leakageArea});
+        engine.configure(scenario);
+      }
+      const coBelow=engine.carbonMonoxide.masses.every((_,i)=>engine.gasReadings(i).coPPM<CO_RESIDENT_CRITERION_PPM);
+      if(!coBelow)crossed=true;
+      if(coBelow && crossed)goals.co??=engine.time;
+      if(coBelow && engine.emitted>0 && !Array.from(engine.combustion.lastStep.values()).some(f=>f.energyKJ>0)
+        && engine.masses.reduce((a,b)=>a+b,0)<=SMOKE_GAUGE_GREEN_GRAMS)goals.green??=engine.time;
+      if(engine.ticks===ticks)break;
+      if(engine.ticks%20===0 && !await progress(engine.ticks))return null;
+      engine.advance();
+      if(engine.unbalanced)throw new Error("Calcul interrompu. Le réseau n’a pas convergé.");
+    }
+    const snapshot=engine.snapshot();
+    if(!snapshot.converged)throw new Error("Pressions non convergées.");
+    return compareMetrics(scenario,snapshot,goals);
+  }
+  function CompareDialog({job,close}) {
+    const ref=tt.useRef(null);
+    const [results,setResults]=tt.useState(null), [status,setStatus]=tt.useState("Préparation…");
+    tt.useEffect(()=>{
+      let cancelled=false;
+      ref.current.showModal();
+      async function calculate() {
+        const pair=[];
+        for(const stack of [true,false]) {
+          const result=await replayExercise(job.log,job.ticks,stack,async tick=>{
+            setStatus((stack?"Avec tirage":"Sans tirage")+" · "+Math.floor(100*tick/job.ticks)+" %");
+            await new Promise(resolve=>setTimeout(resolve,0));
+            return !cancelled;
+          });
+          if(cancelled)return;
+          pair.push(result);
+        }
+        setResults(pair);
+      }
+      calculate().catch(error=>setStatus(error.message));
+      return ()=>{cancelled=true;};
+    },[job]);
+    const time=value=>value==null?"—":yt(value,1)+" s";
+    const row=(key,name,read)=>el("tr",{key},el("th",{scope:"row"},name),...results.map((data,index)=>el("td",{key:index},read(data))));
+    return el("dialog",{ref,className:"compare-dialog",onCancel:close,"aria-label":"Comparer l’effet de cheminée"},
+      el("header",null,el("h2",null,"Effet de cheminée"),el("button",{className:"button",onClick:close},"Fermer")),
+      el("p",null,"Même départ et mêmes actions · "+time(job.ticks*SIMULATION_STEP_SECONDS)+
+        (job.preview?" · projection sans nouvelle action":" · temps simulé")),
+      !results ? el("p",{role:"status"},status) :
+      el("table",null,
+        el("thead",null,el("tr",null,el("th",null,"Mesure"),el("th",null,"Avec"),el("th",null,"Sans"))),
+        el("tbody",null,
+          ...results[0].rows.flatMap(({level},i)=>[
+            ["pressure","Pression","Pa",2],["temperature","Température","°C",1],
+            ["mass","Fumée","g",2],["concentration","Concentration","mg/m³",2]
+          ].map(([key,name,unit,digits])=>row(key+i,Xt(level)+" · "+name,data=>yt(data.rows[i][key],digits)+" "+unit))),
+          ...results[0].links.map(({name},i)=>row("link"+i,name,data=>yt(data.links[i].rate,3)+" m³/s")),
+          row("co","Premier retour du CO sous 20 ppm partout",data=>time(data.goals.co)),
+          row("green","Premier retour au vert de la jauge",data=>time(data.goals.green)))),
+      el("p",null,"Moyennes par étage pondérées par le volume. Débit positif vers le haut. Un tiret indique un repère non franchi. Résultats pédagogiques.")); 
+  }
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
     n.current || (n.current = new ji(t));
     let l = (0, tt.useRef)(tn(t)),
       modeSessions = (0, tt.useRef)({}),
+      exerciseLog = tt.useRef({initial:t,actions:[]}),
+      [comparison,setComparison] = tt.useState(null),
       [a, i] = (0, tt.useState)(() => n.current.snapshot()),
       [u, o] = (0, tt.useState)(!1),
       [f, h] = (0, tt.useState)(1),
@@ -21628,6 +21731,7 @@ Error generating stack: ` +
     let ef = (y) => {
         const previous = n.current.scenario;
         n.current.configure(y);
+        recordExercise(exerciseLog.current,n.current.ticks,previous,n.current.scenario);
         if (n.current.time > 0) {
           const actions = timelineActions(previous, y, n.current.time);
           if (actions.length) setTimelineHistory(history => ({
@@ -21647,6 +21751,7 @@ Error generating stack: ` +
       Xi = (y = t) => {
         o(!1);
         n.current = new ji(y);
+        exerciseLog.current = {initial:tn(y),actions:[]};
         const snapshot = n.current.snapshot();
         e(tn(y));
         i(snapshot);
@@ -22187,7 +22292,12 @@ Error generating stack: ` +
                     resizeLevel(next.building,S,height);
                     Xi(next);
                   }}),
-                el(StackPanel,{scenario:t,snapshot:a,view,update:updateView}),
+                el(StackPanel,{scenario:t,snapshot:a,view,update:updateView,compare:()=>{
+                  o(false);
+                  i(n.current.snapshot());
+                  setComparison({log:exerciseLog.current,ticks:n.current.ticks||300,preview:!n.current.ticks});
+                }}),
+                comparison && el(CompareDialog,{job:comparison,close:()=>setComparison(null)}),
                 (0, d.jsxs)("section", {
                   className: "tools-section",
                   children: [

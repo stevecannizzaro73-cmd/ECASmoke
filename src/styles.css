@@ -2936,3 +2936,13 @@ button:disabled {
 .climates button { background:var(--surface); padding:6px; border-radius:5px; flex:auto; justify-content:center; }
 .climates button:hover { color:var(--red); }
 .stack-card p { font-weight:700; margin:7px 0; color:var(--flow); }
+.compare-dialog { width:min(640px,94vw); max-height:84vh; padding:20px; color:var(--ink); border:1px solid var(--border); border-radius:14px; }
+.compare-dialog::backdrop { background:#10131b66; }
+.compare-dialog header { display:flex; align-items:center; justify-content:space-between; }
+.compare-dialog p { color:var(--muted); line-height:1.5; padding:10px 0; }
+.compare-dialog table { width:100%; border-collapse:collapse; font-size:var(--type-body); }
+.compare-dialog th,.compare-dialog td { text-align:right; padding:7px; border-bottom:1px solid var(--border); font-variant-numeric:tabular-nums; }
+.compare-dialog th:first-child { text-align:left; }
+.compare-dialog thead { position:sticky; top:-20px; background:var(--surface); }
+.compare-dialog tbody th { font-weight:500; }
+.compare-dialog td { white-space:nowrap; }
