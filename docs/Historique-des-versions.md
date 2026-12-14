@@ -23,6 +23,19 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - **v0.20.1** — Les caves communicantes et leurs couloirs apparaissent en un ensemble dans la coupe. La concentration est calculée sur la masse et le volume totaux.
 - **v0.20.2** — La pose de stop-fumée est retirée de la porte de garage au R-1 du scénario 08.
 - **v0.20.3** — Harmonisation des tailles de police, dont les titres **Fiche pédagogique**, **Chronologie des mesures** et **Bilan CO · Multigaz** dans l’inspecteur.
+- **v0.20.4** — La touche **Suppr** retire l’équipement sélectionné comme la corbeille. Les flèches des sauts-de-loup et des exutoires suivent le sens du débit net. Un saut-de-loup en façade peut capter le jet d’un ventilateur orienté vers lui.
+- **v0.20.5** — L’aide développe le sigle CFD en *Computational Fluid Dynamics*.
+- **v0.20.6** — Au R-1 du scénario 08, les portes d’accès aux caves A et B font face aux portes côté parking. Les cages d’escalier des scénarios 02 à 05 disposent d’une fenêtre extérieure au R+1 et au R+2, fermée au départ.
+- **v0.20.7** — Les portes d’ascenseur et du monte-voitures utilisent uniquement les états **Ouvert** et **Fermé**. Les ouvertures partielles enregistrées auparavant deviennent des ouvertures complètes à l’import.
+- **v0.21.0** — Les ouvrants extérieurs affichent des panaches dans tous les scénarios lorsqu’ils laissent sortir de la fumée. Leur opacité suit la concentration calculée et leur trajectoire tient compte du vent. L’inspecteur indique la concentration de la fumée sortante.
+- **v0.21.1** — Dans toutes les situations des scénarios 02 à 05, le mur et la porte entre le séjour et la cuisine de l’appartement B sont retirés à chaque étage. Les deux espaces forment un volume commun de 31,2 m² pour le calcul des fumées.
+- **v0.21.2** — Le menu **Niveau affiché** présente les étages du plus haut au plus bas, avec les sous-sols en fin de liste.
+- **v0.21.3** — Suppression du repère « 01 » à côté du titre **Préparer la situation**.
+- **v0.21.4** — Le panneau de gauche prend le titre **Préparer l’exercice**.
+- **v0.22.0** — Les panneaux de préparation et d’inspection se replient indépendamment pour agrandir le plan. Leur largeur s’adapte aux fenêtres étroites et les bandeaux s’affinent sur les fenêtres peu hautes. Le choix du niveau reste accessible au-dessus du plan lorsque le panneau de préparation est replié.
+- **v0.22.1** — Les coupes des scénarios 02 à 05 placent toutes les pièces de l’appartement A, dont sa salle d’eau, à gauche de la cage d’escalier. Dans le scénario 08, les volumes des bâtiments A et B restent chacun de leur côté. La coupe reprend le nom Attique et affiche la légende des échanges lorsqu’une liaison verticale est présente.
+- **v0.22.2** — L’encadré pédagogique sous le plan est retiré. L’avertissement et les hypothèses de simulation figurent dans **Aide → Limites du modèle**.
+- **v0.22.3** — La simulation et la légende occupent moins de hauteur sur les petites fenêtres. Le cadrage de référence du plan est agrandi et s’affiche à **100 %**.
 
 ## Récupération de la v0.20.3
 

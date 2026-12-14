@@ -4,11 +4,9 @@ Simulateur pédagogique de ventilation pour les sapeurs-pompiers. Les sources de
 
 ## Ouvrir l’application
 
-Ouvre [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) dans un navigateur. Le fichier peut être copié seul sur un autre ordinateur et ouvert hors ligne.
+Depuis la racine du dépôt, lance `python3 scripts/build.py` pour générer le HTML de la version courante et les deux documents dans `dist/`. La commande utilise uniquement la bibliothèque standard de Python 3. Le HTML peut être copié seul sur un autre ordinateur et ouvert hors ligne.
 
-Depuis la racine du dépôt, lance `python3 scripts/build.py` pour générer le HTML versionné et les deux documents dans `dist/`. La commande utilise uniquement la bibliothèque standard de Python 3.
-
-Pour vérifier la restauration, lance `cmp dist/ECASMOKE-v0.20.3.html ECASMOKE-v0.20.3.html` après la génération. Le fichier généré correspond à l’export fourni à l’octet près.
+Le fichier [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) conserve l’export autonome utilisé pour restaurer les sources.
 
 [Mode d’emploi](docs/Mode-emploi.md) · [Historique des versions](docs/Historique-des-versions.md)
 
@@ -20,6 +18,8 @@ Pour vérifier la restauration, lance `cmp dist/ECASMOKE-v0.20.3.html ECASMOKE-v
 - `src/app.js` contient le JavaScript récupéré et remis en forme, avec React embarqué. Les noms issus de la minification subsistent dans le code récupéré.
 
 Après une modification, mets à jour la propriété `version` dans `src/app.js` et l’historique, puis relance la génération. Vérifie dans le navigateur que le scénario s’affiche et que le bouton **Démarrer** fait avancer le temps simulé. Le dernier chiffre correspond à une correction, le chiffre du milieu à une évolution compatible et le premier à une évolution qui rompt la compatibilité. Les fichiers générés dans `dist/` sont ignorés par Git.
+
+La commande `node --test tests/aspiration.test.cjs` vérifie la captation et les bilans de flux, en particulier dans les exercices d’aspiration des 24 situations.
 
 L’export d’origine est conservé dans le premier commit du dépôt, avec ses notices de licence.
 

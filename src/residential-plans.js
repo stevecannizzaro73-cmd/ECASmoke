@@ -117,6 +117,7 @@ const residentialPlans = (() => {
   }
 
   function ferrajoBasement() {
+    const accessY = { A: 463, B: 371 };
     const rooms = [
       box("parking","Parking commun",550,100,1134,721,"parking",{
         bays: [
@@ -151,18 +152,19 @@ const residentialPlans = (() => {
       }),
     ];
     const openings = [
-      door("parking-A","Porte parking vers A","parking","A-stair",550,463,26),
-      door("parking-B","Porte parking vers B","parking","B-stair",1134,371,26),
+      door("parking-A","Porte parking vers A","parking","A-stair",550,accessY.A,26),
+      door("parking-B","Porte parking vers B","parking","B-stair",1134,accessY.B,26),
       liftDoor("parking-ramp","Porte de garage · rampe","parking","ramp",1134,673,84,
         { fraction:1 }),
       door("ramp-out","Air extérieur",null,"ramp",1260,673,88,
         { kind:"ramp", fraction:1, permanentlyOpen:true }),
       liftDoor("A-lift-door","A · Porte d’ascenseur","A-stair","A-lift",447,444,27),
       liftDoor("B-lift-door","B · Porte d’ascenseur","B-stair","B-lift",1161,355,27),
-      door("A-cellar-door","A · Accès aux caves","A-stair","A-corridor",418,367,23),
+      door("A-cellar-door","A · Accès aux caves","A-stair","A-corridor",418,accessY.A,23),
       door("A-laundry-door","A · Accès buanderie","A-corridor","A-laundry",396,477,24),
       door("A-common-door","A · Accès au local commun","A-stair","A-common",490,477,25),
       door("B-laundry-door","B · Accès buanderie","B-stair","B-laundry",1201,389,25),
+      door("B-cellar-door","B · Accès aux caves","B-stair","B-corridor",1263,accessY.B,23),
       door("B-tech-door","B · Porte de la chaufferie","B-corridor","B-boiler",1263,238,25),
       door("B-exterior","B · Sortie extérieure des caves","B-corridor",null,1284,100,24),
       door("B-boiler-exterior","B · Sortie extérieure chaufferie","B-boiler",null,1229,100,24),
