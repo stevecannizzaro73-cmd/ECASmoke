@@ -15033,13 +15033,13 @@ Error generating stack: ` +
           active: !0,
         },
       ],
-      environment: { temperatureC: 20, windMPS: 0, windAngle: 0 },
+      environment: { temperatureC: 15, indoorC: 20, stack: true, discharge: 0.62, windMPS: 0, windAngle: 0 },
     };
   }
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.22.3",
+    version: "0.23.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15148,7 +15148,7 @@ Error generating stack: ` +
     building: { name: t, rooms: [], walls: [], openings: [] },
     fans: [],
     fires: [],
-    environment: { temperatureC: 20, windMPS: 0, windAngle: 0 },
+    environment: { temperatureC: 15, indoorC: 20, stack: true, discharge: 0.62, windMPS: 0, windAngle: 0 },
   });
   function Ue(t, e, n, l, a, i, u) {
     t.building.walls.push({
@@ -17043,6 +17043,43 @@ Error generating stack: ` +
     };
   const MAX_SCENARIO_NAME_LENGTH = 160;
   const MAX_SCENARIO_OBJECTIVE_LENGTH = 1000;
+  const viewDefaults = {
+    mode: "plan", orientation: "auto", position: 0.5, split: 0.6,
+    smoke: true, particles: true, fresh: true, hot: true, pressures: false,
+    temperatures: true, rates: true, names: true, line: true, neutral: true,
+    numbers: true, grid: false, flows: true, table: false,
+  };
+  function readView(saved) {
+    const result = { ...viewDefaults };
+    for (const key of Object.keys(result)) {
+      if (typeof result[key] === "boolean" && typeof saved?.[key] === "boolean") result[key] = saved[key];
+    }
+    if (["plan", "section", "both"].includes(saved?.mode)) result.mode = saved.mode;
+    if (["auto", "long", "cross"].includes(saved?.orientation)) result.orientation = saved.orientation;
+    if (Number.isFinite(saved?.position)) result.position = Li(saved.position, 0, 1);
+    if (Number.isFinite(saved?.split)) result.split = Li(saved.split, 0.25, 0.75);
+    return result;
+  }
+  const roomBase = room => room.elevation ?? R(room) * 3;
+  function levelHeightRange(building, level) {
+    const rooms = building.rooms.filter(room => R(room) === level);
+    const next = Math.min(...building.rooms.filter(room => R(room) > level).map(roomBase));
+    const min = Math.max(1, ...building.openings.filter(opening => R(opening) === level &&
+      !nl(opening)).map(opening => opening.sill + opening.height));
+    const max = Math.min(10, next - Math.max(...rooms.map(roomBase)));
+    return { min: Math.ceil((min - 1e-8) * 100) / 100, max: Math.floor((max + 1e-8) * 100) / 100 };
+  }
+  function resizeLevel(building, level, height) {
+    const { min, max } = levelHeightRange(building, level);
+    if (!Number.isFinite(height) || height < min || height > max) return;
+    for (const room of building.rooms) if (R(room) === level) room.height = height;
+    for (const vent of building.openings) {
+      if (R(vent) === level && vent.kind === "roof") {
+        vent.sill = Math.max(0, height - vent.height);
+        vent.rise = height / 2;
+      }
+    }
+  }
   function Ho(t) {
     if (t.length > 1e6)
       throw new Error("Fichier trop volumineux (1 Mo maximum).");
@@ -17104,7 +17141,9 @@ Error generating stack: ` +
           h.add(s));
       };
     for (let s of f.rooms) {
-      (l(s, "pièce"),
+      l(s, "pièce");
+      s.height ??= 2.5;
+      (
         r(s.id),
         a(s.name, "nom de pièce"),
         u(s, "position de pièce"),
@@ -17395,8 +17434,15 @@ Error generating stack: ` +
         if (!detectorThresholdOrderIsValid(gas, alarm.direction, alarm.a1, alarm.a2)) n("ordre des seuils A1 et A2");
       }
     }
+    l(e.environment, "conditions extérieures");
+    e.environment.indoorC ??= Li(e.environment.temperatureC, 0, 40);
+    e.environment.stack ??= true;
+    e.environment.discharge ??= 0.62;
+    e.view = readView(e.view);
     return (
-      l(e.environment, "conditions extérieures"),
+      i(e.environment.indoorC, 0, 40, "température intérieure initiale"),
+      i(e.environment.discharge, 0.1, 1, "coefficient de décharge"),
+      typeof e.environment.stack !== "boolean" && n("effet de cheminée"),
       i(e.environment.temperatureC, -20, 45, "température extérieure"),
       i(e.environment.windMPS, 0, 20, "vitesse du vent"),
       i(e.environment.windAngle, 0, 360, "direction du vent"),
@@ -20092,50 +20138,10 @@ Error generating stack: ` +
     return updated.length <= maxLength ? updated : label;
   }
 
-  function normalizeImportedCeilingHeights(scenario, preset) {
-    if (scenario.thermalStudy) return;
-    const { rooms, openings } = scenario.building;
-    const parkingFloors = new Set(rooms.filter(room => room.role === "parking" && R(room) < 0).map(R));
-    const housingPreset = preset?.id === "apartment" || preset?.id.startsWith("housing-");
-    const parkingPreset = preset?.id.startsWith("parking-");
-    const previousHeights = new Map();
-    for (const room of rooms) {
-      const floor = R(room);
-      const housing = housingPreset || room.role === "apartment" ||
-        (scenario.residentialPlan === "ferrajo" && floor >= 0) ||
-        (scenario.residentialPlan === "moliere" && floor > 0);
-      const undergroundParking = floor < 0 && (parkingPreset || room.role === "parking" ||
-        (scenario.residentialPlan && parkingFloors.has(floor)));
-      const height = undergroundParking ? UNDERGROUND_PARKING_CEILING_HEIGHT_M
-        : housing ? APARTMENT_CEILING_HEIGHT_M : room.height;
-      if (height === room.height) continue;
-      previousHeights.set(room.id, room.height);
-      room.height = height;
-    }
-    if (!previousHeights.size) return;
-
-    const ceilingByRoom = new Map(rooms.map(room => [room.id, room.height]));
-    for (const opening of openings) {
-      if (!previousHeights.has(opening.a) && !previousHeights.has(opening.b)) continue;
-      if (opening.kind === "vertical" || opening.kind === "lightwell") continue;
-      const ceiling = Math.min(ceilingByRoom.get(opening.a) ?? Infinity, ceilingByRoom.get(opening.b) ?? Infinity);
-      const previousCeiling = previousHeights.get(opening.a);
-      if (opening.kind === "roof" && Math.abs(opening.sill + opening.height - previousCeiling) < 1e-7) {
-        opening.sill = Math.max(0, ceiling - opening.height);
-        if (opening.rise === previousCeiling / 2) opening.rise = ceiling / 2;
-      }
-      // An older wall opening may have been sized for a taller room.
-      if (opening.sill + opening.height > ceiling) {
-        opening.sill = Math.min(opening.sill, ceiling - 0.1);
-        opening.height = Math.max(0.1, ceiling - opening.sill);
-      }
-    }
-  }
-
   function loadScenarioForLibrary(json) {
     const scenario = Ho(json);
     const preset = startingPresetFor(scenario) ?? presetById(legacyExercisePresets.get(scenario.name));
-    normalizeImportedCeilingHeights(scenario, preset);
+
     if (scenario.residentialPlan) {
       restoreResidentialLayout(scenario);
     } else {
@@ -21069,12 +21075,13 @@ Error generating stack: ` +
         return t.thermalStudy ?? preset?.id ?? "";
       }),
       [c, p] = (0, tt.useState)("batfan"),
-      [sectionVisible, setSectionVisible] = (0, tt.useState)(false),
+      [view, setView] = (0, tt.useState)(() => readView(t.view)),
+      updateView = changes => setView(previous => ({ ...previous, ...changes })),
+      sectionVisible = view.mode !== "plan",
+      setSectionVisible = visible => updateView({ mode: visible ? "both" : "plan" }),
       [preparationCollapsed, setPreparationCollapsed] = (0, tt.useState)(false),
       [inspectorCollapsed, setInspectorCollapsed] = (0, tt.useState)(false),
-      [w, O] = (0, tt.useState)(!0),
-      [x, A] = (0, tt.useState)(!0),
-      [gridVisible, setGridVisible] = (0, tt.useState)(false),
+      w = view.smoke, x = view.flows, gridVisible = view.grid,
       [U, q] = (0, tt.useState)(null),
       [X, k] = (0, tt.useState)("use"),
       [L, et] = (0, tt.useState)(""),
@@ -21206,12 +21213,12 @@ Error generating stack: ` +
         g({ type: "room", id });
       },
       resetPlanView = () => {
-        setSectionVisible(false);
-        setGridVisible(false);
+        setView(readView());
         setPlanViewRevision(revision => revision + 1);
       },
       openScenario = (scenario, presetId, initial = scenario) => {
-        resetPlanView();
+        setPlanViewRevision(revision => revision + 1);
+        setView(readView(scenario.view));
         v(presetId);
         l.current = tn(initial);
         Xi(scenario);
@@ -21266,7 +21273,7 @@ Error generating stack: ` +
         ) * 3600,
       uh = () => {
         try {
-          let y = X1(t);
+          let y = X1({ ...t, view });
           F1(`ECASMOKE-v${en}-scenario.json`, y);
           try {
             (localStorage.setItem(I1, y),
@@ -21963,7 +21970,7 @@ Error generating stack: ` +
                     (0, d.jsx)("button", {
                       className: "button",
                       "aria-pressed": sectionVisible,
-                      onClick: () => setSectionVisible(visible => !visible),
+                      onClick: () => setSectionVisible(!sectionVisible),
                       children: "Coupe",
                     }),
                   ],
@@ -22122,7 +22129,7 @@ Error generating stack: ` +
                           "aria-label": "Fumées",
                           title: "Afficher ou masquer les fumées",
                           "aria-pressed": w,
-                          onClick: () => O((y) => !y),
+                          onClick: () => updateView({ smoke: !w }),
                           children: [
                             (0, d.jsx)(G, { name: "cloud", size: 17 }),
                             (0, d.jsx)("span", { children: "Fumées" }),
@@ -22133,7 +22140,7 @@ Error generating stack: ` +
                           "aria-label": "Flux",
                           title: "Afficher ou masquer les flux",
                           "aria-pressed": x,
-                          onClick: () => A((y) => !y),
+                          onClick: () => updateView({ flows: !x }),
                           children: [
                             (0, d.jsx)(G, { name: "wind", size: 17 }),
                             (0, d.jsx)("span", { children: "Flux" }),
@@ -22144,7 +22151,7 @@ Error generating stack: ` +
                           "aria-pressed": gridVisible,
                           "aria-label": "Grille",
                           title: "Afficher ou masquer la grille",
-                          onClick: () => setGridVisible(visible => !visible),
+                          onClick: () => updateView({ grid: !gridVisible }),
                           children: [
                             (0, d.jsx)(G, { name: "grid", size: 17 }),
                             (0, d.jsx)("span", { children: "Grille" }),
