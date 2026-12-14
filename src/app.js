@@ -21189,6 +21189,7 @@ Error generating stack: ` +
     const { scenario, snapshot, view, update, floor, selected, hovered, onHover, onRoom, onFloor, onItem } = props;
     const geometry = tt.useMemo(() => sectionGeometry(scenario, view), [scenario,view.orientation,view.position]);
     const { levels, boxes, width, height } = geometry;
+    const flowById = new Map(snapshot.flows.map(flow=>[flow.id,flow]));
     const [zoom, setZoom] = tt.useState(1), stage = tt.useRef(null), drag = tt.useRef(null);
     const [size, setSize] = tt.useState({ w: 500, h: 460 });
     tt.useLayoutEffect(() => {
@@ -21198,7 +21199,7 @@ Error generating stack: ` +
       return () => resize.disconnect();
     }, [view.table]);
     const fit = Math.min(size.w / (width+120), size.h / height);
-    const factor = Math.max(.44,fit) * zoom;
+    const factor = Math.max(.54,fit) * zoom;
     const center = () => {
       const node = stage.current;
       if (node) node.scrollTo((node.scrollWidth-node.clientWidth)/2,(node.scrollHeight-node.clientHeight)/2);
@@ -21249,7 +21250,7 @@ Error generating stack: ` +
         el("div",{className:"cut-options"},...Object.entries(sectionOptions).map(([key,label])=>
           el("label",{key},el("input",{type:"checkbox",checked:view[key],onChange:event=>update({[key]:event.target.checked})}),label)))),
       !view.table && control("Réduire la coupe","−",()=>setZoom(Math.max(.35,zoom/1.25))),
-      !view.table && control("Recentrer la coupe","⊙",()=>{setZoom(Math.min(1,fit/.44));center();}),
+      !view.table && control("Recentrer la coupe","⊙",()=>{setZoom(Math.min(1,fit/.54));center();}),
       !view.table && control("Agrandir la coupe","+",()=>setZoom(Math.min(5,zoom*1.25))));
     return el("section",{className:"vertical-cut","aria-label":"Coupe verticale"},toolbar,
       view.table ? el(BuildingSection,{...props,selectedRoomId:selected.type==="room"?selected.id:undefined}) :
@@ -21264,6 +21265,7 @@ Error generating stack: ` +
           }
         },onPointerUp:()=>drag.current=null,onPointerCancel:()=>drag.current=null},
         el("svg",{viewBox:"0 0 "+(width+120)+" "+height,width:(width+120)*factor,height:height*factor},
+          el("text",{x:75+width/2,y:14,className:"cut-detail"},"Toiture"),
           ...levels.map(({level,top,bottom})=>el("g",{key:level,...hit("floor",level,"Afficher "+Xt(level),()=>onFloor(level))},
             el("rect",{x:4,y:top-5,width:width+86,height:bottom-top+10,rx:5,fill:level===floor?"#ecf5fc":"transparent",
               stroke:level===floor?"var(--flow)":"none",strokeWidth:2}),
@@ -21271,7 +21273,8 @@ Error generating stack: ` +
           ...boxes.map(roomShape),
           ...boxes.map(({x,y,w,h},index)=>el("path",{key:index,d:"M"+x+" "+y+" h"+w+" M"+x+" "+(y+h)+" h"+w,
             stroke:"#48494c",strokeWidth:6,pointerEvents:"none"})),
-          ...boxes.flatMap(box=>sectionFixtures(box,geometry,props,hit)))),
+          neutralLines(geometry,props),
+          ...boxes.flatMap(box=>sectionFixtures(box,geometry,{...props,flowById},hit)))),
       !view.table && el("div",{className:"cut-caption"},
         view.orientation !== "auto" && el("input",{type:"range",min:0,max:1000,value:view.position*1000,
           "aria-label":"Position de la coupe",onChange:event=>update({position:+event.target.value/1000})}),
@@ -21298,6 +21301,7 @@ Error generating stack: ` +
       const group = overhead?roof:side;
       const cx=x+w*(group.indexOf(port)+1)/(group.length+1);
       const cy=overhead ? y : y+h;
+      const airflow=sectionAir(box,geometry,props,port,cx,cy,overhead);
       const color=port.fraction>0 ? "var(--natural-flow)" : "var(--red)";
       const label=port.name+" · "+(port.fraction>0?"ouvert":"fermé");
       const size=Math.min(22,w/(group.length+1)*.85);
@@ -21308,10 +21312,11 @@ Error generating stack: ` +
         el("path",{d:"M"+(cx-size/2)+" "+cy+" h"+size,stroke:color,strokeWidth:4}),
         !overhead && el("rect",{x:cx-size*.3,y:cy-(port.kind==="window"?18:22),width:size*.6,
           height:port.kind==="window"?12:22,fill:"white",stroke:color,strokeWidth:2})));
+      marks.push(airflow);
     }
     items.forEach(({type,item},i)=>{
       const name = {fan:"Ventilateur",fire:"Foyer",detector:"Multigaz"}[type];
-      const active=item.active && (type!=="fire" || props.snapshot.time>=item.delay);
+      const active=item.active && (type!=="fire" || props.snapshot.combustion.fires[item.id]?.powerKW>0);
       marks.push(el("g",{key:item.id,...hit(type,item.id,name,()=>props.onItem(type,item)),
         transform:"translate("+(x+w*(i+1)/(items.length+1))+" "+(y+18)+")"},
         el("title",null,name),el("circle",{r:13,fill:"white",stroke:current(item.id)?"var(--red)":"#aaa",strokeWidth:2}),
@@ -21379,6 +21384,55 @@ Error generating stack: ` +
           update({split:Li(view.split+(event.key==="ArrowLeft"?-.05:.05),.25,.75)});
         }
       },onDoubleClick:()=>update({split:.6})});
+  }
+
+  function sectionAir(box,geometry,props,port,cx,cy,overhead) {
+    const {snapshot,view,scenario}=props;
+    if (!view.flows) return null;
+    const flow=props.flowById.get(port.id);
+    if(!flow)return null;
+    const {byRoom}=geometry;
+    const a=byRoom.get(port.a), b=byRoom.get(port.b);
+    const vertical=port.kind==="vertical";
+    const sense=vertical ? (a && b ? Math.sign(a.y-b.y) : 1) : (a?1:-1);
+    const both=flow.actualAB>.005 && flow.actualBA>.005;
+    const directions=[[port.a,flow.actualAB,1],[port.b,flow.actualBA,-1]];
+    return el("g",{key:"air-"+port.id,pointerEvents:"none"},
+      ...directions.map(([source,rate,sign])=>{
+        if(rate<=.005)return null;
+        const data=snapshot.rooms[source];
+        const hot=data && (data.concentration>.0001 || data.temperatureC>scenario.environment.indoorC+2);
+        if(hot?!view.hot:!view.fresh)return null;
+        const tint=hot?"#d56319":"var(--flow)";
+        const gain=Math.min(1,Math.sqrt(rate/5));
+        const len=18+gain*33, stroke=2+gain*4;
+        const dir=sign*sense;
+        // Outside is above for roof vents and below for projected facade ports.
+        const horizontal=!!(a&&b&&!vertical);
+        const angle=horizontal?(b.x>a.x?90:-90)*sign:dir*(overhead?1:-1)>0?0:180;
+        const x=cx+(both?sign*6:0), y=cy-(horizontal?12:0);
+        const label=view.numbers && view.rates && (vertical || (!both && box.w>150 && box.ports.length<4));
+        const offset=(snapshot.time*(16+gain*38))%12;
+        return el("g",{key:sign,"data-flow":port.id,transform:"translate("+x+" "+y+")"},
+          el("g",{transform:"rotate("+angle+")"},
+            el("path",{d:"M0 "+len/2+" V"+(-len/2+4),stroke:"white",strokeWidth:stroke+3}),
+            el("path",{d:"M0 "+len/2+" V"+(-len/2+4),stroke:tint,strokeWidth:stroke,strokeLinecap:"round",
+              strokeDasharray:view.particles?"6 6":undefined,strokeDashoffset:-offset}),
+            el("path",{d:"M0 "+(-len/2-4)+" l-7 12 h14 Z",fill:tint,stroke:"white",strokeWidth:1})),
+          label && el("text",{x:box.w>190?62:0,y:box.w>190?4:20,className:"cut-detail",fill:tint},yt(rate,2)+" m³/s"));
+      }));
+  }
+  function neutralLines(geometry,props) {
+    if(!props.view.neutral)return null;
+    return props.snapshot.stack.columns.flatMap((column,i)=>column.roots.map(({id,z},j)=>{
+      const box=geometry.byRoom.get(id);
+      if(!box)return null;
+      const y=geometry.altitude(z), x=box.x+box.w/2;
+      const span=Math.min(box.w/2+16,geometry.width/2);
+      return el("g",{key:i+"-"+j,pointerEvents:"none"},
+        el("path",{d:"M"+(x-span)+" "+y+" h"+(span*2),stroke:"#55575a",strokeWidth:2,strokeDasharray:"7 4"}),
+        el("text",{x:x+span*.5,y:y-6,className:"cut-detail"},"Neutre"+(props.view.numbers?" "+yt(z,2)+" m":"")));
+    }));
   }
 
   function P1() {
