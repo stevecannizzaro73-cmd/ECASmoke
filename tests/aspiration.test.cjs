@@ -30,6 +30,7 @@ function alignFan(scenario, opening, distance = 1.5) {
 }
 
 function checkAirBalance(reading) {
+  assert.equal(reading.converged, true);
   const total = reading.flows.filter(flow => flow.a === null || flow.b === null)
     .reduce((sum, flow) => sum + outward(flow), 0);
   assert.ok(Math.abs(total) < 1e-7, 'outside inflows and outflows balance');
@@ -83,6 +84,8 @@ test('extraction admits air through other open doors, windows, and roof vents', 
     for (const opening of openings.values())
       if (['door', 'window', 'roof'].includes(opening.kind)) opening.fraction = 1;
     alignFan(scenario, openings.get(exhaustId));
+    // Isolate mechanical extraction from the independent buoyancy contribution.
+    scenario.environment.indoorC = scenario.environment.temperatureC;
 
     const engine = new Engine(scenario);
     const reading = engine.snapshot();
@@ -113,6 +116,7 @@ test('every starting situation has balanced flows in its initial and extraction 
       const exterior = scenario.building.openings.filter(opening => opening.a === null || opening.b === null);
       for (const opening of scenario.building.openings) opening.fraction = 1;
       scenario.environment.windMPS = 0;
+      scenario.environment.indoorC = scenario.environment.temperatureC;
       const exhaust = exterior.find(opening => {
         if (!['door', 'ramp', 'window'].includes(opening.kind) && !(opening.kind === 'lightwell' && opening.wallId))
           return false;

@@ -16235,7 +16235,7 @@ Error generating stack: ` +
                   className: "section-column",
                   children: links.map(({ opening, name }) => {
                     const flow = flowById.get(opening.id);
-                    const net = flow?.net ?? 0;
+                    const net = flow?.actualNet ?? 0;
                     const exchange = flow?.exchange ?? 0;
                     const direction = Math.abs(net) > 0.005 ? (net > 0 ? "↑" : "↓") : "↕";
                     const value = Math.round((Math.abs(net) + exchange) * 3600);
@@ -16355,11 +16355,15 @@ Error generating stack: ` +
   }
   var Ks = 9.81,
     G1 = 0.62,
-    Js = 1e-4,
-    L1 = (t, e) =>
-      (Math.sign(t) * (Math.sqrt(Math.abs(t) + Js) - Math.sqrt(Js))) /
-      Math.sqrt(e),
-    kb = (t, e) => 1 / (2 * Math.sqrt(e) * Math.sqrt(Math.abs(t) + Js));
+    Js = 1e-4;
+  const airDensity = celsius => 101325 / (287.05 * (273.15 + celsius));
+  const pressureDrop = (edge, pressures) =>
+    (pressures[edge.a]??0) - (pressures[edge.b]??0) + edge.source;
+  function edgeRate(edge, dp, derivative=false) {
+    const square = dp*dp + Js*Js;
+    const gain = (dp>=0?edge.kA:edge.kB) / Math.sqrt(Math.sqrt(square));
+    return derivative ? gain*(1-.5*dp*dp/square) : gain*dp;
+  }
   function Kb(t, e) {
     let n = t.map((i, u) => [...i, e[u]]),
       l = e.length;
@@ -16408,72 +16412,57 @@ Error generating stack: ` +
         }))
         .filter((v) => v.a !== v.b),
       h = [...t.building.openings, ...f],
-      r = h.flatMap((v) => {
-        const fraction = isPermanentlyOpen(v) ? 1 : v.fraction;
-        const porosity = v.kind === "partition" ? v.porosity : 1;
-        let c =
-          (v.width * v.height * fraction * porosity + v.leakageArea) *
-          (1 - (v.smokeStop ?? 0));
-        if (c <= 0) return [];
-        let p = a(v.a),
-          b = a(v.b),
-          z = p < 0 ? i : e[p],
-          w = b < 0 ? i : e[b],
-          O = v.sill + v.height / 2 - 1.3,
-          x = (1.2 * Ks * O * (z - w)) / (i + 273.15);
-        if (p < 0 || b < 0) {
-          let L = -(p >= 0 ? 1 : -1) * (u.x * v.normal.x + u.y * v.normal.y),
-            et = L >= 0 ? 0.6 * L ** 2 : -0.3 * L ** 2,
-            It = 0.5 * 1.2 * t.environment.windMPS ** 2 * et;
-          x += p < 0 ? It : -It;
+      outdoor = airDensity(i),
+      density = l.map((room,index)=>airDensity(e[index])),
+      centre = l.map(room=>roomBase(room)+room.height/2),
+      gradient = density.map(rho=>t.environment.stack===false?0:Ks*(outdoor-rho)),
+      cd = t.environment.discharge ?? G1,
+      r = h.flatMap(port => {
+        const fraction = isPermanentlyOpen(port) ? 1 : port.fraction;
+        const area = (port.width * port.height * fraction * (port.kind==="partition"?port.porosity:1)
+          + port.leakageArea) * (1-(port.smokeStop ?? 0));
+        if (!(area>0 && Number.isFinite(area))) return [];
+        const from = a(port.a), to = a(port.b);
+        const room = l[from] ?? l[to];
+        if (!room || from===to) return [];
+        const duct = f.includes(port);
+        const captures = o.filter(item=>item.openingId===port.id);
+        const free = captures.reduce((sum,item)=>sum+item.freeFlow,0);
+        const head = free>0 ? captures.reduce((sum,item)=>sum+item.sign*item.head*item.freeFlow,0)/free : 0;
+        if (duct && !head) return [];
+        let wind = 0;
+        if (!duct && (from<0 || to<0)) {
+          const facing = -(from>=0 ? 1 : -1)*(u.x*port.normal.x+u.y*port.normal.y);
+          const cp = (facing>=0?.6:-.3)*facing**2;
+          wind = (from<0?1:-1)*.5*outdoor*t.environment.windMPS**2*cp;
         }
-        let A = (1.2 / (2 * G1 ** 2 * c ** 2)) * (v.lossFactor ?? 1),
-          E = t.fans.find((k) => `duct-${k.id}` === v.id);
-        if (nl(v)) {
-          let k = l[p],
-            L = l[b],
-            et = k ? (k.elevation ?? R(k) * 3) + k.height / 2 : 0,
-            It = L
-              ? (L.elevation ?? R(L) * 3) + L.height / 2
-              : et + (v.rise ?? 1.3);
-          x = (1.2 * Ks * (It - et) * ((z + w) / 2 - i)) / (i + 273.15);
-        }
-        // Ideal sleeves add no pressure loss. The fan curve is added below.
-        if (E?.duct) { A = 0; x = 0; }
-        let _ = 0,
-          U = o.filter((k) => k.openingId === v.id),
-          q = U.reduce((k, L) => k + L.freeFlow, 0);
-        (q > 0 &&
-          ((_ = U.reduce((k, L) => k + L.sign * L.head * L.freeFlow, 0) / q),
-          (A += Math.abs(_) / q ** 2)),
-          (x += _));
-        if (E?.duct && !(A > 0 && Number.isFinite(A))) return [];
-        let X = E
-          ? 0
-          : 0.22 *
-            G1 *
-            c *
-            Math.sqrt((Ks * v.height * Math.abs(z - w)) / (i + 273.15));
-        return [
-          {
-            id: v.id,
-            a: p,
-            b,
-            source: x,
-            resistance: A,
-            exchange: X,
-            fanHead: _,
-          },
-        ];
+        const count = !nl(port) && port.height>=.6 && fraction>0 &&
+          Math.abs((gradient[from]??0)-(gradient[to]??0))>1e-10 ? 8 : 1;
+        const resistance = rho => (duct?0:rho*(port.lossFactor??1)/(2*(cd*area)**2)) +
+          (head ? Math.abs(head)/free**2 : 0);
+        const rhoA=density[from]??outdoor, rhoB=density[to]??outdoor;
+        const kA=1/(count*Math.sqrt(resistance(rhoA))), kB=1/(count*Math.sqrt(resistance(rhoB)));
+        if (!Number.isFinite(kA+kB)) return [];
+        return Array.from({length:count},(_,index)=>{
+          let z = roomBase(room)+port.sill+port.height*(index+.5)/count;
+          if (port.kind==="vertical") z = from>=0 && to>=0 ? (centre[from]+centre[to])/2 : centre[from]??centre[to];
+          if (port.kind==="roof") z = roomBase(room)+room.height;
+          if (port.kind==="lightwell") z = roomBase(room)+room.height/2+(port.rise??room.height/2);
+          const thermal = (from<0?0:gradient[from]*(z-centre[from])) -
+            (to<0?0:gradient[to]*(z-centre[to]));
+          return { id:port.id,a:from,b:to,z,source:thermal+wind+head,fanHead:head,
+            rhoA,rhoB,kA:kA*rhoA/AIR_DENSITY_KG_M3,kB:kB*rhoB/AIR_DENSITY_KG_M3 };
+        });
       }),
       s = l.length,
       m = new Set(),
       g = new Set(),
       mechanicallyVentilated = new Set();
     const edgesByRoom = l.map(() => []);
-    const edgeById = new Map();
+    const edgeById = new Map(), connected = new Set();
     for (const edge of r) {
-      edgeById.set(edge.id, edge);
+      if (!edgeById.has(edge.id)) edgeById.set(edge.id, []);
+      edgeById.get(edge.id).push(edge);
       if (edge.a >= 0) edgesByRoom[edge.a].push(edge);
       if (edge.b >= 0) edgesByRoom[edge.b].push(edge);
     }
@@ -16494,20 +16483,18 @@ Error generating stack: ` +
           }
         }
       }
-      b || m.add(p[0]);
+      if (b) p.forEach(index=>connected.add(index));
+      else m.add(p[0]);
       if (hasFanPressure) p.forEach((room) => mechanicallyVentilated.add(room));
     }
     // Rooms with no conducting opening have no pressure equation to solve.
     const pressureRooms = edgesByRoom.flatMap((edges, index) => edges.length ? [index] : []);
     const pressureIndex = new Map(pressureRooms.map((room, index) => [room, index]));
-    let S = l.map((v, c) => n[c] ?? 0),
+    let S = l.map((v, c) => !m.has(c) && Number.isFinite(n[c]) ? n[c] : 0),
       T = (v) => {
         let c = Array(s).fill(0);
         for (let p of r) {
-          let b = L1(
-            (p.a < 0 ? 0 : v[p.a]) - (p.b < 0 ? 0 : v[p.b]) + p.source,
-            p.resistance,
-          );
+          let b = edgeRate(p,pressureDrop(p,v));
           (p.a >= 0 && (c[p.a] += b), p.b >= 0 && (c[p.b] -= b));
         }
         return c;
@@ -16518,10 +16505,7 @@ Error generating stack: ` +
       const size = pressureRooms.length;
       let p = Array.from({ length: size }, () => Array(size).fill(0));
       for (let x of r) {
-        let A = kb(
-          (x.a < 0 ? 0 : S[x.a]) - (x.b < 0 ? 0 : S[x.b]) + x.source,
-          x.resistance,
-        );
+        let A = edgeRate(x,pressureDrop(x,S),true);
         const a = pressureIndex.get(x.a);
         const b = pressureIndex.get(x.b);
         if (a !== undefined) p[a][a] += A;
@@ -16551,45 +16535,88 @@ Error generating stack: ` +
         if (A <= z * (1 - 0.25 * w) || A < 1e-16) break;
         w /= 2;
       }
+      if (!O.every(Number.isFinite)) break;
       S = O;
     }
-    let C = h.map((v) => {
-      let c = edgeById.get(v.id);
-      if (!c)
-        return {
-          id: v.id,
-          a: v.a,
-          b: v.b,
-          net: 0,
-          ab: 0,
-          ba: 0,
-          exchange: 0,
-          fanHead: 0,
-          mechanical: false,
-        };
-      let p = L1(
-        (c.a < 0 ? 0 : S[c.a]) - (c.b < 0 ? 0 : S[c.b]) + c.source,
-        c.resistance,
-      );
+    const residual = Math.max(...T(S).map(Math.abs));
+    const converged = Number.isFinite(residual) && residual < 1e-6;
+    // Legacy transport uses kg/s divided by the reference density. Actual volumes use upstream density.
+    const flows = h.map(port=>{
+      const edges=edgeById.get(port.id)??[];
+      let ab=0,ba=0,actualAB=0,actualBA=0;
+      for (const edge of edges) {
+        const dp=pressureDrop(edge,S);
+        const q=converged ? edgeRate(edge,dp) : 0;
+        if (q>0) { ab+=q; actualAB+=q*AIR_DENSITY_KG_M3/edge.rhoA; }
+        else { ba-=q; actualBA-=q*AIR_DENSITY_KG_M3/edge.rhoB; }
+      }
+      const first=edges[0];
       return {
-        id: v.id,
-        a: v.a,
-        b: v.b,
-        net: p,
-        ab: Math.max(p, 0) + c.exchange,
-        ba: Math.max(-p, 0) + c.exchange,
-        exchange: c.exchange,
-        fanHead: c.fanHead,
-        mechanical: mechanicallyVentilated.has(c.a) || mechanicallyVentilated.has(c.b),
+        id:port.id,a:port.a,b:port.b,net:ab-ba,ab,ba,exchange:Math.min(ab,ba),
+        actualAB,actualBA,actualNet:actualAB-actualBA,kgS:(ab-ba)*AIR_DENSITY_KG_M3,
+        fanHead:first?.fanHead??0,
+        mechanical:!!first && (mechanicallyVentilated.has(first.a)||mechanicallyVentilated.has(first.b)),
       };
     });
-    return {
-      pressures: S,
-      flows: C,
-      captures: o,
-      residual: Math.max(...T(S).map(Math.abs)),
-    };
+    return { pressures:S,flows,captures:o,residual,converged,gradient,connected };
   }
+  function stackIndicators(scenario, network, temperatures) {
+    const {rooms,openings}=scenario.building;
+    const index=new Map(rooms.map((room,i)=>[room.id,i]));
+    const links=rooms.map(()=>[]);
+    const mid=rooms.map(room=>roomBase(room)+room.height/2);
+    const byId=new Map(network.flows.map(flow=>[flow.id,flow]));
+    for (const port of openings) {
+      if(port.kind!=="vertical" || !(port.fraction>0 || port.leakageArea>0)) continue;
+      const a=index.get(port.a), b=index.get(port.b);
+      if(a===undefined || b===undefined || mid[a]===mid[b])continue;
+      const edge={a,b,port,q:byId.get(port.id).actualNet*Math.sign(mid[b]-mid[a])};
+      links[a].push(edge); links[b].push(edge);
+    }
+    const visited=new Set(), columns=[];
+    const external=scenario.environment.temperatureC;
+    const minZ=Math.min(...rooms.map(roomBase)), maxZ=Math.max(...rooms.map(r=>roomBase(r)+r.height));
+    links.forEach((edges,start)=>{
+      if(!edges.length || visited.has(start))return;
+      const queue=[start], members=[], paths=new Set();
+      while(queue.length){
+        const i=queue.pop();
+        if(visited.has(i))continue;
+        visited.add(i); members.push(i);
+        for(const edge of links[i]){paths.add(edge);queue.push(edge.a===i?edge.b:edge.a);}
+      }
+      members.sort((a,b)=>mid[a]-mid[b]);
+      const bottom=roomBase(rooms[members[0]]), last=rooms[members.at(-1)], top=roomBase(last)+last.height;
+      const mean=members.reduce((sum,i)=>sum+temperatures[i]*roomVolume(rooms[i]),0)/
+        members.reduce((sum,i)=>sum+roomVolume(rooms[i]),0);
+      const theoretical=Ks*(airDensity(external)-airDensity(mean))*(top-bottom);
+      const rates=Array.from(paths,edge=>edge.q);
+      const up=rates.some(q=>q>.005), down=rates.some(q=>q<-.005);
+      const roots=[];
+      function root(z,i){
+        if(!roots.some(entry=>Math.abs(entry.z-z)<.01))roots.push({z,id:rooms[i].id});
+      }
+      if (network.connected.has(start) && network.converged) {
+        const p=network.pressures;
+        for(const i of members){
+          const g=network.gradient[i];
+          if(Math.abs(g)<1e-7)continue;
+          const z=mid[i]-p[i]/g;
+          if(z>=roomBase(rooms[i]) && z<=roomBase(rooms[i])+rooms[i].height)root(z,i);
+        }
+        for(const {a,b} of paths){
+          if(p[a]*p[b]>=0)continue;
+          const z=mid[a]+(mid[b]-mid[a])*p[a]/(p[a]-p[b]);
+          if(!roots.some(entry=>entry.z>=Math.min(mid[a],mid[b]) && entry.z<=Math.max(mid[a],mid[b])))root(z,a);
+        }
+      }
+      columns.push({name:rooms[members[0]].name,ids:members.map(i=>rooms[i].id),mean,theoretical,roots,
+        direction:up&&down?"Flux mixtes":up?"Tirage ascendant":down?"Tirage descendant":"Tirage négligeable",
+        rates, portIds:Array.from(paths,edge=>edge.port.id)});
+    });
+    return {height:maxZ-minZ,columns};
+  }
+
   const OXYGEN_MASS_FRACTION = 0.232;
   const AIR_DENSITY_KG_M3 = 1.2;
   const AMBIENT_OXYGEN_KG_M3 = OXYGEN_MASS_FRACTION * AIR_DENSITY_KG_M3;
@@ -16841,9 +16868,11 @@ Error generating stack: ` +
         ((this.scenario = normalizeLiftDoorStates(tn(e))),
           this.scenario.fans.forEach(zn),
           (this.masses = e.building.rooms.map(() => 0)),
-          (this.energies = [...this.masses]),
+          (this.energies = e.building.rooms.map(room=>roomVolume(room)*AIR_DENSITY_KG_M3*1.005*
+            ((e.environment.indoorC??e.environment.temperatureC)-e.environment.temperatureC))),
           (this.pressures = [...this.masses]));
         this.combustion = initializeCombustion(e.building.rooms);
+        this.combustion.upperHeatKJ = this.energies.map(energy=>energy*UPPER_LAYER_FRACTION);
         this.carbonMonoxide = { masses: [...this.masses], emittedG: 0, exhaustedG: 0 };
         this.detectorHistory.configure(this.scenario, this.time, index => this.gasReadings(index));
       }
@@ -16861,6 +16890,8 @@ Error generating stack: ` +
         }
         let n =
           this.scenario.environment.temperatureC - e.environment.temperatureC;
+        if (!this.ticks) n += (e.environment.indoorC??e.environment.temperatureC) -
+          (this.scenario.environment.indoorC??this.scenario.environment.temperatureC);
         this.combustion.upperHeatKJ = this.combustion.upperHeatKJ.map(
           (heat, index) =>
             heat + n * AIR_DENSITY_KG_M3 * 1.005 *
@@ -16998,6 +17029,8 @@ Error generating stack: ` +
                 concentration: this.masses[u] / roomVolume(i),
                 temperatureC: n[u],
                 pressurePa: l.pressures[u],
+                gradient: l.gradient[u],
+                vented: l.connected.has(u),
                 ...this.gasReadings(u),
                 oxygenKg: combustion.oxygen[u],
                 oxygenMassPercent: 100 * combustion.oxygen[u] / (AIR_DENSITY_KG_M3 * roomVolume(i)),
@@ -17020,6 +17053,9 @@ Error generating stack: ` +
             massErrorG: coMassG + co.exhaustedG - co.emittedG,
           },
           flowResidualM3S: l.residual,
+          massResidualKgS: l.residual*AIR_DENSITY_KG_M3,
+          converged: l.converged,
+          stack: stackIndicators(e,l,n),
           combustion: {
             fires: Object.fromEntries(e.fires.map((fire) => {
               const last = combustion.lastStep.get(fire.id);
@@ -19513,7 +19549,7 @@ Error generating stack: ` +
   function outgoingSmoke(opening, flow, readings) {
     if (!flow || (opening.a === null) === (opening.b === null)) return;
     const insideAtA = opening.b === null;
-    const outflow = insideAtA ? flow.ab : flow.ba;
+    const outflow = insideAtA ? (flow.actualAB??flow.ab) : (flow.actualBA??flow.ba);
     const concentration = readings[insideAtA ? opening.a : opening.b]?.concentration ?? 0;
     if (outflow > 1e-7) return { outflow, concentration };
   }
@@ -19799,7 +19835,7 @@ Error generating stack: ` +
           const direction = openingFlowDirection(c, U);
           r.font = "9px Inter,sans-serif";
           r.fillStyle = direction ? (U.mechanical ? "#216ba5" : "#15734a") : "#6d6d6e";
-          r.fillText(`${direction ? direction + " " : ""}${yt((Math.abs(U.net) + U.exchange) * 3600)} m³/h`,
+          r.fillText(`${direction ? direction + " " : ""}${yt((Math.max(U.actualAB,U.actualBA)) * 3600)} m³/h`,
             E, X ? _ - L - 19 : _ + 27);
         }
         continue;
@@ -19906,12 +19942,12 @@ Error generating stack: ` +
       const flowColour = x?.mechanical ? "#216ba5" : "#15734a";
       if (e.flux && x && Math.abs(x.net) > 0.005) {
         let A = Math.sign(x.net),
-          E = isPartition ? 8 : Li(Math.abs(x.net) * 12, 16, 32);
+          E = isPartition ? 8 : Li(Math.abs(x.actualNet) * 12, 16, 32);
         g(
           { x: b - c.normal.x * A * E, y: z - c.normal.y * A * E },
           { x: b + c.normal.x * A * E, y: z + c.normal.y * A * E },
           flowColour,
-          Li(Math.abs(x.net), 1.5, 3.5),
+          Li(Math.abs(x.actualNet), 1.5, 3.5),
         );
       } else if (e.flux && x && x.exchange > 0.005) {
         const distance = isPartition ? 7 : 12;
@@ -21410,9 +21446,9 @@ Error generating stack: ` +
           il = (En) => {
             ((H += Math.min(0.25, (En - M) / 1e3) * f), (M = En));
             let Go = Math.floor((H + 1e-10) / 0.1);
-            if (
-              (Go > 0 && (n.current.step(Go), (H -= Go * 0.1)), En - xt > 100)
-            ) {
+            for (let index=0; index<Go; index++) n.current.advance();
+            H -= Go * SIMULATION_STEP_SECONDS;
+            if (En - xt > 100) {
               let Zi = n.current.snapshot();
               const scenario = n.current.scenario;
               setTimelineHistory(history => {
@@ -21571,7 +21607,7 @@ Error generating stack: ` +
         Math.max(...Object.values(a.rooms).map((y) => y.concentration)),
       ih =
         a.flows.reduce(
-          (y, M) => y + (M.b === null ? M.ab : M.a === null ? M.ba : 0),
+          (y, M) => y + (M.b === null ? M.actualAB : M.a === null ? M.actualBA : 0),
           0,
         ) * 3600,
       uh = () => {
@@ -22674,7 +22710,7 @@ Error generating stack: ` +
                                         ? "Non calculé"
                                         : (0, d.jsxs)(d.Fragment, {
                                             children: [
-                                              yt(Math.abs(lh?.net ?? 0) * 3600),
+                                              yt(Math.abs(lh?.actualNet ?? 0) * 3600),
                                               " ",
                                               (0, d.jsx)("small", {
                                                 children: "m³/h",
@@ -23061,7 +23097,7 @@ Error generating stack: ` +
                                         }),
                                         (0, d.jsxs)("b", {
                                           children: [
-                                            yt(Math.abs(y.net) * 3600),
+                                            yt(Math.abs(y.actualNet) * 3600),
                                             " ",
                                             (0, d.jsx)("small", {
                                               children: "m³/h",
@@ -23382,7 +23418,8 @@ Error generating stack: ` +
                     ? "Simulation en pause"
                     : "Prêt à simuler",
                 (0, d.jsx)("i", {}),
-                "Moteur local · pas fixe 0,1 s",
+                a.converged ? "Moteur local · pas fixe 0,1 s" :
+                  el("strong",{role:"alert"},"Pressions non convergées · débits suspendus"),
               ],
             }),
             (0, d.jsxs)("div", {
