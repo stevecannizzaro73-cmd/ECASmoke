@@ -21309,6 +21309,42 @@ Error generating stack: ` +
     },el("b",null,letter),el("b",null,letter));
   }
 
+  function ViewControls({view, update}) {
+    const modes = [["plan","Plan 2D","M3 3h18v18H3z M3 11h10V3 M13 16v5"],
+      ["section","Coupe verticale","M2 9l10-6 10 6M4 8v13h16V8M4 14h16M10 14v7"],
+      ["both","Double vue","M2 4h20v16H2z M12 4v16 M2 10h6V4 M12 12h10"]];
+    const full = async event => {
+      const target=event.currentTarget.closest(".main-panel");
+      try {
+        if(document.fullscreenElement) await document.exitFullscreen();
+        else if(target.requestFullscreen) await target.requestFullscreen();
+        else target.classList.toggle("expanded-cut");
+      } catch { target.classList.toggle("expanded-cut"); }
+    };
+    return el("nav",{className:"view-switch","aria-label":"Mode de visualisation"},
+      ...modes.concat([["expand","Plein écran","M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"]]).map(([key,label,path])=>
+        el("button",{key,title:label,"aria-label":label,"aria-pressed":key==="expand"?undefined:view.mode===key,
+          onClick:key==="expand"?full:()=>update({mode:key})},
+        el("svg",{width:17,height:17,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8},
+          el("path",{d:path})),key===view.mode && el("span",null,label))));
+  }
+  function ViewDivider({view,update}) {
+    return el("div",{className:"view-divider",role:"separator",tabIndex:0,"aria-label":"Largeur du plan",
+      "aria-orientation":"vertical","aria-valuemin":25,"aria-valuemax":75,"aria-valuenow":Math.round(view.split*100),
+      onPointerDown:event=>event.currentTarget.setPointerCapture(event.pointerId),
+      onPointerMove:event=>{
+        if(!event.currentTarget.hasPointerCapture(event.pointerId))return;
+        const bounds=event.currentTarget.parentNode.getBoundingClientRect();
+        update({split:Li((event.clientX-bounds.left)/bounds.width,.25,.75)});
+      },
+      onKeyDown:event=>{
+        if(["ArrowLeft","ArrowRight"].includes(event.key)){
+          event.preventDefault();
+          update({split:Li(view.split+(event.key==="ArrowLeft"?-.05:.05),.25,.75)});
+        }
+      },onDoubleClick:()=>update({split:.6})});
+  }
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
@@ -21337,7 +21373,6 @@ Error generating stack: ` +
       [view, setView] = (0, tt.useState)(() => readView(t.view)),
       updateView = changes => setView(previous => ({ ...previous, ...changes })),
       sectionVisible = view.mode !== "plan",
-      setSectionVisible = visible => updateView({ mode: visible ? "both" : "plan" }),
       [preparationCollapsed, setPreparationCollapsed] = (0, tt.useState)(false),
       [inspectorCollapsed, setInspectorCollapsed] = (0, tt.useState)(false),
       w = view.smoke, x = view.flows, gridVisible = view.grid,
@@ -22226,7 +22261,7 @@ Error generating stack: ` +
                         (0, d.jsxs)("h2", {
                           children: [
                             t.building.name,
-                            (0, d.jsx)("span", { children: "Plan 2D" }),
+
                           ],
                         }),
                       ],
@@ -22235,16 +22270,12 @@ Error generating stack: ` +
                       className: "floor-badge toolbar-floor-picker",
                       children: [(0, d.jsx)(G, { name: "layers", size: 14 }), floorSelect],
                     }),
-                    (0, d.jsx)("button", {
-                      className: "button",
-                      "aria-pressed": sectionVisible,
-                      onClick: () => setSectionVisible(!sectionVisible),
-                      children: "Coupe",
-                    }),
+                    el(ViewControls,{view,update:updateView}),
                   ],
                 }),
                 (0, d.jsxs)("div", {
-                  className: `canvas-wrapper${sectionVisible ? parkingSection ? " with-section with-parking-section" : " with-section" : ""}`,
+                  className: "canvas-wrapper " + (view.mode==="both"?"dual":view.mode==="section"?"section-only":""),
+                  style: view.mode==="both"?{gridTemplateColumns:view.split+"fr 8px "+(1-view.split)+"fr"}:undefined,
                   children: [
                     (0, d.jsx)($1, {
                       scenario: t,
@@ -22270,6 +22301,7 @@ Error generating stack: ` +
                         Yo.current = y;
                       },
                     }),
+                    view.mode==="both" && el(ViewDivider,{view,update:updateView}),
                     sectionVisible &&
                       (0, d.jsx)(VerticalSection, {
                         view, update:updateView, hovered, onHover, selected:m, onItem:selectSectionItem, running:u,
