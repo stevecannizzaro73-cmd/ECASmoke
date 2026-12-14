@@ -2904,3 +2904,9 @@ button:disabled {
 .cut-detail { font-size:13px; font-weight:550; }
 .cut-stage [role=button] { cursor:pointer; }
 .vertical-cut .section-view { width:100%; flex:1; }
+.cut-line { position:absolute; z-index:1; display:flex; justify-content:space-between; align-items:center; color:var(--flow); touch-action:none; }
+.cut-line.long { height:12px; left:0; right:0; transform:translateY(-50%); cursor:ns-resize; }
+.cut-line.cross { width:12px; top:0; bottom:0; transform:translateX(-50%); cursor:ew-resize; flex-direction:column; }
+.cut-line:before { content:""; position:absolute; inset:50% 0 auto; border-top:2px dashed; }
+.cut-line.cross:before { inset:0 auto 0 50%; border-left:2px dashed; }
+.cut-line b { padding:3px 5px; background:var(--flow); color:white; border-radius:4px; z-index:1; }

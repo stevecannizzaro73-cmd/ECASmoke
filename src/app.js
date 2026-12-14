@@ -18979,6 +18979,7 @@ Error generating stack: ` +
       className: `plan-host tool-${t.tool}${zoomAtRight ? " zoom-at-right" : ""}`,
       ref: n,
       children: [
+        t.sectionVisible && el(CutLine,{view:t.view,update:t.update,rooms:t.scenario.building.rooms,scale:c,offset:p}),
         (0, Et.jsx)("canvas", {
           ref: e,
           "aria-label": `Plan interactif · ${t.scenario.building.name} · ${planFloorLabel(t.scenario, t.floor)}`,
@@ -19049,6 +19050,7 @@ Error generating stack: ` +
               else if (E.item) O(E.item, A, E.id);
             } else {
               let _ = w(A);
+              if (t.sectionVisible) t.onHover(_);
               s(
                 _?.type === "opening"
                   ? t.scenario.building.openings.find((U) => U.id === _.id).name
@@ -19083,7 +19085,7 @@ Error generating stack: ` +
             if (m.current?.item === "detector") setDetectorPreview(null);
             m.current = null;
           },
-          onPointerLeave: () => s(""),
+          onPointerLeave: () => { s(""); t.onHover(null); },
           onWheel: (x) => {
             let A = Li(u * (x.deltaY < 0 ? 1.12 : 0.89), 0.55, 3),
               E = A / u,
@@ -20084,6 +20086,21 @@ Error generating stack: ` +
           r.setLineDash([])));
     }
     drawPlanVolumeLabels(r, i, l, n, s, m, furnishingsByRoom, e.flux);
+    if (e.hovered && e.sectionVisible) {
+      const {type,id}=e.hovered;
+      const room=i.building.rooms.find(room=>room.id===id);
+      const opening=i.building.openings.find(port=>port.id===id);
+      const point=opening?qo(opening):[...i.fans,...i.fires,...i.detectors].find(item=>item.id===id)?.position;
+      r.save();
+      r.beginPath();
+      if (type==="room" && room) traceRoom(r,room,s,m);
+      else if(point) r.arc(s(point.x),m(point.y),19,0,Math.PI*2);
+      r.strokeStyle="#216ba5";
+      r.lineWidth=3;
+      r.setLineDash([6,4]);
+      r.stroke();
+      r.restore();
+    }
     let S = 2 * o < 85 ? 2 : o < 85 ? 1 : 0.5,
       T = S * o,
       C = u.w - 30 - T,
@@ -21214,7 +21231,7 @@ Error generating stack: ` +
           ...levels.map(({level,top,bottom})=>el("g",{key:level,...hit("floor",level,"Afficher "+Xt(level),()=>onFloor(level))},
             el("rect",{x:4,y:top-5,width:width+86,height:bottom-top+10,rx:5,fill:level===floor?"#ecf5fc":"transparent",
               stroke:level===floor?"var(--flow)":"none",strokeWidth:2}),
-            el("text",{x:36,y:(top+bottom)/2+5,className:"cut-label"},planFloorLabel(scenario,level)))),
+            el("text",{x:36,y:(top+bottom)/2+5,className:"cut-label"},planFloorLabel(scenario,level).split(" · ")[0]))),
           ...boxes.map(roomShape),
           ...boxes.map(({x,y,w,h},index)=>el("path",{key:index,d:"M"+x+" "+y+" h"+w+" M"+x+" "+(y+h)+" h"+w,
             stroke:"#48494c",strokeWidth:6,pointerEvents:"none"})),
@@ -21268,6 +21285,30 @@ Error generating stack: ` +
     return marks;
   }
 
+  function CutLine({ view, update, rooms, scale, offset }) {
+    if (!view.line || view.orientation === "auto") return null;
+    const {cross,axis,start,length,value} = cutAxis(rooms, view);
+    const point = event => {
+      const bounds = event.currentTarget.parentNode.getBoundingClientRect();
+      const local = (cross ? event.clientX-bounds.left : event.clientY-bounds.top) - offset[axis];
+      update({position:Li((local/scale-start)/length,0,.99999)});
+    };
+    const letter = cross?"B":"A";
+    return el("div",{className:"cut-line "+(cross?"cross":"long"),
+      style:{[cross?"left":"top"]:offset[axis]+value*scale},
+      role:"slider",tabIndex:0,"aria-label":"Déplacer la coupe "+letter,"aria-valuenow":Math.round(view.position*100),
+      "aria-orientation":cross?"horizontal":"vertical",
+      onKeyDown:event=>{
+        if (event.key.startsWith("Arrow")) {
+          event.preventDefault();
+          update({position:Li(view.position+(/Right|Down/.test(event.key)?.01:-.01),0,.99999)});
+        }
+      },
+      onPointerDown:event=>event.currentTarget.setPointerCapture(event.pointerId),
+      onPointerMove:event=>{if(event.currentTarget.hasPointerCapture(event.pointerId))point(event);}
+    },el("b",null,letter),el("b",null,letter));
+  }
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
@@ -21291,6 +21332,8 @@ Error generating stack: ` +
         return t.thermalStudy ?? preset?.id ?? "";
       }),
       [c, p] = (0, tt.useState)("batfan"),
+      [hovered, setHovered] = tt.useState(null),
+      onHover = item => setHovered(old => old?.id===item?.id && old?.type===item?.type ? old : item),
       [view, setView] = (0, tt.useState)(() => readView(t.view)),
       updateView = changes => setView(previous => ({ ...previous, ...changes })),
       sectionVisible = view.mode !== "plan",
@@ -21427,6 +21470,15 @@ Error generating stack: ` +
         T(R(room));
         setPlanBuilding(room.planBuilding ?? "");
         g({ type: "room", id });
+      },
+      selectSectionItem = (type,item) => {
+        const room = t.building.rooms.find(room => room.id === (item.roomId ?? item.a ?? item.b)) ??
+          jt(t,item.position ?? item.center,R(item));
+        if (room) selectRoom(room.id);
+        else T(R(item));
+        g({type,id:item.id});
+        if (type === "opening" && !isPermanentlyOpen(item))
+          ht(next => next.building.openings.find(port=>port.id===item.id).fraction = item.fraction>0?0:1);
       },
       resetPlanView = () => {
         setView(readView());
@@ -22202,7 +22254,7 @@ Error generating stack: ` +
                       floor: S,
                       planBuilding: planGroup,
                       viewRevision: planViewRevision,
-                      sectionVisible,
+                      sectionVisible, view, update:updateView, hovered, onHover,
                       panelsCollapsed: preparationCollapsed && inspectorCollapsed,
                       addModel: c,
                       smoke: w,
@@ -22219,7 +22271,8 @@ Error generating stack: ` +
                       },
                     }),
                     sectionVisible &&
-                      (0, d.jsx)(BuildingSection, {
+                      (0, d.jsx)(VerticalSection, {
+                        view, update:updateView, hovered, onHover, selected:m, onItem:selectSectionItem, running:u,
                         scenario: t,
                         snapshot: a,
                         floor: S,
