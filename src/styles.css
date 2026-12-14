@@ -2871,3 +2871,36 @@ button:disabled {
     margin-inline-end: 3px;
   }
 }
+
+/* Coupe verticale */
+.vertical-cut {
+  display:flex; flex-direction:column; min-width:0; min-height:0; flex:1;
+  position:relative; background:white; color:var(--ink); overflow:hidden;
+}
+.cut-tools, .cut-caption {
+  display:flex; align-items:center; gap:3px; flex-wrap:wrap; padding:6px;
+  font-size:var(--type-label); border-bottom:1px solid var(--border);
+}
+.cut-tools select, .cut-tools button, .cut-tools summary, .view-switch button {
+  background:var(--surface); color:var(--ink); padding:5px 7px; border-radius:6px;
+  cursor:pointer; font-weight:600; border:0; min-height:26px; min-width:24px;
+}
+.cut-tools select { flex:1; width:110px; max-width:190px; }
+.cut-tools button { justify-content:center; font-size:14px; }
+.cut-tools summary { list-style:none; line-height:16px; }
+.cut-options {
+  position:absolute; z-index:5; right:6px; width:min(205px,95%); max-height:75%;
+  overflow:auto; margin-top:4px; padding:8px; background:white; border:1px solid var(--border);
+  border-radius:8px; box-shadow:0 6px 18px #0002;
+}
+.cut-options label { display:flex; gap:6px; padding:4px; align-items:center; }
+.cut-options input { margin:0; accent-color:var(--red); }
+.cut-caption { justify-content:center; font-size:var(--type-caption); color:var(--muted); border:0; }
+.cut-caption input { width:88%; accent-color:var(--flow); }
+.cut-stage { flex:1; min-height:0; display:grid; overflow:auto; touch-action:none; cursor:grab; user-select:none; }
+.cut-stage svg { margin:auto; display:block; }
+.cut-stage text { text-anchor:middle; pointer-events:none; }
+.cut-label,.cut-detail { font-size:15px; font-weight:700; stroke:white; stroke-width:4; paint-order:stroke; stroke-linejoin:round; }
+.cut-detail { font-size:13px; font-weight:550; }
+.cut-stage [role=button] { cursor:pointer; }
+.vertical-cut .section-view { width:100%; flex:1; }

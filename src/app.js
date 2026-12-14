@@ -21052,6 +21052,222 @@ Error generating stack: ` +
     });
   }
 
+  const el = (tag, props, ...children) => tt.createElement(tag, props, ...children);
+  function cutAxis(rooms, view) {
+    const cross = view.orientation === "cross", axis = cross ? "x" : "y";
+    const start = Math.min(...rooms.map(room => room[axis]));
+    const length = Math.max(...rooms.map(room => room[axis] + (cross ? room.width : room.depth))) - start;
+    return { cross, axis, start, length, value: start + view.position * length };
+  }
+
+  // Geometry only. Adjacency in this drawing never creates a flow path.
+  function sectionGeometry(scenario, view) {
+    const { rooms, openings } = scenario.building;
+    const { cross, value } = cutAxis(rooms, view);
+    const schematic = view.orientation === "auto";
+    const { levels, columnCount } = buildingSectionLayout(scenario.building);
+    const low = Math.min(...rooms.map(roomBase));
+    const high = Math.max(...rooms.map(room => roomBase(room) + room.height));
+    const left = Math.min(...rooms.map(room => cross ? room.y : room.x));
+    const span = Math.max(...rooms.map(room => cross ? room.y + room.depth : room.x + room.width)) - left;
+    const width = Math.max(540, ...levels.map(row => row.columns.reduce((n, col) => n + col.volumes.length * 116, 0)));
+    const scale = Math.min(62, Math.max(37, 390 / (high - low)));
+    const altitude = z => 52 + (high - z) * scale;
+    const boxes = [], byRoom = new Map();
+    const weights = Array.from({ length: columnCount }, (_, i) =>
+      Math.max(...levels.map(row => row.columns[i].volumes.length), 1));
+    for (const row of levels) {
+      const parts = row.columns.flatMap(column => column.volumes);
+      const members = parts.flatMap(part => part.rooms);
+      row.bottom = altitude(Math.min(...members.map(roomBase)));
+      row.top = altitude(Math.max(...members.map(room => roomBase(room) + room.height)));
+      function add(group, name, x, w) {
+        const room = group[0], y = altitude(roomBase(room) + room.height);
+        const box = { group, name, x: x + 74, w, y, h: room.height * scale, ports: [], items: [] };
+        boxes.push(box);
+        for (const member of group) {
+          if (!byRoom.has(member.id) || byRoom.get(member.id).w < w) byRoom.set(member.id, box);
+        }
+      }
+      if (schematic) {
+        let x = 0;
+        const filled = row.columns.filter(column => column.volumes.length);
+        for (const column of filled) {
+          const extent = width * weights[row.columns.indexOf(column)] /
+            filled.reduce((sum, c) => sum + weights[row.columns.indexOf(c)], 0);
+          const proportions = column.volumes.map(part => Math.sqrt(part.rooms.reduce((sum, room) => sum + roomArea(room), 0)));
+          column.volumes.forEach((part, i) => {
+            const w = extent * (.75 / proportions.length + .25 * proportions[i] / proportions.reduce((a,b) => a+b));
+            add(part.rooms, part.name, x, w);
+            x += w;
+          });
+        }
+      } else {
+        for (const room of members) {
+          const points = roomOutline(room).map(([x,y]) => cross ? [y,x] : [x,y]);
+          for (const [a,b] of polygonSpansAt(polygonEdges(points), value))
+            if (b > a) add([room], room.name, width * (a-left) / span, width * (b-a) / span);
+        }
+      }
+    }
+    for (const port of openings) {
+      const source = byRoom.get(port.a), target = byRoom.get(port.b);
+      if ((!source && !target) || source === target) continue;
+      (source || target).ports.push(port);
+    }
+    for (const [type, items] of [["fan",scenario.fans],["fire",scenario.fires],["detector",scenario.detectors ?? []]]) {
+      for (const item of items) {
+        const room = rooms.find(room => room.id === item.roomId) ?? jt(scenario,item.position,R(item)) ??
+          rooms.filter(room => R(room) === R(item)).sort((a,b) =>
+            Math.hypot(a.x+a.width/2-item.position.x,a.y+a.depth/2-item.position.y) -
+            Math.hypot(b.x+b.width/2-item.position.x,b.y+b.depth/2-item.position.y))[0];
+        byRoom.get(room?.id)?.items.push({ type, item });
+      }
+    }
+    return { levels, boxes, byRoom, width, scale, altitude, height: altitude(low) + 42 };
+  }
+
+  const sectionOptions = {
+    smoke: "Fumées", particles: "Particules", flows: "Flux", fresh: "Air frais", hot: "Fumées et gaz chauds",
+    pressures: "Pressions", temperatures: "Températures", rates: "Débits", names: "Noms des locaux",
+    line: "Ligne de coupe", neutral: "Afficher le plan neutre", numbers: "Valeurs numériques", table: "Tableau des volumes",
+  };
+  function VerticalSection(props) {
+    const { scenario, snapshot, view, update, floor, selected, hovered, onHover, onRoom, onFloor, onItem } = props;
+    const geometry = tt.useMemo(() => sectionGeometry(scenario, view), [scenario,view.orientation,view.position]);
+    const { levels, boxes, width, height } = geometry;
+    const [zoom, setZoom] = tt.useState(1), stage = tt.useRef(null), drag = tt.useRef(null);
+    const [size, setSize] = tt.useState({ w: 500, h: 460 });
+    tt.useLayoutEffect(() => {
+      if (!stage.current) return;
+      const resize = new ResizeObserver(([entry]) => setSize({ w: entry.contentRect.width, h: entry.contentRect.height }));
+      resize.observe(stage.current);
+      return () => resize.disconnect();
+    }, [view.table]);
+    const fit = Math.min(size.w / (width+120), size.h / height);
+    const factor = Math.max(.44,fit) * zoom;
+    const center = () => {
+      const node = stage.current;
+      if (node) node.scrollTo((node.scrollWidth-node.clientWidth)/2,(node.scrollHeight-node.clientHeight)/2);
+    };
+    tt.useLayoutEffect(center,[factor,view.orientation,scenario.building.name]);
+    const control = (name,label,action) => el("button",{ title:name,"aria-label":name,onClick:action },label);
+    function hit(type, id, label, select) {
+      return { role:"button", tabIndex:0, "aria-label":label, "data-element":id,
+        onPointerEnter:()=>onHover({type,id}), onPointerLeave:()=>onHover(null),
+        onClick:select, onKeyDown:event=>{
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); }
+        },
+      };
+    }
+    function roomShape(box,index) {
+      const { group, x,y,w,h,name } = box, room = group[0];
+      const active = selected.type === "room" && group.some(r => r.id === selected.id);
+      const highlighted = hovered?.type === "room" && group.some(r => r.id === hovered.id);
+      const volume = group.reduce((sum,r) => sum+roomVolume(r),0);
+      const average = key => group.reduce((sum,r) => sum+snapshot.rooms[r.id][key]*roomVolume(r),0)/volume;
+      const data = snapshot.rooms[room.id];
+      const label = name+" · "+yt(volume,1)+" m³";
+      const detail = view.numbers ? [
+        view.temperatures && yt(average("temperatureC"),1)+" °C",
+        view.pressures && yt(average("pressurePa"),2)+" Pa",
+      ].filter(Boolean).join(" · ") : "";
+      const stair = ["stair","shaft"].includes(room.role);
+      const text = (value,dy,style) => el("text",{x:x+w/2,y:y+h/2+dy,className:style,
+        textLength:value.length*7.8 > w-12 ? w-12 : undefined,lengthAdjust:"spacingAndGlyphs"},value);
+      return el("g",{key:index,...hit("room",room.id,name+" · "+Xt(R(room)),()=>onRoom(room.id))},
+        el("title",null,view.numbers ? label : name),
+        el("rect",{x,y,width:w,height:h,fill:stair?"#eff4f8":"white",stroke:"#535457",strokeWidth:3}),
+        stair && el("path",{ d:room.role === "stair" ?
+          "M"+(x+w*.08)+" "+(y+h-3)+(" h"+(w*.084)+" v-"+(h-6)/10).repeat(10) :
+          "M"+x+" "+y+" l"+w+" "+h+" m0 -"+h+" l-"+w+" "+h,
+          stroke:"#bac7d2",strokeWidth:2,fill:"none"}),
+        view.smoke && smokeLayers(box,average("concentration"),data.thermal),
+        (active || highlighted) && w>9 && el("rect",{x:x+4,y:y+4,width:w-8,height:h-8,fill:"none",
+          stroke:highlighted?"var(--flow)":"var(--red)",strokeDasharray:"6 4",strokeWidth:2.5}),
+        w>36 && view.names && text(name,detail?-4:4,"cut-label"),
+        w>42 && detail && text(detail,view.names?14:5,"cut-detail"));
+    }
+    const toolbar = el("div",{className:"cut-tools"},
+      el("select",{"aria-label":"Orientation de la coupe",value:view.orientation,onChange:event=>update({orientation:event.target.value,table:false})},
+        el("option",{value:"auto"},"Schéma auto"), el("option",{value:"long"},"A-A · Longitudinale"),
+        el("option",{value:"cross"},"B-B · Transversale")),
+      el("details",null,el("summary",{title:"Affichage de la coupe"},"Calques"),
+        el("div",{className:"cut-options"},...Object.entries(sectionOptions).map(([key,label])=>
+          el("label",{key},el("input",{type:"checkbox",checked:view[key],onChange:event=>update({[key]:event.target.checked})}),label)))),
+      !view.table && control("Réduire la coupe","−",()=>setZoom(Math.max(.35,zoom/1.25))),
+      !view.table && control("Recentrer la coupe","⊙",()=>{setZoom(Math.min(1,fit/.44));center();}),
+      !view.table && control("Agrandir la coupe","+",()=>setZoom(Math.min(5,zoom*1.25))));
+    return el("section",{className:"vertical-cut","aria-label":"Coupe verticale"},toolbar,
+      view.table ? el(BuildingSection,{...props,selectedRoomId:selected.type==="room"?selected.id:undefined}) :
+      el("div",{className:"cut-stage",ref:stage,
+        onPointerDown:event=>{ drag.current={x:event.clientX,y:event.clientY,left:stage.current.scrollLeft,top:stage.current.scrollTop}; },
+        onPointerMove:event=>{
+          const p=drag.current;
+          if(!p || !event.buttons) return;
+          if(Math.hypot(event.clientX-p.x,event.clientY-p.y)>5){
+            stage.current.setPointerCapture(event.pointerId);
+            stage.current.scrollTo(p.left+p.x-event.clientX,p.top+p.y-event.clientY);
+          }
+        },onPointerUp:()=>drag.current=null,onPointerCancel:()=>drag.current=null},
+        el("svg",{viewBox:"0 0 "+(width+120)+" "+height,width:(width+120)*factor,height:height*factor},
+          ...levels.map(({level,top,bottom})=>el("g",{key:level,...hit("floor",level,"Afficher "+Xt(level),()=>onFloor(level))},
+            el("rect",{x:4,y:top-5,width:width+86,height:bottom-top+10,rx:5,fill:level===floor?"#ecf5fc":"transparent",
+              stroke:level===floor?"var(--flow)":"none",strokeWidth:2}),
+            el("text",{x:36,y:(top+bottom)/2+5,className:"cut-label"},planFloorLabel(scenario,level)))),
+          ...boxes.map(roomShape),
+          ...boxes.map(({x,y,w,h},index)=>el("path",{key:index,d:"M"+x+" "+y+" h"+w+" M"+x+" "+(y+h)+" h"+w,
+            stroke:"#48494c",strokeWidth:6,pointerEvents:"none"})),
+          ...boxes.flatMap(box=>sectionFixtures(box,geometry,props,hit)))),
+      !view.table && el("div",{className:"cut-caption"},
+        view.orientation !== "auto" && el("input",{type:"range",min:0,max:1000,value:view.position*1000,
+          "aria-label":"Position de la coupe",onChange:event=>update({position:+event.target.value/1000})}),
+        "Ouvrants projetés · Strates indicatives"));
+  }
+  function smokeLayers({x,y,w,h},concentration,thermal) {
+    if (!(concentration>0)) return null;
+    // Redistribute for display only, keeping the room mean and the existing fixed layer volume.
+    const contrast = Math.max(0, thermal.upperC-thermal.lowerC);
+    const bottom = concentration / (1+contrast/20);
+    const f = UPPER_LAYER_FRACTION, top = bottom+(concentration-bottom)/f;
+    return el("g",{fill:"#33373d"},
+      el("rect",{x,y,width:w,height:h*f,opacity:.86*smokeOpacity(top)}),
+      el("rect",{x,y:y+h*f,width:w,height:h*(1-f),opacity:.86*smokeOpacity(bottom)}));
+  }
+  function sectionFixtures(box,geometry,props,hit) {
+    const {x,y,w,h,ports,items} = box;
+    const marks = [];
+    const current = id => props.hovered?.id===id || props.selected.id===id;
+    const roof = ports.filter(p=>p.kind==="roof" || p.kind==="lightwell" || p.kind==="vertical");
+    const side = ports.filter(p=>!roof.includes(p));
+    for (const port of ports) {
+      const overhead = roof.includes(port);
+      const group = overhead?roof:side;
+      const cx=x+w*(group.indexOf(port)+1)/(group.length+1);
+      const cy=overhead ? y : y+h;
+      const color=port.fraction>0 ? "var(--natural-flow)" : "var(--red)";
+      const label=port.name+" · "+(port.fraction>0?"ouvert":"fermé");
+      const size=Math.min(22,w/(group.length+1)*.85);
+      marks.push(el("g",{key:port.id,...hit("opening",port.id,label,()=>props.onItem("opening",port))},
+        el("title",null,label),el("rect",{x:cx-size/2-3,y:cy-14,width:size+6,height:23,rx:3,
+          fill:current(port.id)?"#c5e1f5":"transparent"}),
+        el("path",{d:"M"+(cx-size/2)+" "+cy+" h"+size,stroke:"white",strokeWidth:9}),
+        el("path",{d:"M"+(cx-size/2)+" "+cy+" h"+size,stroke:color,strokeWidth:4}),
+        !overhead && el("rect",{x:cx-size*.3,y:cy-(port.kind==="window"?18:22),width:size*.6,
+          height:port.kind==="window"?12:22,fill:"white",stroke:color,strokeWidth:2})));
+    }
+    items.forEach(({type,item},i)=>{
+      const name = {fan:"Ventilateur",fire:"Foyer",detector:"Multigaz"}[type];
+      const active=item.active && (type!=="fire" || props.snapshot.time>=item.delay);
+      marks.push(el("g",{key:item.id,...hit(type,item.id,name,()=>props.onItem(type,item)),
+        transform:"translate("+(x+w*(i+1)/(items.length+1))+" "+(y+18)+")"},
+        el("title",null,name),el("circle",{r:13,fill:"white",stroke:current(item.id)?"var(--red)":"#aaa",strokeWidth:2}),
+        type==="fire"?el("path",{d:"M0 -10 Q12 4 3 8 Q-10 11 -6 -3 L-3 0 Z",fill:active?"var(--red)":"#777"}):
+        el("text",{y:6,fontSize:18,fill:active?"var(--flow)":"#777"},type==="fan"?"✣":"▣")));
+    });
+    return marks;
+  }
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
