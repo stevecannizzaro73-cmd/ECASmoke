@@ -1,4 +1,4 @@
-# La coupe verticale dans ECASmoke v0.23.1
+# La coupe verticale dans ECASmoke v0.23.2
 
 ## Choisir le cadrage
 
@@ -37,4 +37,4 @@ Dans **Calques**, active séparément les fumées, particules, flux frais, flux 
 4. Essaie les bâtiments à deux, quatre et huit niveaux. Pour conserver les mêmes conditions, relève les valeurs au même instant.
 5. Utilise **Comparer l’effet de cheminée** pour rejouer le départ et les actions avec et sans gradient thermique. L’exercice reste en pause. Le journal de relecture est conservé en mémoire jusqu’à la réinitialisation ou au changement d’exercice.
 
-Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.1/plan.png), de la [coupe](captures/v0.23.1/coupe.png) de la [montée de fumée après deux minutes](captures/v0.23.1/fumee.png) et de la [double vue](captures/v0.23.1/double.png).
+Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.2/plan.png), de la [coupe](captures/v0.23.2/coupe.png) de la [montée de fumée après deux minutes](captures/v0.23.2/fumee.png) et de la [double vue](captures/v0.23.2/double.png).

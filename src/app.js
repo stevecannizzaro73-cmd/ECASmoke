@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.23.1",
+    version: "0.23.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -18173,6 +18173,11 @@ Error generating stack: ` +
     }
   }
 
+  function parkingAisleLabel(plan,room) {
+    if(room.role!=="parking" || room.bays || room.depth<16)return;
+    const ramp=plan.building.openings.find(port=>port.kind==="vertical" && [port.a,port.b].includes(room.id));
+    return {x:ramp?ramp.center.x+3.1:room.x+.7,y:room.y+9.8};
+  }
   function k1(t, e, n, l, a, i, pieces) {
     t.save();
     if (n.westRecess || n.outline) traceRoom(t, n, l, a, 1 / i);
@@ -18216,7 +18221,7 @@ Error generating stack: ` +
             r(o, 0, o, f),
             r(0, u.back === "north" ? 0 : f, o, u.back === "north" ? 0 : f),
             (t.fillStyle = "#92969b"),
-            (t.font = `${Math.max(7, Math.min(10, i * 0.45))}px Inter,sans-serif`),
+            (t.font = PLAN_SYMBOL_FONT),
             (t.textAlign = "center"),
             t.fillText(u.label ?? "", (o * i) / 2, (f * i) / 2));
           break;
@@ -18240,11 +18245,8 @@ Error generating stack: ` +
       }
       t.restore();
     }
-    const ramp = n.role === "parking" && e.building.openings.find(opening =>
-      opening.kind === "vertical" && (opening.a === n.id || opening.b === n.id),
-    );
-    (n.role === "parking" && !n.bays &&
-      n.depth >= 16 &&
+    const aisle = parkingAisleLabel(e,n);
+    (aisle &&
       (t.setLineDash([5, 5]),
       t.beginPath(),
       t.moveTo(l(n.x + 0.7), a(n.y + 8)),
@@ -18252,9 +18254,9 @@ Error generating stack: ` +
       t.stroke(),
       t.setLineDash([]),
       (t.fillStyle = "#8c939b"),
-      (t.font = "9px Inter,sans-serif"),
+      (t.font = PLAN_SYMBOL_FONT),
       (t.textAlign = "left"),
-      t.fillText("Allée 6 m", l(ramp ? ramp.center.x + 3.1 : n.x + 0.7), a(n.y + 9.8))),
+      t.fillText("Allée 6 m", l(aisle.x), a(aisle.y))),
       t.restore());
   }
   var Et = Pt(He(), 1),
@@ -18911,6 +18913,10 @@ Error generating stack: ` +
             }
             x = requestAnimationFrame(E);
           };
+        document.fonts.ready.then(()=>{
+          if(e.current)planLabelCache.delete(e.current.getContext("2d"));
+          lastPaint=undefined;
+        });
         return ((x = requestAnimationFrame(E)), () => cancelAnimationFrame(x));
       }, []));
     let z = (x) => {
@@ -18940,6 +18946,14 @@ Error generating stack: ` +
         for (let U of A.fires)
           if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < 20 / c)
             return { type: "fire", id: U.id };
+        if (t.tool === "select") {
+          const key=planLabelCache.get(e.current.getContext("2d"));
+          const sx=p.x+x.x*c, sy=p.y+x.y*c;
+          const hit=box=>sx>=box.x && sx<=box.x+box.width && sy>=box.y && sy<=box.y+box.depth;
+          const label=key?.markers.find(hit) ?? key?.labels.find(box=>box.external && hit(box));
+          const entry=label && key.entries[label.number-1];
+          if (entry && A.building.rooms.includes(entry.room)) return {type:"room",id:entry.room.id};
+        }
         let E = A.building.openings.find(
           (U) =>
             isListedOpening(U) &&
@@ -19249,7 +19263,8 @@ Error generating stack: ` +
                     ? "Cliquer pour déplacer la sortie de la gaine"
                     : t.tool === "pan"
                       ? "Glisser pour déplacer le plan"
-                      : "Clic : ouvrant · Glisser : équipement"),
+                      : t.scenario.residentialPlan || fansOnFloor.length || g.some(room=>room.role==="parking")
+                        ? "" : "Clic : ouvrant · Glisser : équipement"),
         }),
       ],
     });
@@ -19351,213 +19366,342 @@ Error generating stack: ` +
     return connected;
   }
 
-  function cellarPlanCaptions(building) {
-    const captions = new Map();
-    for (const { anchor, name, rooms } of connectedCellarGroups(building)) {
-      const area = rooms.reduce((total, room) => total + roomArea(room), 0);
-      for (const room of rooms) captions.set(room.id, { area: null });
-      captions.set(anchor.id, { name, area });
-    }
-    return captions;
-  }
-
-  const PLAN_MEASUREMENT_FONT = "600 10px Inter,system-ui";
-  const PLAN_NAME_FONT = "600 11px Inter,system-ui";
+  const PLAN_NAME_FONT = "600 11px Inter, Arial, sans-serif";
+  const PLAN_MEASUREMENT_FONT = "500 11px Inter, Arial, sans-serif";
+  const PLAN_SYMBOL_FONT = "600 10px Inter, Arial, sans-serif";
   const PLAN_LABEL_LINE_HEIGHT = 13;
+  const planLabelCache = new WeakMap();
 
-  function centeredRoomLabelPosition(room, box, screenX, screenY, obstacles, canPlace) {
-    const inset = 8;
-    const left = screenX(room.x) + inset;
-    const top = screenY(room.y) + inset;
-    const right = screenX(room.x + room.width) - inset - box.width;
-    const bottom = screenY(room.y + room.depth) - inset - box.depth;
-    if (left > right || top > bottom) return;
-
-    const centerX = (left + right) / 2;
-    const centerY = (top + bottom) / 2;
-    const roomBounds = { x: left, y: top, width: right - left + box.width, depth: bottom - top + box.depth };
-    const clearance = 2;
-    const nearby = obstacles
-      .map(({ x, y, width, depth }) => ({
-        x: x - clearance, y: y - clearance, width: width + 2 * clearance, depth: depth + 2 * clearance,
-      }))
-      .filter(piece => Gi(piece, roomBounds));
-    const positionsX = [centerX, left, right];
-    const positionsY = [centerY, top, bottom];
-    for (const piece of nearby) {
-      positionsX.push(Li(piece.x - box.width, left, right), Li(piece.x + piece.width, left, right));
-      positionsY.push(Li(piece.y - box.depth, top, bottom), Li(piece.y + piece.depth, top, bottom));
+  function planVolumes(building) {
+    const groups = connectedCellarGroups(building);
+    const cellars = new Map(groups.flatMap(group=>group.rooms.map(room=>[room.id,group])));
+    const entries = [];
+    for (const room of building.rooms) {
+      const group = cellars.get(room.id);
+      if (group && group.anchor !== room) continue;
+      const members = group?.rooms ?? [room];
+      const area = members.reduce((sum,item)=>sum+roomArea(item),0);
+      const name = group?.name ?? room.name;
+      entries.push({room, members, name, number:entries.length+1,
+        area:area.toLocaleString("fr-CH",{maximumFractionDigits:1})+" m²"});
     }
+    return entries;
+  }
 
-    let closest;
-    let distance = Infinity;
-    for (const x of positionsX) {
-      for (const y of positionsY) {
-        const squaredDistance = (x - centerX) ** 2 + (y - centerY) ** 2;
-        if (squaredDistance >= distance) continue;
-        const position = { ...box, x, y };
-        if (nearby.some(piece => Gi(position, piece)) || !canPlace(position)) continue;
-        closest = position;
-        distance = squaredDistance;
+  function labelSmoke(entry, snapshot) {
+    let total=0, volume=0;
+    for (const member of entry.members) {
+      total+=snapshot.rooms[member.id].massG;
+      volume+=roomVolume(member);
+    }
+    return total>0 ? smokeConcentrationLabel(total/volume) : "";
+  }
+
+  // Project the entire part of a segment inside a horizontal band, including oblique walls.
+  function labelBarrierSpan([[x1,y1],[x2,y2]], top, bottom) {
+    if (Math.max(y1,y2)<top || Math.min(y1,y2)>bottom) return;
+    if (y1===y2) return [Math.min(x1,x2),Math.max(x1,x2)];
+    const xAt=y=>x1+(x2-x1)*Li((y-y1)/(y2-y1),0,1);
+    const a=xAt(top), b=xAt(bottom);
+    return [Math.min(a,b),Math.max(a,b)];
+  }
+  function freeLabelSpans(spans,start,end) {
+    return spans.flatMap(([a,b])=> b<=start || a>=end ? [[a,b]] :
+      [...(a<start?[[a,start]]:[]),...(end<b?[[end,b]]:[])]);
+  }
+  function labelWithinRoom(shape, box, viewport, obstacles, furniture, clearance) {
+    const {bounds,edges,walls}=shape;
+    const top=Math.max(bounds.y+clearance,viewport.y);
+    const bottom=Math.min(bounds.y+bounds.depth-clearance,viewport.y+viewport.depth)-box.depth;
+    if (bottom<top || bounds.width<box.width+2*clearance) return;
+    const preferredX=bounds.x+(bounds.width-box.width)/2;
+    const preferredY=bounds.y+(bounds.depth-box.depth)/2;
+    const nearby=obstacles.filter(piece=>Gi(bounds,piece));
+    const rows=new Set([top,bottom,Li(preferredY,top,bottom)]);
+    for(const rect of [...nearby,...furniture]){
+      rows.add(rect.y-box.depth);
+      rows.add(rect.y+rect.depth);
+    }
+    for (const [[,y]] of edges) {
+      rows.add(y+clearance+.1);
+      rows.add(y-box.depth-clearance-.1);
+    }
+    for(let y=top;y<bottom;y+=Math.max(3,(bottom-top)/24))rows.add(y);
+    let best, score=Infinity;
+    for (const y of rows) {
+      if (y<top || y>bottom || (y-preferredY)**2>=score) continue;
+      const end=y+box.depth;
+      let spans=polygonSpansAt(edges,y+box.depth/2).map(([a,b])=>
+        [Math.max(a,viewport.x),Math.min(b,viewport.x+viewport.width)]);
+      for (const edge of walls) {
+        const cut=labelBarrierSpan(edge,y-clearance,end+clearance);
+        if (cut) spans=freeLabelSpans(spans,cut[0]-clearance,cut[1]+clearance);
+        if (!spans.length) break;
+      }
+      for(const rect of nearby) {
+        if(y<rect.y+rect.depth && end>rect.y)spans=freeLabelSpans(spans,rect.x,rect.x+rect.width);
+      }
+      const fits=spans.filter(([a,b])=>b-a>=box.width);
+      if(!fits.length)continue;
+      let clear=fits;
+      for (const rect of furniture) {
+        if(y<rect.y+rect.depth && end>rect.y)clear=freeLabelSpans(clear,rect.x,rect.x+rect.width);
+      }
+      const candidates=clear.filter(([a,b])=>b-a>=box.width);
+      const backdrop=!candidates.length;
+      for (const [a,b] of backdrop?fits:candidates) {
+        const x=Li(preferredX,a,b-box.width);
+        const penalty=(x-preferredX)**2+(y-preferredY)**2+(backdrop?bounds.width**2+bounds.depth**2:0);
+        if(penalty<score){best={...box,x,y,backdrop};score=penalty;}
       }
     }
-    return closest;
+    return best;
   }
 
-  function roomLabelPosition(room, box, scale, screenX, screenY, canPlace) {
-    const edges = polygonEdges(roomOutline(room));
-    const width = box.width / scale;
-    const halfHeight = box.depth / (2 * scale);
-    const preferredX = room.x + room.width * (room.role === "parking" ? 0.76 : 0.5);
-    const inStair = room.role === "stair" || room.role === "shaft";
-    for (const fraction of [inStair ? 0.76 : 0.5, 0.32, 0.68, 0.75, 0.2, 0.28, 0.8, 0.13, 0.9]) {
-      const y = room.y + room.depth * fraction;
-      const spans = [y - halfHeight, y, y + halfHeight].reduce((available, row) =>
-        available.flatMap(([start, end]) => polygonSpansAt(edges, row)
-          .map(([left, right]) => [Math.max(left, start), Math.min(right, end)])
-          .filter(([left, right]) => right - left >= width)),
-      [[room.x, room.x + room.width]]);
-      for (const [left, right] of spans) {
-        const first = left + width / 2;
-        const last = right - width / 2;
-        for (const x of [Li(preferredX, first, last), first, last]) {
-          const placed = { ...box, x: screenX(x) - box.width / 2, y: screenY(y) - box.depth / 2 };
-          if (canPlace(placed)) return placed;
-        }
+  function roomLabelTitles(name) {
+    const compact=name.replace(/^Séjour, cuisine et .*/, "Séjour et cuisine")
+      .replace("Séjour et distribution","Séjour").replace("Cage d’escalier","Escalier")
+      .replace("Gaine d’ascenseur","Ascenseur").replace("Gaine du monte-voitures","Monte-voitures")
+      .replace("Cage et palier","Escalier").replace("Salle de bains","S. de bains")
+      .replace(/^(Hall, escalier|Cage) et distribution/,"Escalier").replace("Salle d’eau et rangement","Salle d’eau");
+    const short=compact.replace(/^Chambre (\d|A|B)$/,"Ch. $1").replace(/^Salle d’eau/,"SDE")
+      .replace("S. de bains","SDB").replace("Ascenseur","Asc.").replace("Escalier","Esc.")
+      .replace("Séjour et hall","Séjour").replace("Séjour et cuisine","Séjour");
+    return [...new Set([name,compact,short])].flatMap(label=>{
+      const words=label.split(" ");
+      const lines=[[label]];
+      if (words.length>1 && label.length>10) {
+        const breaks=words.slice(1).map((_,i)=>[words.slice(0,i+1).join(" "),words.slice(i+1).join(" ")]);
+        lines.push(breaks.sort((a,b)=>Math.max(...a.map(x=>x.length))-Math.max(...b.map(x=>x.length)))[0]);
       }
-    }
-  }
-
-  function roomLabelAnchor(room, screenX, screenY) {
-    const y = room.y + room.depth / 2;
-    const [left, right] = polygonSpansAt(polygonEdges(roomOutline(room)), y)
-      .sort(([l, r], [otherL, otherR]) => (otherR - otherL) - (r - l))[0] ?? [room.x, room.x + room.width];
-    return { x: screenX((left + right) / 2), y: screenY(y) };
-  }
-
-  function placePlanCallout(box, anchor, size, canPlace) {
-    const source = { x: anchor.x - 2, y: anchor.y - 2, width: 4, depth: 4 };
-    const at = (dx, dy) => ({
-      ...box,
-      x: Li(anchor.x - box.width / 2 + dx, 4, Math.max(4, size.w - box.width - 4)),
-      y: Li(anchor.y - box.depth / 2 + dy, 4, Math.max(4, size.h - box.depth - 4)),
+      return lines;
     });
-    const step = 14;
-    const limit = Math.ceil(Math.max(size.w, size.h) / step);
-    for (let ring = 1; ring <= limit; ring++) {
-      for (let offset = -ring; offset <= ring; offset++) {
-        for (const [x, y] of [[offset, -ring], [offset, ring], [-ring, offset], [ring, offset]]) {
-          const candidate = at(x * step, y * step);
-          if (!Gi(candidate, source) && canPlace(candidate)) return candidate;
-        }
-      }
-    }
-    return at(0, 0);
   }
 
-  function drawPlanVolumeLabels(context, plan, snapshot, { size, scale }, screenX, screenY, furnishingsByRoom, showFlux) {
-    const captions = cellarPlanCaptions(plan.building);
-    const centerApartmentLabels = isSingleApartmentPlan(plan.building.rooms);
-    const viewport = { x: 4, y: 4, width: size.w - 8, depth: size.h - 8 };
-    const anchorsToAvoid = [...plan.fans, ...plan.fires].map(item => item.position);
-    const occupied = anchorsToAvoid.map(({ x, y }) => ({ x: screenX(x) - 17, y: screenY(y) - 17, width: 34, depth: 34 }));
-    for (const roof of plan.building.openings.filter(opening => opening.kind === "roof")) {
-      const depth = showFlux && roof.fraction > 0 ? 47 : 34;
-      occupied.push({ x: screenX(roof.center.x) - 28, y: screenY(roof.center.y) - 17, width: 56, depth });
+  function planLabelObstacles(plan,layout,screenX,screenY,showFlux) {
+    const {scale,size}=layout;
+    const obstacles=[...(layout.overlays??[])];
+    const point=(p,x,y,width,depth)=>obstacles.push({x:screenX(p.x)+x,y:screenY(p.y)+y,width,depth});
+    for(const room of plan.building.rooms) {
+      const aisle=parkingAisleLabel(plan,room);
+      if(aisle)point(aisle,-3,-13,54,17);
     }
-    const fits = box => box.x >= viewport.x && box.y >= viewport.y &&
-      box.x + box.width <= viewport.x + viewport.width && box.y + box.depth <= viewport.y + viewport.depth &&
-      !occupied.some(other => Gi(box, other));
-    const placements = [];
-    const pending = [];
-    const measurement = (text, smoke = false) => ({ text, font: PLAN_MEASUREMENT_FONT, colour: "#343436", smoke });
-    const measure = lines => ({
-      lines,
-      width: 8 + Math.max(...lines.map(({ text, font }) => {
-        context.font = font;
-        return context.measureText(text).width;
-      })),
-      depth: lines.length * PLAN_LABEL_LINE_HEIGHT + 3,
-    });
-    const record = (room, title, values, keepTitle = false) => {
-      const furniture = furnishingsByRoom.get(room.id)
-        .filter(piece => !["rug", "stall", "stairs"].includes(piece.kind))
-        .map(piece => ({
-          x: screenX(piece.x),
-          y: screenY(piece.y),
-          width: piece.width * scale,
-          depth: piece.depth * scale,
-        }));
-      const shortTitle = /^Salle d’eau [AB]$/.test(title) ? "Salle d’eau" : "";
-      const options = [title, shortTitle].filter(Boolean)
-        .map(text => [{ text, font: PLAN_NAME_FONT, colour: "#0b0b0e" }, ...values]);
-      if (values.length && !keepTitle) options.push(values);
-      for (const lines of options) {
-        const box = measure(lines);
-        const centered = centerApartmentLabels && !room.outline && !room.westRecess
-          ? centeredRoomLabelPosition(room, box, screenX, screenY, [...furniture, ...occupied], fits)
-          : undefined;
-        const clear = centered ?? roomLabelPosition(room, box, scale, screenX, screenY,
-          candidate => fits(candidate) && !furniture.some(piece => Gi(candidate, piece)));
-        const position = clear ?? roomLabelPosition(room, box, scale, screenX, screenY, fits);
-        if (!position) continue;
-        occupied.push(position);
-        placements.push({ ...position, backdrop: !clear });
-        return;
+    for (const item of plan.fires)point(item.position,-20,-20,40,40);
+    for (const item of plan.fans)point(item.position,-23,-23,46,60);
+    for (const item of plan.detectors)point(item.position,-16,-16,32,32);
+    for (const port of plan.building.openings) {
+      if (port.kind==="vertical") {
+        if (plan.building.rooms.some(room=>room.role==="parking" && [port.a,port.b].includes(room.id)))
+          point(port.center,-2.6*scale,-port.width*scale/2-16,5.2*scale,port.width*scale+16);
+        continue;
       }
-      if (values.length) pending.push({ box: measure(options[options.length - 1]), anchor: roomLabelAnchor(room, screenX, screenY) });
-    };
-    context.save();
+      if (nl(port)) {
+        const wall=port.kind==="lightwell" && port.wallId;
+        const radius=wall?scale/2:15;
+        const width=showFlux?86:60;
+        point(qo(port),-width/2,-radius-(wall?32:3),width,2*radius+(showFlux?40:20));
+      }
+      if (port.smokeStop!==undefined)point(port.center,-20,-12,40,24);
+      if (showFlux && port.fraction>0 && !nl(port) && port.kind!=="partition") {
+        const dx=Math.abs(port.normal.x)*18+6, dy=Math.abs(port.normal.y)*18+6;
+        point(port.center,-dx,-dy,dx*2,dy*2);
+      }
+    }
+    const bar=scale*(2*scale<85?2:scale<85?1:.5);
+    obstacles.push({x:size.w-bar-40,y:size.h-58,width:bar+22,depth:33});
+    return obstacles;
+  }
+
+  function planLabelWalls(building,scale,X,Y) {
+    const edges=building.walls.map(({start,end})=>[[X(start.x),Y(start.y)],[X(end.x),Y(end.y)]]);
+    for(const port of building.openings) {
+      if (port.kind!=="door" || port.sliding || !port.fraction) continue;
+      const {x,y}=port.normal, length=port.width*scale;
+      const hinge=[X(port.center.x)+y*length/2,Y(port.center.y)-x*length/2];
+      const direction=port.b===null || (port.a!==null && port.swingInto===port.a) ? 1 : -1;
+      const angle=Math.atan2(x,-y)+direction*port.fraction*Math.PI/2;
+      edges.push([hinge,[hinge[0]+Math.cos(angle)*length,hinge[1]+Math.sin(angle)*length]]);
+    }
+    return edges;
+  }
+
+  function layoutPlanLabels(context,plan,entries,layout,X,Y,pieces,showFlux) {
+    const {size,scale}=layout;
+    const viewport={x:4,y:4,width:size.w-8,depth:size.h-8};
+    const occupied=planLabelObstacles(plan,layout,X,Y,showFlux);
+    const walls=planLabelWalls(plan.building,scale,X,Y);
+    const clearance=Math.max(6,scale*.08+3);
+    const labels=[],pending=[],markers=[];
+    const shapes=new Map();
     for (const room of plan.building.rooms) {
-      const bounds = { x: screenX(room.x), y: screenY(room.y), width: room.width * scale, depth: room.depth * scale };
-      if (!Gi(bounds, viewport)) continue;
-      const caption = captions.get(room.id);
-      const name = caption?.name ?? room.name
-        .replace(/^Séjour, cuisine et .*/, "Séjour et cuisine")
-        .replace("Séjour et distribution", "Séjour")
-        .replace("Cage d’escalier", "Escalier")
-        .replace("Gaine d’ascenseur", "Ascenseur")
-        .replace("Gaine du monte-voitures", "Monte-voitures");
-      const squareMetres = caption ? caption.area : roomArea(room);
-      const values = squareMetres === null ? [] : [measurement(`${squareMetres.toLocaleString("fr-CH", { maximumFractionDigits: 1 })} m²`)];
-      const concentration = snapshot.rooms[room.id]?.concentration ?? 0;
-      const smoke = concentration > 0 ? measurement(smokeConcentrationLabel(concentration), true) : null;
-      if (caption?.name) {
-        record(room, name, values, true);
-        if (smoke) record(room, "", [smoke]);
-      } else {
-        if (smoke) values.push(smoke);
-        record(room, name, values);
+      const edges=polygonEdges(roomOutline(room).map(([x,y])=>[X(x),Y(y)]));
+      const bounds={x:X(room.x),y:Y(room.y),width:room.width*scale,depth:room.depth*scale};
+      const nearby=walls.filter(([[a,b],[c,d]])=>Math.max(a,c)>=bounds.x && Math.min(a,c)<=bounds.x+bounds.width &&
+        Math.max(b,d)>=bounds.y && Math.min(b,d)<=bounds.y+bounds.depth);
+      const furniture=pieces.get(room.id).filter(piece=>piece.kind!=="rug").map(piece=>({
+        x:X(piece.x)-2,y:Y(piece.y)-2,width:piece.width*scale+4,depth:piece.depth*scale+4,
+      }));
+      shapes.set(room.id,{bounds,edges,walls:[...edges,...nearby],furniture});
+    }
+    const widths=new Map();
+    const width=(text,font)=>{
+      const key=font+text;
+      if(!widths.has(key)){
+        context.font=font;
+        widths.set(key,Math.ceil(context.measureText(text).width));
+      }
+      return widths.get(key);
+    };
+    for(const entry of entries) {
+      const {room,area,name,smokeWidth}=entry;
+      const shape=shapes.get(room.id);
+      if(!Gi(shape.bounds,viewport))continue;
+      const candidates=roomLabelTitles(name);
+      let best;
+      for(const title of candidates) {
+        const box={title,number:entry.number,
+          width:4+Math.max(...title.map(text=>width(text,PLAN_NAME_FONT)),width(area,PLAN_MEASUREMENT_FONT),smokeWidth),
+          depth:(title.length+1+(smokeWidth?1:0))*PLAN_LABEL_LINE_HEIGHT+2};
+        const result=labelWithinRoom(shape,box,viewport,occupied,shape.furniture,clearance);
+        if(!result)continue;
+        best=result;
+        break;
+      }
+      if(best){
+        if(room.role==="parking")best.backdrop=true;
+        labels.push(best);
+        occupied.push(best);
+        continue;
+      }
+      const marker=labelWithinRoom(shape,{width:Math.max(16,width(String(entry.number),PLAN_SYMBOL_FONT)+3),depth:16,
+        number:entry.number},viewport,occupied,[],Math.max(3.5,scale*.08+1));
+      if(marker){
+        markers.push(marker);
+        occupied.push(marker);
+        pending.push({entry,marker});
       }
     }
-    for (const { box, anchor } of pending) {
-      const position = placePlanCallout(box, anchor, size, fits);
-      occupied.push(position);
-      placements.push({ ...position, anchor });
+    // Keep references in clear margins, never on another room or across a wall.
+    const roomBounds=Array.from(shapes.values(),shape=>shape.bounds);
+    if (!pending.length) return {labels,markers};
+    const margin=clearance+3;
+    const top=Math.min(...roomBounds.map(b=>b.y))-margin;
+    const bottom=Math.max(...roomBounds.map(b=>b.y+b.depth))+margin;
+    const slots=[];
+    const slotWidth=124;
+    const rowHeight=pending.some(({entry})=>entry.smokeWidth)?43:30;
+    let gaps=[[5,size.w-5]];
+    for (const bounds of roomBounds)
+      gaps=freeLabelSpans(gaps,bounds.x-margin,bounds.x+bounds.width+margin);
+    for(const [left,right] of gaps) {
+      if(right-left<slotWidth) continue;
+      const x=left===5?right-slotWidth:right===size.w-5?left:(left+right-slotWidth)/2;
+      for(let y=8;y+rowHeight<=size.h-4;y+=rowHeight+4)
+        slots.push({x,y,width:slotWidth,depth:rowHeight});
     }
-    for (const { x, y, width, depth, anchor } of placements) {
-      if (!anchor) continue;
-      context.strokeStyle = "#a1a6ad";
-      context.lineWidth = 1;
-      context.beginPath();
-      context.moveTo(anchor.x, anchor.y);
-      context.lineTo(Li(anchor.x, x, x + width), Li(anchor.y, y, y + depth));
-      context.stroke();
+    const columns=slots.length;
+    for(const y of [top-rowHeight,bottom]) {
+      if(y<4 || y+rowHeight>size.h-4)continue;
+      for(let x=8;x+slotWidth<=size.w;x+=slotWidth+4)slots.push({x,y,width:slotWidth,depth:rowHeight});
     }
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    for (const { x, y, width, depth, lines, anchor, backdrop } of placements) {
-      if (anchor || backdrop || lines.some(line => line.smoke)) {
-        context.fillStyle = "rgba(255, 255, 255, 0.94)";
-        context.fillRect(x, y, width, depth);
-      }
-      lines.forEach(({ text, font, colour }, index) => {
-        context.font = font;
-        context.fillStyle = colour;
-        context.fillText(text, x + width / 2, y + (index + 0.5) * PLAN_LABEL_LINE_HEIGHT + 1.5);
+    const fitsSlot=slot=>!occupied.some(box=>Gi(box,slot)) &&
+      !walls.some(edge=>{
+        const cut=labelBarrierSpan(edge,slot.y-clearance,slot.y+slot.depth+clearance);
+        return cut && cut[0]<slot.x+slot.width+clearance && cut[1]>slot.x-clearance;
       });
+    // Prefer a compact, ordered column over a scattering of labels on all four sides.
+    const vertical=slots.slice(0,columns).filter(fitsSlot);
+    const available=vertical.length>=pending.length ? vertical : slots.filter(fitsSlot);
+    const singleColumn=available.length>=pending.length && new Set(available.map(s=>s.x)).size===1;
+    const firstRow=Math.floor((available.length-pending.length)/2);
+    if(!singleColumn)pending.sort((a,b)=>a.marker.y-b.marker.y);
+    for (const [index,{entry,marker}] of pending.entries()) {
+      const title=roomLabelTitles(entry.name).find(lines=>lines.length===1 && width(lines[0],PLAN_NAME_FONT)<=slotWidth-22);
+      if (!title || Math.max(entry.smokeWidth,width(entry.area,PLAN_MEASUREMENT_FONT))>slotWidth-22)continue;
+      const distance=slot=>Math.hypot(slot.x+slot.width/2-marker.x,slot.y+slot.depth/2-marker.y);
+      const slot=singleColumn ? available[firstRow+index] :
+        available.filter(s=>!occupied.some(box=>Gi(box,s))).sort((a,b)=>distance(a)-distance(b))[0];
+      if(!slot)continue;
+      labels.push({...slot,number:entry.number,title,external:true});
+      occupied.push(slot);
+    }
+    return {labels,markers};
+  }
+
+  function drawPlanVolumeLabels(context,plan,snapshot,layout,X,Y,pieces,showFlux) {
+    context.save();
+    const cache=planLabelCache.get(context);
+    const samePlan=cache?.scenario===layout.scenario && cache?.entries &&
+      cache.rooms.length===plan.building.rooms.length && cache.rooms.every((room,i)=>room===plan.building.rooms[i]);
+    const entries=samePlan ? cache.entries : planVolumes(plan.building);
+    context.font=PLAN_MEASUREMENT_FONT;
+    for(const entry of entries) {
+      entry.smoke=labelSmoke(entry,snapshot);
+      entry.smokeWidth=entry.smoke?Math.ceil(context.measureText(entry.smoke).width/8)*8:0;
+    }
+    const signature=JSON.stringify([layout.size,layout.scale,layout.offset,layout.overlays,showFlux,
+      document.fonts.status,entries.map(e=>[e.room.id,e.smokeWidth])]);
+    const result=samePlan && cache.signature===signature ? cache :
+      {...layoutPlanLabels(context,plan,entries,layout,X,Y,pieces,showFlux),scenario:layout.scenario,rooms:plan.building.rooms,entries,signature};
+    planLabelCache.set(context,result);
+    context.textAlign="center";
+    context.textBaseline="middle";
+    function numberTag(number,x,y) {
+      context.beginPath();
+      context.arc(x,y,8,0,2*Math.PI);
+      context.fillStyle="#545456";
+      context.fill();
+      context.fillStyle="white";
+      context.font=PLAN_SYMBOL_FONT;
+      context.fillText(String(number),x,y+.5);
+    }
+    for(const marker of result.markers)numberTag(marker.number,marker.x+marker.width/2,marker.y+8);
+    for(const label of result.labels) {
+      const {x,y,width,depth,number,title,external,backdrop}=label;
+      const entry=entries[number-1];
+      if(external)numberTag(number,x+8,y+8);
+      else if(backdrop || entry.smoke) {
+        context.fillStyle="rgba(255,255,255,.91)";
+        context.fillRect(x,y,width,depth);
+      }
+      context.textAlign=external?"left":"center";
+      const lines=[...title,entry.area,...(entry.smoke?[entry.smoke]:[])];
+      lines.forEach((text,index)=>{
+        context.font=index<title.length?PLAN_NAME_FONT:PLAN_MEASUREMENT_FONT;
+        context.fillStyle=index<title.length?"#0b0b0e":"#343436";
+        context.fillText(text,x+(external?20:width/2),y+(index+.5)*PLAN_LABEL_LINE_HEIGHT+1);
+      });
+      context.textAlign="center";
     }
     context.restore();
+  }
+
+  function PlanRoomKey({plan,snapshot,selected,onSelect,onHover}) {
+    const entries=tt.useMemo(()=>planVolumes(plan.building),[plan]);
+    const details=tt.useRef(null);
+    const close=()=>{details.current.open=false;onHover(null);};
+    tt.useEffect(()=>{
+      const outside=event=>{
+        const node=details.current;
+        if(node?.open && !node.contains(event.target))node.open=false;
+      };
+      document.addEventListener("pointerdown",outside);
+      return ()=>document.removeEventListener("pointerdown",outside);
+    },[]);
+    return el("details",{ref:details,className:"room-key",onKeyDown:event=>{
+      if(event.key==="Escape")close();
+    },onBlur:event=>{if(event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))close();}},
+      el("summary",{title:"Noms, surfaces et mesures des locaux"},"Locaux"),
+      el("div",{className:"room-key-list"},...entries.map(entry=>{
+        const {room,name,area,number}=entry;
+        const smoke=labelSmoke(entry,snapshot);
+        return el("button",{key:room.id,
+          "aria-pressed":selected.type==="room" && entry.members.some(r=>r.id===selected.id),
+          onPointerEnter:()=>onHover({type:"room",id:room.id}),onPointerLeave:()=>onHover(null),
+          onClick:()=>{onSelect(room.id);close();}},
+          el("span",null,number),el("span",null,room.planBuilding && !name.startsWith(room.planBuilding+" · ") ?
+            room.planBuilding+" · "+name:name),el("b",null,area),smoke&&el("small",null,smoke));
+      })));
   }
 
   const SMOKE_OPACITY_REFERENCE_G_M3 = 0.15;
@@ -19750,7 +19894,7 @@ Error generating stack: ` +
           r.fill();
           r.stroke();
           r.fillStyle = r.strokeStyle;
-          r.font = "600 10px Inter,sans-serif";
+          r.font = PLAN_SYMBOL_FONT;
           r.textAlign = "center";
           r.fillText(departure ? "↑" : "↓", slot, _ - 8);
           continue;
@@ -19802,7 +19946,7 @@ Error generating stack: ` +
           r.setLineDash([4, 4]);
           r.strokeRect(E - halfLength, _ - halfWidth, 2 * halfLength, 2 * halfWidth);
           r.setLineDash([]);
-          r.font = "600 9px Inter,sans-serif";
+          r.font = PLAN_SYMBOL_FONT;
           r.fillStyle = "#6d6d6e";
           r.textAlign = "center";
           r.fillText(`Rampe · ${c.width} m`, E, _ - halfWidth - 4);
@@ -19838,7 +19982,7 @@ Error generating stack: ` +
         }
         ((r.fillStyle = symbolColour),
           (r.textAlign = "center"),
-          (r.font = "600 9px Inter,sans-serif"),
+          (r.font = PLAN_SYMBOL_FONT),
           r.fillText(
             c.kind === "roof"
               ? "EXUTOIRE"
@@ -19850,7 +19994,7 @@ Error generating stack: ` +
           ));
         if (e.flux && U && (c.fraction > 0 || isPermanentlyOpen(c))) {
           const direction = openingFlowDirection(c, U);
-          r.font = "9px Inter,sans-serif";
+          r.font = PLAN_SYMBOL_FONT;
           r.fillStyle = direction ? (U.mechanical ? "#216ba5" : "#15734a") : "#6d6d6e";
           r.fillText(`${direction ? direction + " " : ""}${yt((Math.max(U.actualAB,U.actualBA)) * 3600)} m³/h`,
             E, X ? _ - L - 19 : _ + 27);
@@ -19952,7 +20096,7 @@ Error generating stack: ` +
           (r.lineWidth = 2),
           r.strokeRect(b - 18, z - 10, 36, 20),
           (r.fillStyle = "#da1b28"),
-          (r.font = "600 9px Inter, sans-serif"),
+          (r.font = PLAN_SYMBOL_FONT),
           (r.textAlign = "center"),
           r.fillText(`S${Math.round(c.smokeStop * 100)}%`, b, z + 3)));
       let x = l.flows.find((A) => A.id === c.id);
@@ -20051,7 +20195,7 @@ Error generating stack: ` +
         r.stroke(),
         r.setLineDash([])),
         (r.textAlign = "center"),
-        (r.font = "600 10px Inter, system-ui"),
+        (r.font = PLAN_SYMBOL_FONT),
         (r.fillStyle = z),
         r.fillText(
           `V${e.scenario.fans.findIndex((w) => w.id === c.id) + 1}`,
@@ -20095,7 +20239,7 @@ Error generating stack: ` +
         r.fill();
         r.stroke();
         r.fillStyle = "#216ba5";
-        r.font = "10px Inter, sans-serif";
+        r.font = PLAN_SYMBOL_FONT;
         r.textAlign = "center";
         r.fillText(`G${index + 1} · ${nn(fan) ? Math.round(nn(fan) * 1e3) + " mm" : "Ø ?"}`, x, y + 24);
       }
@@ -20138,8 +20282,12 @@ Error generating stack: ` +
           r.stroke(),
           r.setLineDash([])));
     }
-    drawPlanVolumeLabels(r, i, l, n, s, m, furnishingsByRoom, e.flux);
-    if (e.hovered && e.sectionVisible) {
+    const host=t.getBoundingClientRect();
+    const overlays=Array.from(t.parentNode.querySelectorAll(".plan-readouts,.north,.zoom-controls,.plan-hint,.detector-pin"))
+      .map(node=>node.getBoundingClientRect()).filter(rect=>rect.width && rect.height)
+      .map(rect=>({x:rect.left-host.left-3,y:rect.top-host.top-3,width:rect.width+6,depth:rect.height+6}));
+    drawPlanVolumeLabels(r, i, l, {...n,overlays,scenario:e.scenario}, s, m, furnishingsByRoom, e.flux);
+    if (e.hovered) {
       const {type,id}=e.hovered;
       const room=i.building.rooms.find(room=>room.id===id);
       const opening=i.building.openings.find(port=>port.id===id);
@@ -20167,7 +20315,7 @@ Error generating stack: ` +
       r.lineTo(C + T, v - 4),
       r.stroke(),
       (r.fillStyle = "#6d6d6e"),
-      (r.font = "10px Inter, system-ui"),
+      (r.font = PLAN_SYMBOL_FONT),
       (r.textAlign = "center"),
       r.fillText(`${S.toLocaleString("fr-CH")} m`, C + T / 2, v - 8));
   }
@@ -21232,7 +21380,8 @@ Error generating stack: ` +
     }, [view.table]);
     const fit = Math.min(size.w / (width+120), size.h / height);
     const factor = fit * zoom;
-    const textScale=Li(1/Math.max(.1,factor),1,1.4);
+    const textScale=Li(11/(14*Math.max(.1,factor)),.8,1.4);
+    const sectionText=tt.useMemo(()=>document.createElement("canvas").getContext("2d"),[]);
     const center = () => {
       const node = stage.current;
       if (node) node.scrollTo((node.scrollWidth-node.clientWidth)/2,(node.scrollHeight-node.clientHeight)/2);
@@ -21270,8 +21419,11 @@ Error generating stack: ` +
         view.pressures && yt(average("pressurePa"),2)+" Pa",
       ].filter(Boolean).join(" · ") : "";
       const stair = ["stair","shaft"].includes(room.role);
-      const text = (value,dy,style) => el("text",{x:x+w/2,y:y+h/2+dy,className:style,
-        textLength:value.length*7.8*textScale > w-12 ? w-12 : undefined,lengthAdjust:"spacingAndGlyphs"},value);
+      const text = (value,dy,style) => {
+        sectionText.font=(style==="cut-label"?"700 ":"550 ") + 14*textScale+"px Inter, Arial, sans-serif";
+        return el("text",{x:x+w/2,y:y+h/2+dy,className:style,
+          textLength:sectionText.measureText(value).width>w-14 ? w-14 : undefined,lengthAdjust:"spacingAndGlyphs"},value);
+      };
       return el("g",{key:"room-"+index,...hit("room",room.id,name+" · "+Xt(R(room)),()=>onRoom(room.id))},
         el("title",null,view.numbers ? label : name),
         el("rect",{x,y,width:w,height:h,fill:"white",stroke:"#535457",strokeWidth:3}),
@@ -21867,7 +22019,7 @@ Error generating stack: ` +
         ? [...new Set(t.building.rooms.filter(room => R(room) === S).map(room => room.planBuilding).filter(Boolean))]
         : [],
       planGroup = planGroups.includes(selectedPlanBuilding) ? selectedPlanBuilding : "",
-      displayedPlan = J1(t, S, planGroup),
+      displayedPlan = tt.useMemo(()=>J1(t, S, planGroup),[t,S,planGroup]),
       listedOpenings = t.building.openings.filter(isListedOpening),
       selectFloor = (floor) => {
         T(floor);
@@ -21940,6 +22092,8 @@ Error generating stack: ` +
       },
       I = t.building.openings.find((y) => y.id === m.id),
       Be = t.building.rooms.find((y) => y.id === m.id),
+      cellarEntry = Be && isCellarSpace(Be) && planVolumes(displayedPlan.building)
+        .find(entry=>entry.members.length>1 && entry.members.includes(Be)),
       selectedDetector = m.type === "detector" ? t.detectors?.find(detector => detector.id === m.id) : undefined,
       jo = a.captures.find((y) => y.fanId === W.id),
       Qi = t.building.openings.find((y) => y.id === jo?.openingId),
@@ -21983,20 +22137,34 @@ Error generating stack: ` +
         if (!Yo.current) return;
         let y = Yo.current,
           M = document.createElement("canvas");
-        ((M.width = y.width), (M.height = y.height + 92));
+        const drawn=planLabelCache.get(y.getContext("2d"));
+        const visible=new Set(drawn?.labels.map(label=>label.number));
+        const extra=planVolumes(displayedPlan.building).filter(entry=>!visible.has(entry.number));
+        const lines=extra.map(entry=>[entry.number+" · "+entry.name,entry.area,labelSmoke(entry,a)].filter(Boolean).join("   "));
+        const measure=y.getContext("2d");
+        measure.save();
+        measure.font=PLAN_MEASUREMENT_FONT;
+        const cellWidth=Math.ceil(Math.max(280,...lines.map(line=>measure.measureText(line).width+24)));
+        measure.restore();
+        M.width=Math.max(y.width,600,cellWidth+40);
+        const columns=Math.max(1,Math.floor((M.width-40)/cellWidth));
+        M.height=y.height+92+Math.ceil(lines.length/columns)*20;
         let H = M.getContext("2d");
         ((H.fillStyle = "#ffffff"),
           H.fillRect(0, 0, M.width, M.height),
-          H.drawImage(y, 0, 0),
+          H.drawImage(y, Math.floor((M.width-y.width)/2), 0),
+          H.font=PLAN_MEASUREMENT_FONT,
+          H.fillStyle="#343436",
+          lines.forEach((line,i)=>H.fillText(line,20+(i%columns)*cellWidth,y.height+86+Math.floor(i/columns)*20)),
           (H.fillStyle = "#0b0b0e"),
-          (H.font = "600 16px Manrope, system-ui"),
+          (H.font = "600 16px Inter, Arial, sans-serif"),
           H.fillText(
             `ECASMOKE · ${t.building.name} · t = ${yt(a.time, 1)} s`,
             20,
             y.height + 30,
           ),
           (H.fillStyle = "#6d6d6e"),
-          (H.font = "13px Inter, system-ui"),
+          (H.font = "12px Inter, Arial, sans-serif"),
           H.fillText(
             "Estimation pédagogique par volumes homogènes. Non utilisable pour une intervention réelle.",
             20,
@@ -22746,10 +22914,7 @@ Error generating stack: ` +
                           "Cloison de cave ajourée",
                         ],
                       }),
-                    (0, d.jsx)("span", {
-                      className: "homogeneous",
-                      children: "Volumes homogènes",
-                    }),
+                    el(PlanRoomKey,{plan:displayedPlan,snapshot:a,selected:m,onSelect:id=>g({type:"room",id}),onHover}),
                   ],
                 }),
                 (0, d.jsxs)("div", {
@@ -23525,8 +23690,9 @@ Error generating stack: ` +
                             ],
                           }),
                           (0, d.jsxs)("div", {
-                            className: "room-data",
+                            className: "room-data room-properties",
                             children: [
+                              cellarEntry && el("div",null,el("span",null,cellarEntry.name+" · surface totale"),el("b",null,cellarEntry.area)),
                               (0, d.jsxs)("div", {
                                 children: [
                                   (0, d.jsx)("span", { children: "Oxygène" }),
@@ -23552,7 +23718,7 @@ Error generating stack: ` +
                               }),
                               (0, d.jsxs)("div", {
                                 children: [
-                                  (0, d.jsx)("span", { children: "Surface au sol" }),
+                                  (0, d.jsx)("span", { children: cellarEntry ? "Surface sélectionnée" : "Surface au sol" }),
                                   (0, d.jsx)("b", {
                                     children: `${yt(roomArea(Be), 1)} m²`,
                                   }),
@@ -23904,6 +24070,12 @@ Error generating stack: ` +
                                           "Ferme la porte de la chambre, oriente le ventilateur ou change sa vitesse. Observe les nouveaux cheminements.",
                                       }),
                                     ],
+                                  }),
+                                  (0, d.jsx)("h3", {
+                                    children: "Lire les étiquettes",
+                                  }),
+                                  (0, d.jsx)("p", {
+                                    children: "Le nom et la surface restent ensemble. Dans les petites pièces, un numéro renvoie à la marge du plan ou à la liste Locaux. Ouvre cette liste sous le plan pour lire les noms complets et sélectionner une pièce.",
                                   }),
                                   (0, d.jsx)("h3", {
                                     children: "Manipuler le plan",

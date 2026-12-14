@@ -51,6 +51,13 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Scénario 08, les séjours des bâtiments A et B se trouvent de part et d’autre de leurs cages respectives dans le schéma automatique.
 - Scénario 09, suppression des marquages P7 et P17 devant le monte-voitures aux niveaux R-1 et R-2, y compris au rechargement d’un ancien exercice. Les autres numéros sont conservés.
 
+### v0.23.2
+
+- La police Inter est utilisée dans toute l’application. Les tailles sont harmonisées par usage dans les panneaux, les commandes, l’aide, le plan et la coupe.
+- Le plan affiche les noms et les surfaces à la même taille. Le placement vérifie toute l’étiquette, y compris dans les locaux à angles obliques ou en retrait, et tient compte de l’espace disponible autour du mobilier et des équipements.
+- Les repères numérotés et la liste **Locaux** permettent de retrouver les noms complets et les surfaces sur les plans denses. L’export PNG complète les étiquettes manquantes sous l’image.
+- Dans les caves, l’inspecteur distingue la surface totale de la surface sélectionnée. Les calculs de simulation restent inchangés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
