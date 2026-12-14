@@ -37,6 +37,13 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - **v0.22.2** — L’encadré pédagogique sous le plan est retiré. L’avertissement et les hypothèses de simulation figurent dans **Aide → Limites du modèle**.
 - **v0.22.3** — La simulation et la légende occupent moins de hauteur sur les petites fenêtres. Le cadrage de référence du plan est agrandi et s’affiche à **100 %**.
 
+## v0.23
+
+- **v0.23.0** — Plan, coupe verticale et double vue synchronisés. Coupes A-A et B-B déplaçables, schéma automatique, calques, zoom et plein écran.
+- Réseau de pressions avec densité variable, bilan massique et échanges par tranches. Affichage des débits verticaux et des niveaux neutres estimés. Les valeurs de débit peuvent différer de la v0.22.3.
+- Conditions thermiques, hauteurs par niveau et huit configurations de démonstration. Comparaison avec et sans tirage à actions identiques.
+- Sauvegarde des préférences et migration des anciens scénarios. Les fichiers sans température initiale reprennent la température extérieure dans les limites du réglage intérieur.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

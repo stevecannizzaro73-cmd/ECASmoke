@@ -23903,7 +23903,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Le calcul des flux et du transport de fumée considère chaque pièce comme un volume parfaitement mélangé. Un réseau de pressions équilibre les débits aux ouvrants. Les flux suivent une loi d’orifice avec un coefficient de décharge de 0,62. Les pressions du ventilateur, du vent et la flottabilité thermique simplifiée modifient ce réseau. Le modèle applique un vent uniforme à l’ensemble du bâtiment.",
+                                      "Le calcul des flux et du transport de fumée considère chaque pièce comme un volume parfaitement mélangé. Le réseau équilibre les débits massiques. Les flux suivent une loi d’orifice avec un coefficient de décharge réglable de 0,62 par défaut. Le moteur combine les pressions du ventilateur, du vent et de la colonne d’air à la hauteur de chaque ouverture. Le modèle applique un vent uniforme à l’ensemble du bâtiment.",
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
@@ -23911,7 +23911,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Le transport de fumée utilise les concentrations des volumes donneurs et conserve la masse, en comptabilisant la fumée évacuée. Un contre-courant thermique modélise des échanges dans les deux sens même lorsque le débit net est nul.",
+                                      "Le transport de fumée utilise les concentrations des volumes donneurs et conserve la masse, en comptabilisant la fumée évacuée. Des tranches horizontales permettent aux courants de traverser simultanément une porte dans les deux sens. Le bilan de masse peut être nul même si les volumes diffèrent.",
                                   }),
                                   (0, d.jsx)("h3", {
                                     children: "Limites à retenir",
@@ -23933,7 +23933,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "La texture des fumées représente la concentration moyenne de la pièce. Elle ne représente pas des trajectoires résolues. Les flèches aux ouvrants représentent les débits calculés.",
+                                      "Le plan représente la concentration moyenne. En coupe, la couche haute occupe toujours 30 % du volume. Le contraste des fumées est illustratif. La pression relative est donnée à mi-hauteur du local. Les plans neutres sont estimés par colonne et peuvent être multiples ou absents.",
                                   }),
                                   (0, d.jsx)("h3", {
                                     children: "Contrôles numériques en cours",
@@ -23944,9 +23944,8 @@ Error generating stack: ` +
                                       a.massErrorG.toExponential(2),
                                       " g.",
                                       (0, d.jsx)("br", {}),
-                                      "Résidu maximal des débits : ",
-                                      a.flowResidualM3S.toExponential(2),
-                                      " m³/s.",
+                                      "Résidu maximal du bilan massique en kg/s · ",
+                                      a.massResidualKgS.toExponential(2),
                                       (0, d.jsx)("br", {}),
                                       `Erreur de bilan d’oxygène : ${a.combustion.oxygenErrorKg.toExponential(2)} kg.`,
                                     ],
@@ -23967,7 +23966,7 @@ Error generating stack: ` +
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. La coupe est repliée au départ. Le bouton Coupe affiche ou replie la vue verticale et recadre le plan. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
+                                      "Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. Les boutons Plan 2D, Coupe verticale et Double vue partagent le même exercice. Déplace la ligne A-A ou B-B en double vue. Calques permet de retrouver le tableau des volumes. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Limites" }),
                                   (0, d.jsxs)("p", {
@@ -23979,7 +23978,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Éditeur graphique de murs, courbes constructeur vérifiées, comparaison automatique A/B et installateurs natifs restent à développer. Le HTML fonctionne hors ligne et les anciens scénarios restent importables.",
+                                      "Dans Conditions thermiques, sélectionne une démonstration. Ouvre Effet de cheminée pour comparer deux relectures avec et sans tirage. Au départ, la comparaison se projette à 30 secondes. Pendant un exercice, elle reprend les mêmes actions jusqu’à la pause. L’éditeur de murs, les courbes constructeur vérifiées et les installateurs natifs restent à développer. Le HTML fonctionne hors ligne et les anciens scénarios restent importables.",
                                   }),
                                   (0, d.jsx)("button", {
                                     className: "button",

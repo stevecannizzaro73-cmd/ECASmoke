@@ -1,0 +1,40 @@
+# La coupe verticale dans ECASmoke v0.23.0
+
+## Choisir le cadrage
+
+Dans la barre au-dessus du bâtiment, sélectionne **Plan 2D**, **Coupe verticale** ou **Double vue**. En double vue, le plan occupe initialement 60 % de la largeur utile. Déplace le séparateur ou utilise ses touches ← et →. Un double-clic rétablit 60/40. Un clic sur l’icône du plan ou de la coupe agrandit cette vue seule. La quatrième icône bascule l’espace de simulation en plein écran.
+
+La coupe s’adapte au bâtiment. Les boutons − et + changent son zoom. Après agrandissement, déplace-la par glissement. Le bouton central rétablit le cadrage d’ensemble. Pour les grands bâtiments, commence par agrandir la coupe seule.
+
+## Choisir les locaux visibles
+
+- **Schéma auto** présente les volumes par étage, de gauche à droite, avec les cages et circulations. Les largeurs sont adaptées à la place disponible. Les caves communicantes restent regroupées. Le survol du groupe donne son volume et sa concentration moyenne. Le clic sélectionne le local de référence du groupe.
+- **A-A · Longitudinale** coupe les polygones des locaux suivant l’axe horizontal du plan. En double vue, fais glisser la ligne pointillée de haut en bas.
+- **B-B · Transversale** effectue la coupe perpendiculaire. Déplace la ligne de gauche à droite. Les flèches du clavier et le curseur sous la coupe permettent aussi ce réglage.
+
+La ligne s’applique à tous les niveaux dans le même repère. Certains locaux peuvent être hors du tracé. Les ouvrants et les équipements des volumes représentés sont projetés, même décalés par rapport à la ligne. Les symboles sur les dalles identifient des ouvrants et ne signifient pas qu’une trémie existe. Clique sur l’ouvrant pour contrôler les deux volumes reliés dans l’inspecteur. Les traits foncés représentent les limites des volumes et les dalles. Le dessin ne détermine pas le caractère porteur d’un mur.
+
+## Manipuler l’exercice
+
+Clique sur le nom d’un étage ou sur un local pour afficher son plan. Le contour bleu repère l’étage actif et les pointillés rouges indiquent la sélection. Le survol rapproche les deux représentations. Un changement de vue conserve les mesures et le temps.
+
+Une porte ou fenêtre réglable change d’état au clic. Son ouverture partielle reste réglable dans l’inspecteur lorsqu’elle est autorisée. Sélectionne un foyer ou un ventilateur dans la coupe pour le régler dans l’inspecteur. Pour placer ou déplacer ces équipements, utilise le plan. Un ventilateur extérieur est projeté vers son ouvrant capté quand il est identifiable.
+
+## Expliquer les flux
+
+Dans **Calques**, active séparément les fumées, particules, flux frais, flux de fumées et gaz chauds, pressions, températures, débits, noms, ligne de coupe et plans neutres. Le tableau détaillé des volumes reste disponible. Les commandes générales **Fumées** et **Flux** agissent aussi sur le plan.
+
+- Sur le plan, le vert identifie la ventilation naturelle et le bleu les flux mécaniques.
+- Dans la coupe, les flèches bleues indiquent l’air frais. Les flèches orange identifient l’air enfumé ou chaud. Les traits mobiles suivent le temps de simulation. La taille, l’épaisseur et la vitesse dépendent du débit. Deux sens peuvent coexister.
+- Les strates grises illustrent l’accumulation sous plafond avec une interface fixe à 70 % de la hauteur libre. Aucune hauteur de fumée réelle ne peut en être déduite.
+- Le trait horizontal discontinu correspond à un niveau de pression neutre estimé. Plusieurs traits sont possibles. Le débit réel, sous l’influence du vent et des ventilateurs, peut être opposé au tirage thermique théorique.
+
+## Exemple en salle
+
+1. Dans **Conditions thermiques**, choisis **Effet hivernal**. Ouvre **Effet de cheminée** et masque **Valeurs numériques** pour demander le sens attendu. Cette option concerne le tableau de bord et les valeurs de la coupe graphique. L’inspecteur reste accessible.
+2. Révèle les valeurs. Ferme la porte basse puis rouvre-la. Compare le débit entre étages avec les échanges par la seule fenêtre haute.
+3. Charge **Tirage inversé** puis **Extraction mécanique**. Compare le sens théorique avec les flèches réelles.
+4. Essaie les bâtiments à deux, quatre et huit niveaux. Pour conserver les mêmes conditions, relève les valeurs au même instant.
+5. Utilise **Comparer l’effet de cheminée** pour rejouer le départ et les actions avec et sans gradient thermique. L’exercice reste en pause. Le journal de relecture est conservé en mémoire jusqu’à la réinitialisation ou au changement d’exercice.
+
+Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.0/plan.png), de la [coupe](captures/v0.23.0/coupe.png) et de la [double vue](captures/v0.23.0/double.png).
