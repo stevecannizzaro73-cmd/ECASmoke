@@ -91,6 +91,10 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 
 - Dans les deux situations du scénario 10 RAMA, la « Salle de formation » du R+1 devient **Grand volume** sur le plan, en coupe et dans l’inspecteur. À l’import, les anciens exercices reprennent ce libellé si le nom d’origine était conservé.
 
+### v0.24.4
+
+- Dans les deux situations RAMA, le clic à droite du caisson sud dans le cadre bleu du RDC ouvre la coupe arrière et sélectionne le caisson nord. Le local du foyer isolé reste visible et la porte conserve son état. Auparavant, le clic sélectionnait l’accès ouest.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

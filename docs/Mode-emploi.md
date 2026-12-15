@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.24.3.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.24.4.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -45,6 +45,8 @@ Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place 
 
 - **A · Reconnaissance, portes fermées** permet de parcourir les trois niveaux avec les foyers désactivés.
 - **B · Deux foyers, circulation ouverte** démarre avec les deux foyers actifs et les circulations intérieures ouvertes. La porte du foyer isolé et les ouvrants extérieurs restent fermés.
+
+Dans la coupe **Avant · RAMA**, clique sur **Voir le caisson nord** (ou **Voir le nord** sur un petit écran) à droite du caisson sud. La coupe arrière s’affiche avec le caisson nord sélectionné et le local isolé visible. La porte conserve son état.
 
 ### Observer les échanges
 

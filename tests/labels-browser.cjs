@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright/test');
-const file = process.argv[2] || 'dist/ECASMOKE-v0.24.3.html';
+const file = process.argv[2] || 'dist/ECASMOKE-v0.24.4.html';
 const body = readFileSync(file, 'utf8').replace('  var Is = Pt(He(), 1);', `
   window.testPlan = { catalogue:Yi, floor:R, project:J1, furnish:Z1, zoom:DEFAULT_PLAN_ZOOM,
     planVolumes, roomArea, roomContains, layoutPlanLabels, planLabelCache,

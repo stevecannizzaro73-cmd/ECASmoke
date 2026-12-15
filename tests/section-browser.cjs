@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.24.3.html';
-const captures='docs/captures/v0.24.3';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.4.html';
+const captures='docs/captures/v0.24.4';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -204,6 +204,21 @@ const captures='docs/captures/v0.24.3';
     const hall=node('.cut-stage [data-element="f1-hall"]');
     for (const situation of ['rama-open','rama-start']) {
       await p.getByLabel('Situation de départ').selectOption(situation);
+      // Click the actual blue-frame area beyond the south wall, independently
+      // of the shortcut's selector, to catch interception by the floor button.
+      const frame=await node('.cut-stage [data-element="0"] rect').first().boundingBox();
+      const south=await node('.cut-stage [data-element="f0-south"] rect').first().boundingBox();
+      await p.mouse.click((south.x+south.width+frame.x+frame.width)/2,frame.y+frame.height/2);
+      assert.equal(await cut.inputValue(),'rear');
+      assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
+      assert.equal(await node('.right-panel h2').filter({hasText:'Caisson nord'}).count(),1);
+      assert.equal(await node('.cut-stage [data-element="f0-north"] rect[stroke-dasharray]').count(),1);
+      assert.equal(await node('.cut-stage [data-element="f0-isolated"]').count(),1);
+      assert.equal(await node('.cut-stage [aria-label="Foyer isolé"]').count(),1);
+      assert.equal((await saveOpenings()).get('f0-opening-isolation'),0);
+      await cut.selectOption('front');
+      await node('.cut-stage [data-element="f0-south"] rect').first().click({position:{x:12,y:10}});
+      assert.equal(await node('.right-panel h2').filter({hasText:'Caisson sud'}).count(),1);
       assert.match(await hall.textContent(),/Grand volume/);
       await hall.locator('rect').first().click({position:{x:15,y:12}});
       assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');

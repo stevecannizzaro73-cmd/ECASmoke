@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.3",
+    version: "0.24.4",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -21786,6 +21786,26 @@ Error generating stack: ` +
     }
     const rama=scenario.thermalStudy==="rama";
     const preset=rama && view.orientation==="long" && Object.keys(ramaSections).find(k=>ramaSections[k]===view.position);
+    // The north container extends beyond the south wall in the front view.
+    // This part of the floor outline navigates to the rear cut, not to rooms[0].
+    function northShortcut() {
+      const south=geometry.byRoom.get("f0-south");
+      if(!rama || view.orientation!=="long" || !south || geometry.byRoom.has("f0-north") ||
+         !scenario.building.rooms.some(room=>room.id==="f0-north"))return null;
+      const x=south.x+south.w, right=width+90, w=right-x;
+      if(w<=0)return null;
+      const showNorth=()=>{
+        update({position:ramaSections.rear,orientation:"long"});
+        onRoom("f0-north");
+      };
+      const label="Afficher le caisson nord en coupe arrière";
+      return el("g",{...hit("shortcut","rama-show-north",label,showNorth)},
+        el("title",null,label),
+        el("rect",{x,y:south.y-5,width:w,height:south.h+10,fill:"transparent",
+          stroke:"transparent",strokeWidth:2}),
+        el("text",{x:x+w/2,y:south.y+south.h/2+5,fill:"var(--flow)",className:"cut-detail"},
+          w*factor<115?"Voir le nord":"Voir le caisson nord"));
+    }
     const toolbar = el("div",{className:"cut-tools"},
       el("select",{"aria-label":"Orientation de la coupe",value:preset||view.orientation,onChange:event=>{
         const name=event.target.value;
@@ -21821,6 +21841,7 @@ Error generating stack: ` +
               stroke:level===floor?"var(--flow)":"none",strokeWidth:2}),
             el("text",{x:36,y:(top+bottom)/2+5,className:"cut-label"},planFloorLabel(scenario,level).split(" · ")[0]))),
           rama && view.orientation==="long" && ramaSectionAccess(geometry),
+          northShortcut(),
           ...boxes.map(roomShape),
           ...levels.map(({level,top,bottom})=>el("path",{key:"wall"+level,pointerEvents:"none",
             d:"M74 "+top+" V"+bottom+" M"+(74+width)+" "+top+" V"+bottom,
