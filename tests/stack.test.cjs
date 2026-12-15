@@ -8,10 +8,10 @@ const app = readFileSync(join(source, 'app.js'), 'utf8');
 const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
 const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise,
-  compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle } = runInNewContext(
+  compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle, smokeGaugeState } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
   'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,'+
-  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle};})();');
+  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState};})();');
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -97,7 +97,7 @@ test('changing outside temperature does not reset room heat, fire, oxygen or tim
   assert.ok(a.rooms['stair-0'].temperatureC>20);
   balanced(b);
 });
-test('all 24 situations survive projection, view changes, import and deterministic play',()=>{
+test('all 26 situations survive projection, view changes, import and deterministic play',()=>{
   let count=0;
   for(const preset of catalogue)for(const key in preset.situations){
     const s=preset.create(key);
@@ -117,7 +117,7 @@ test('all 24 situations survive projection, view changes, import and determinist
     assert.deepEqual(actual,other.step(6));
     balanced(actual); count++;
   }
-  assert.equal(count,24);
+  assert.equal(count,26);
 });
 test('old JSON keeps its heights and defaults to the old starting temperature',()=>{
   const s=demo('low');
@@ -240,4 +240,74 @@ test('the vehicle lift stays clear after import and both living rooms flank each
       assert.ok(box('stair').x<box('right-day').x);
     }
   }
+});
+
+test('RAMA uses clear container dimensions, two storey connections and both longitudinal sections',()=>{
+  const preset=catalogue.find(p=>p.id==='rama');
+  const s=load(save(preset.create()));
+  assert.equal(s.thermalStudy,'rama');
+  assert.equal(s.view.mode,'both');
+  assert.equal(s.fires.length,2);
+  assert.ok(s.fires.every(f=>!f.active));
+  assert.equal(s.building.rooms.length,10);
+  for(const r of s.building.rooms) {
+    close(r.height,2.39);
+    close(r.elevation,2.591*r.floor);
+  }
+  const front=geometry(s,s.view), rear=geometry(s,{...s.view,position:.21});
+  close(front.byRoom.get('f1-hall').w/front.scale,3*2.35);
+  close(front.byRoom.get('f2-tower').w/front.scale,2.35);
+  close(front.byRoom.get('f0-south').end,12.03);
+  close(front.byRoom.get('f2-tower').group[0].depth,5.90);
+  assert.ok(rear.byRoom.has('f0-north') && !front.byRoom.has('f0-north'));
+  assert.ok(rear.byRoom.has('f1-stairs') && !front.byRoom.has('f1-stairs'));
+  assert.equal(s.building.openings.filter(o=>o.route==='stair').length,2);
+  const cold=new Engine(s).step(100);
+  close(cold.massG,0);
+  balanced(cold);
+});
+
+test('RAMA balances direct smoke and CO discharge separately from heat transferred into the room',()=>{
+  const s=catalogue.find(p=>p.id==='rama').create('rama-open');
+  const [open,closed]=s.fires;
+  assert.ok(open.active && closed.active && !open.rama.closed && closed.rama.closed);
+  const engine=new Engine(s);
+  const first=engine.step(1);
+  for(const fire of s.fires){
+    const f=first.combustion.fires[fire.id];
+    close(f.roomHeatKW,fire.powerKW*.2);
+    close(f.roomSmokeGPS,fire.rama.closed?0:fire.smokeGPS);
+  }
+  close(first.massG,open.smokeGPS*.1);
+  close(first.exhaustedG,closed.smokeGPS*.1);
+  const result=engine.step(599);
+  balanced(result);
+  assert.ok(result.rooms['f1-stairs'].massG>0);
+  for(const fire of s.fires) {
+    assert.ok(result.rooms[fire.roomId].thermal.upperC>s.environment.indoorC);
+    assert.ok(result.combustion.fires[fire.id].powerKW<fire.powerKW);
+  }
+  open.active=false;
+  closed.rama.heatPct=35;
+  const isolated=new Engine(s).step(100);
+  balanced(isolated);
+  close(isolated.massG,0);
+  const heatingOnly=smokeGaugeState(s.fires,isolated);
+  assert.equal(heatingOnly.fire.label,"Chaleur sans fumée");
+  assert.equal(heatingOnly.green,false);
+  close(isolated.co.massG,0);
+  assert.ok(isolated.co.exhaustedG>0 && isolated.exhaustedG>0);
+  const reading=isolated.combustion.fires[closed.id];
+  close(reading.roomHeatKW,reading.powerKW*.35);
+  closed.rama.releasePct=25;
+  const partial=new Engine(load(save(s))).step(1);
+  close(partial.massG,partial.emittedG*.25);
+  close(partial.co.massG,partial.co.emittedG*.25);
+  balanced(partial);
+  closed.rama.heatPct=0;
+  const smokeOnly=smokeGaugeState(s.fires,new Engine(s).step(1));
+  assert.equal(smokeOnly.fire.label,"Fumée sans chaleur");
+  assert.equal(smokeOnly.green,false);
+  closed.rama.releasePct=101;
+  assert.throws(()=>load(JSON.stringify(s)),/fumées/);
 });

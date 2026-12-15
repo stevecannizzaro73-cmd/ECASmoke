@@ -87,7 +87,7 @@ test('all catalogue sections place every room and vertical link once on the corr
       checked++;
     }
   }
-  assert.equal(checked, 24);
+  assert.equal(checked, 26);
 });
 
 test('door and window projections follow the plan axis in every visible room, independent of file order', () => {
@@ -128,7 +128,7 @@ test('door and window projections follow the plan axis in every visible room, in
       }
     }
   }
-  assert.equal(projections,24*43);
+  assert.equal(projections,26*43);
 });
 
 test('automatic view preserves the two sides of each dwelling and the three office window directions',()=>{

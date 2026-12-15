@@ -1,4 +1,4 @@
-# La coupe verticale dans ECASmoke v0.23.3
+# La coupe verticale dans ECASmoke v0.24.0
 
 ## Choisir le cadrage
 
@@ -43,4 +43,10 @@ Dans **Calques**, active séparément les fumées, particules, flux frais, flux 
 4. Essaie les bâtiments à deux, quatre et huit niveaux. Pour conserver les mêmes conditions, relève les valeurs au même instant.
 5. Utilise **Comparer l’effet de cheminée** pour rejouer le départ et les actions avec et sans gradient thermique. L’exercice reste en pause. Le journal de relecture est conservé en mémoire jusqu’à la réinitialisation ou au changement d’exercice.
 
-Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.3/plan.png), de la [coupe](captures/v0.23.3/coupe.png) de la [montée de fumée après deux minutes](captures/v0.23.3/fumee.png) et de la [double vue](captures/v0.23.3/double.png).
+Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.24.0/plan.png), de la [coupe](captures/v0.24.0/coupe.png) de la [montée de fumée après deux minutes](captures/v0.24.0/fumee.png) et de la [double vue](captures/v0.24.0/double.png).
+
+## Les deux coupes du RAMA
+
+Dans le scénario 12 du mode Expert, **Avant · RAMA** traverse le sas et le caisson sud au RDC et la salle de formation au R+1. **Arrière · RAMA** traverse le caisson nord au RDC et la galerie des escaliers au R+1. Les deux passent par le caisson supérieur. Les coupes conservent le décalage des conteneurs entre étages. Les accès extérieurs sont des repères graphiques à l’air libre. Le schéma automatique juxtapose les volumes pour les rendre tous visibles.
+
+[Plan du RDC](captures/v0.24.0/rama-rdc.png) · [Coupe arrière](captures/v0.24.0/rama-arriere.png) · [Plan du R+1 et coupe avant](captures/v0.24.0/rama-double.png)

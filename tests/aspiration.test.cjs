@@ -146,5 +146,5 @@ test('every starting situation has balanced flows in its initial and extraction 
       checked++;
     }
   }
-  assert.equal(checked, 24);
+  assert.equal(checked, 26);
 });

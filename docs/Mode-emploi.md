@@ -2,11 +2,11 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.23.3.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.24.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue comprend neuf scénarios Standard et deux scénarios Expert, pour 24 situations. Le mode Standard couvre les exercices de flux et de fumées. Le mode Expert présente les essais de flashover et de backdraft, avec leurs références et la chronologie illustrée de l’essai.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue comprend neuf scénarios Standard et trois scénarios Expert, pour 26 situations. Le mode Standard couvre les exercices de flux et de fumées. Le mode Expert présente les essais de flashover et de backdraft, avec leurs références et leur chronologie, ainsi que le scénario des caissons du RAMA.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
@@ -38,6 +38,23 @@ Dans le scénario 08, chaque bâtiment possède un séjour de chaque côté de s
 Ouvre **Calques → Tableau des volumes** pour retrouver la vue par niveaux. Chaque volume affiche son nom et sa concentration moyenne. Les colonnes suivent le plan de gauche à droite. Dans les scénarios 02 à 05, l’appartement A est à gauche, la cage d’escalier et le palier au centre, et l’appartement B à droite. Dans le scénario 08, chaque bâtiment conserve sa colonne, avec le parking commun au centre du R-1. Clique sur un volume pour afficher son niveau et le sélectionner dans l’inspecteur. Dans les résidences, les caves communicantes et leurs couloirs sont regroupés dans la coupe. Leur concentration est la masse totale de fumée divisée par le volume total de l’ensemble.
 
 Dans les scénarios 02 à 05, la cuisine et le séjour de l’appartement B forment un seul volume de 31,2 m² à chaque étage, dans toutes les situations. Les fenêtres de la cage d’escalier donnent sur l’extérieur au R+1 et au R+2. Elles sont fermées au départ. Au R-1 du scénario 08, la porte d’accès aux caves de chaque bâtiment fait face à sa porte côté parking.
+
+## Comparer les deux foyers du RAMA
+
+Dans **Expert → 12 · RAMA · Caissons de formation**, choisis la situation **A** pour reconnaître les lieux avec les deux foyers éteints et les portes fermées. La situation **B** active les deux foyers et ouvre les portes intérieures. Les accès extérieurs restent fermés au départ. Les deux escaliers intérieurs assurent la communication entre les trois niveaux.
+
+1. En **Double vue**, sélectionne le RDC, le R+1 ou le R+2. Choisis **Avant · RAMA** ou **Arrière · RAMA** pour retrouver les deux coupes du document. Pour voir le tracé sur le plan, coche **Calques → Ligne de coupe**.
+2. Déplie **Foyers du RAMA** dans l’inspecteur. Clique sur un foyer pour afficher son étage. Les emplacements provisoires sont le R+1 pour le foyer ouvert et le R+2 pour le foyer fermé. Tu peux les déplacer, inverser les types et les activer séparément.
+3. Règle la puissance, le débit de fumée, la réserve de combustible et la part de chaleur transmise à l’air. Pour un foyer fermé, indique aussi la part de fumées et de CO qui entre dans le local.
+4. Clique sur **Démarrer**. Compare les apports directs à l’air en kW et en g/s et la température de la couche haute de chaque local. La coupe montre la température moyenne, qui peut être inférieure à celle de la couche haute. La concentration sur le plan en mg/m³ tient aussi compte des fumées venues d’autres locaux.
+
+### Hypothèses à vérifier sur place
+
+Le PDF du RAMA ne porte pas de cotes. Les longueurs intérieures retenues sont de 5,90 m et 12,03 m pour des conteneurs maritimes standard de 20 et 40 pieds, avec une largeur de 2,35 m et une hauteur intérieure de 2,39 m. L’écart entre planchers vaut 2,591 m. Les ouvertures, les découpes et les positions des foyers sont estimées. Le modèle ne déduit aucun doublage. Il représente les accès extérieurs à l’air libre et l’annexe est sans liaison intérieure.
+
+Par défaut, chaque foyer reprend les réglages d’exercice d’ECASmoke, soit 800 kW, 0,45 g/s de particules et 600 MJ. La combustion ralentit quand l’oxygène du local diminue et s’arrête à épuisement du combustible. Le CO est calculé séparément. La part de chaleur transmise à l’air vaut initialement 20 %. Le reste de l’énergie ne fait pas l’objet d’un calcul détaillé des échanges avec les parois.
+
+Au premier pas de la situation B, chaque foyer apporte donc 160 kW à son local. Le foyer ouvert y rejette 0,45 g/s. Le foyer fermé produit aussi 0,45 g/s, entièrement évacué dehors par hypothèse. Le modèle prélève l’oxygène dans chaque local. Il ne calcule ni le tirage d’un conduit ni un stockage de fumées dans le foyer. Pour une évacuation partielle, règle le pourcentage rejeté dans le local. Ces résultats servent à comparer des exercices et ne prédisent pas les conditions réelles au RAMA.
 
 ## Conditions thermiques et tirage
 

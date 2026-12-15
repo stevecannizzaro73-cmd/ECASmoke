@@ -2953,3 +2953,18 @@ button:disabled {
 }
 .room-key-list b { white-space:nowrap; font-weight:600; }
 .room-key-list small { grid-column:2/4; font-size:inherit; color:var(--muted); }
+
+.rama-readings {
+  border-bottom:1px solid var(--border);
+  padding:12px 0;
+  font-size:var(--type-label);
+  font-variant-numeric:tabular-nums;
+}
+.rama-readings p { margin:8px 0 0; color:var(--muted); }
+.rama-readings button {
+  margin-top:8px; width:100%; display:grid; gap:3px; justify-items:start;
+  justify-content:stretch; padding:9px 12px; border:1px solid var(--border);
+  border-radius:8px; background:var(--surface);
+}
+.rama-readings button:hover { border-color:var(--muted); }
+.rama-readings button span:last-child { color:var(--muted); }

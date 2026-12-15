@@ -65,6 +65,15 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Les cloisons perméables des caves se distinguent des portes. La position d’un groupe de caves tient compte de son étendue complète.
 - Le clic sur un ouvrant conserve la vue d’ensemble des bâtiments du scénario 08. Le moteur de simulation reste inchangé.
 
+## v0.24
+
+### v0.24.0
+
+- Ajout du scénario Expert **12 · RAMA · Caissons de formation**, avec deux situations de départ, trois plans de niveaux et les coupes avant et arrière. Les dimensions sont estimées à partir de conteneurs maritimes standard.
+- Les deux foyers se règlent séparément. L’inspecteur distingue la production totale, la part de chaleur transmise à l’air et la part des fumées rejetée dans chaque local. Il affiche aussi la température de la couche haute.
+- Le bilan du foyer fermé comptabilise les rejets directs de fumées et de CO vers l’extérieur. La fiche pédagogique et le mode d’emploi précisent les hypothèses à confirmer au centre de formation.
+- Extension des contrôles aux 12 scénarios et 26 situations, avec vérification des deux coupes, des bilans de masse et de la sauvegarde des réglages.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

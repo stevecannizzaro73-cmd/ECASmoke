@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.23.3.html';
-const captures='docs/captures/v0.23.3';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.0.html';
+const captures='docs/captures/v0.24.0';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -186,8 +186,46 @@ const captures='docs/captures/v0.23.3';
         }
       }
     }
+    // RAMA uses two distinct stair routes and two instructor-adjustable fires.
+    const expert=p.getByLabel('Scénario',{exact:true});
+    await expert.selectOption('rama');
+    const cut=p.getByLabel('Orientation de la coupe');
+    assert.equal(await cut.inputValue(),'front');
+    assert.equal(await node('.cut-stage [data-element="f0-south"]').count(),1);
+    assert.equal(await node('.cut-stage [data-element="f0-north"]').count(),0);
+    await cut.selectOption('rear');
+    assert.equal(await node('.cut-stage [data-element="f0-north"]').count(),1);
+    assert.equal(await node('.cut-stage [data-element="rama-straight"]').count(),1);
+    assert.equal(await node('.cut-stage [data-element="rama-spiral"]').count(),1);
+    await mode('Plan 2D');
+    await p.getByLabel('Niveau affiché').first().selectOption('0');
+    await capture('rama-rdc');
+    await mode('Coupe verticale');
+    await capture('rama-arriere');
+    await p.getByLabel('Situation de départ').selectOption('rama-open');
+    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
+    await node('.rama-readings summary').click();
+    await node('.rama-readings button').last().click();
+    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'2');
+    const release=p.getByLabel('Fumées et CO rejetés dans le local');
+    assert.equal(await release.inputValue(),'0');
+    await release.fill('25');
+    await node('.binary-buttons button').filter({hasText:'Ouvert'}).click();
+    assert.equal(await release.count(),0);
+    await node('.binary-buttons button').filter({hasText:'Fermé'}).click();
+    assert.equal(await release.inputValue(),'25');
+    await release.fill('0');
+    await node('.rama-readings button').first().click();
+    await node('.play-button').click();
+    await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
+    await node('.play-button').click();
+    assert.match(await node('.rama-readings button').last().innerText(),/0,000 g\/s/);
+    assert.doesNotMatch(await node('.rama-readings button').first().innerText(),/0,000 g\/s/);
+    await p.setViewportSize({width:1680,height:1000});
+    await node('.right-panel .inspector-content').evaluate(panel=>panel.scrollTo(0,0));
+    await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · 3 modes, 24 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · 3 modes, 26 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
