@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.24.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.24.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -41,20 +41,27 @@ Dans les scénarios 02 à 05, la cuisine et le séjour de l’appartement B form
 
 ## Comparer les deux foyers du RAMA
 
-Dans **Expert → 12 · RAMA · Caissons de formation**, choisis la situation **A** pour reconnaître les lieux avec les deux foyers éteints et les portes fermées. La situation **B** active les deux foyers et ouvre les portes intérieures. Les accès extérieurs restent fermés au départ. Les deux escaliers intérieurs assurent la communication entre les trois niveaux.
+Choisis **Expert → 12 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
 
-1. En **Double vue**, sélectionne le RDC, le R+1 ou le R+2. Choisis **Avant · RAMA** ou **Arrière · RAMA** pour retrouver les deux coupes du document. Pour voir le tracé sur le plan, coche **Calques → Ligne de coupe**.
-2. Déplie **Foyers du RAMA** dans l’inspecteur. Clique sur un foyer pour afficher son étage. Les emplacements provisoires sont le R+1 pour le foyer ouvert et le R+2 pour le foyer fermé. Tu peux les déplacer, inverser les types et les activer séparément.
-3. Règle la puissance, le débit de fumée, la réserve de combustible et la part de chaleur transmise à l’air. Pour un foyer fermé, indique aussi la part de fumées et de CO qui entre dans le local.
-4. Clique sur **Démarrer**. Compare les apports directs à l’air en kW et en g/s et la température de la couche haute de chaque local. La coupe montre la température moyenne, qui peut être inférieure à celle de la couche haute. La concentration sur le plan en mg/m³ tient aussi compte des fumées venues d’autres locaux.
+- **A · Reconnaissance, portes fermées** permet de parcourir les trois niveaux avec les foyers désactivés.
+- **B · Deux foyers, circulation ouverte** démarre avec les deux foyers actifs et les circulations intérieures ouvertes. La porte du foyer isolé et les ouvrants extérieurs restent fermés.
 
-### Hypothèses à vérifier sur place
+### Observer les échanges
 
-Le PDF du RAMA ne porte pas de cotes. Les longueurs intérieures retenues sont de 5,90 m et 12,03 m pour des conteneurs maritimes standard de 20 et 40 pieds, avec une largeur de 2,35 m et une hauteur intérieure de 2,39 m. L’écart entre planchers vaut 2,591 m. Les ouvertures, les découpes et les positions des foyers sont estimées. Le modèle ne déduit aucun doublage. Il représente les accès extérieurs à l’air libre et l’annexe est sans liaison intérieure.
+1. En **Double vue**, déplie **Foyers du RAMA** dans l’inspecteur. Le **carré bleu** repère le foyer ouvert au fond du caisson sud. Clique sur sa ligne pour afficher la coupe avant. Pour étudier uniquement le foyer isolé, désactive le foyer ouvert.
+2. Clique sur la ligne du **carré vert** pour afficher le foyer isolé en coupe arrière. Démarre la simulation. Porte fermée, les fumées et le CO produits restent dans le compartiment et l’oxygène disponible diminue.
+3. Clique sur **Ouvrir la porte du foyer isolé** dans l’inspecteur ou sur la porte du plan ou de la coupe. Le battant s’ouvre dans le caisson nord. Observe les échanges d’air, de fumée, de CO et de chaleur entre ces volumes. Refermer la porte interrompt ces échanges. Les fumées qui ont déjà circulé restent dans les volumes concernés jusqu’à leur évacuation.
+4. Compare les apports directs en kW et g/s, la concentration locale de fumée en mg/m³ et la température de la couche haute en °C. La coupe affiche la température moyenne du local. Le carré indique le type de foyer. La couleur du trait de porte indique son état.
 
-Par défaut, chaque foyer reprend les réglages d’exercice d’ECASmoke, soit 800 kW, 0,45 g/s de particules et 600 MJ. La combustion ralentit quand l’oxygène du local diminue et s’arrête à épuisement du combustible. Le CO est calculé séparément. La part de chaleur transmise à l’air vaut initialement 20 %. Le reste de l’énergie ne fait pas l’objet d’un calcul détaillé des échanges avec les parois.
+### Cotes et hypothèses
 
-Au premier pas de la situation B, chaque foyer apporte donc 160 kW à son local. Le foyer ouvert y rejette 0,45 g/s. Le foyer fermé produit aussi 0,45 g/s, entièrement évacué dehors par hypothèse. Le modèle prélève l’oxygène dans chaque local. Il ne calcule ni le tirage d’un conduit ni un stockage de fumées dans le foyer. Pour une évacuation partielle, règle le pourcentage rejeté dans le local. Ces résultats servent à comparer des exercices et ne prédisent pas les conditions réelles au RAMA.
+Le fichier *Plan caisson-vierge* fournit les cotes horizontales. Les modules de 6,06 × 2,44 m mesurent 5,86 × 2,24 m à l’intérieur. Le caisson sud mesure 9,80 × 2,24 m utiles. Au R+1, la largeur utile est estimée à 7,115 m d’après la cote hors tout de 7,315 m et les deux parois extérieures de 10 cm. Le calcul des volumes utilise les surfaces intérieures et une hauteur supposée de 2,39 m. Le dénivelé entre planchers reste de 2,591 m.
+
+Le carré vert et sa porte ne sont pas cotés. Le compartiment est estimé à 2,24 × 2,24 m et la porte à 0,98 × 2,00 m. La longueur de la prolongation nord est estimée à 5,86 m utiles. Les découpes, certains ouvrants et les sections de passage des escaliers sont approximatifs.
+
+Chaque foyer reprend les valeurs d’exercice de 800 kW, 0,45 g/s de particules et 600 MJ, avec 20 % de chaleur transmise à l’air. Ces réglages sont modifiables. La combustion dépend de l’oxygène disponible et du combustible restant. Le CO est calculé séparément. Le modèle ne calcule pas la conduction à travers la paroi du compartiment ni le rayonnement détaillé. Ces estimations pédagogiques ne prédisent pas les conditions réelles au RAMA.
+
+Les exercices enregistrés en v0.24.0 gardent leur plan et leurs réglages d’origine. Pour utiliser le plan coté, charge une situation du scénario 12 depuis le catalogue.
 
 ## Conditions thermiques et tirage
 

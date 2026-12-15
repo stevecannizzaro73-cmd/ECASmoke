@@ -249,16 +249,19 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   assert.equal(s.view.mode,'both');
   assert.equal(s.fires.length,2);
   assert.ok(s.fires.every(f=>!f.active));
-  assert.equal(s.building.rooms.length,10);
+  assert.equal(s.building.rooms.length,9);
   for(const r of s.building.rooms) {
     close(r.height,2.39);
     close(r.elevation,2.591*r.floor);
   }
   const front=geometry(s,s.view), rear=geometry(s,{...s.view,position:.21});
-  close(front.byRoom.get('f1-hall').w/front.scale,3*2.35);
-  close(front.byRoom.get('f2-tower').w/front.scale,2.35);
-  close(front.byRoom.get('f0-south').end,12.03);
-  close(front.byRoom.get('f2-tower').group[0].depth,5.90);
+  close(front.byRoom.get('f1-hall').w/front.scale,7.115);
+  close(front.byRoom.get('f2-tower').w/front.scale,2.24);
+  close(front.byRoom.get('f0-south').w/front.scale,9.80);
+  close(front.byRoom.get('f2-tower').group[0].depth,5.86);
+  assert.equal(front.byRoom.get('f0-south').items[0].item.id,s.fires[0].id);
+  assert.equal(rear.byRoom.get('f0-isolated').items[0].item.id,s.fires[1].id);
+  assert.equal(s.building.openings.filter(o=>o.kind==='window').length,4);
   assert.ok(rear.byRoom.has('f0-north') && !front.byRoom.has('f0-north'));
   assert.ok(rear.byRoom.has('f1-stairs') && !front.byRoom.has('f1-stairs'));
   assert.equal(s.building.openings.filter(o=>o.route==='stair').length,2);
@@ -267,19 +270,21 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   balanced(cold);
 });
 
-test('RAMA balances direct smoke and CO discharge separately from heat transferred into the room',()=>{
+test('RAMA locates both sources on the ground floor and balances their heat, smoke, oxygen and CO',()=>{
   const s=catalogue.find(p=>p.id==='rama').create('rama-open');
   const [open,closed]=s.fires;
-  assert.ok(open.active && closed.active && !open.rama.closed && closed.rama.closed);
+  assert.ok(open.active && closed.active && open.floor===0 && closed.floor===0);
+  assert.equal(open.roomId,'f0-south');
+  assert.equal(closed.roomId,'f0-isolated');
   const engine=new Engine(s);
   const first=engine.step(1);
   for(const fire of s.fires){
     const f=first.combustion.fires[fire.id];
     close(f.roomHeatKW,fire.powerKW*.2);
-    close(f.roomSmokeGPS,fire.rama.closed?0:fire.smokeGPS);
+    close(f.roomSmokeGPS,fire.smokeGPS);
   }
-  close(first.massG,open.smokeGPS*.1);
-  close(first.exhaustedG,closed.smokeGPS*.1);
+  close(first.massG,(open.smokeGPS+closed.smokeGPS)*.1);
+  close(first.exhaustedG,0);
   const result=engine.step(599);
   balanced(result);
   assert.ok(result.rooms['f1-stairs'].massG>0);
@@ -287,6 +292,48 @@ test('RAMA balances direct smoke and CO discharge separately from heat transferr
     assert.ok(result.rooms[fire.roomId].thermal.upperC>s.environment.indoorC);
     assert.ok(result.combustion.fires[fire.id].powerKW<fire.powerKW);
   }
+});
+
+test('RAMA isolation door swings into the north container and transfers stored products only when open',()=>{
+  const s=load(save(catalogue.find(p=>p.id==='rama').create('rama-open')));
+  const door=s.building.openings.find(o=>o.id==='f0-opening-isolation');
+  assert.equal(door.a,'f0-isolated');
+  assert.equal(door.b,'f0-north');
+  assert.equal(door.swingInto,door.b);
+  assert.equal(door.fraction,0);
+  s.fires[0].active=false;
+  const engine=new Engine(s);
+  const before=engine.step(150);
+  balanced(before);
+  close(before.massG,before.rooms[door.a].massG);
+  close(before.exhaustedG,0);
+  close(before.co.exhaustedG,0);
+  close(before.rooms[door.b].coPPM,0);
+  assert.ok(before.rooms[door.a].oxygenVolumePercent<20.9);
+  door.fraction=1;
+  engine.configure(load(save(s)));
+  const opened=engine.step(150);
+  balanced(opened);
+  assert.ok(opened.rooms[door.b].massG>0 && opened.rooms[door.b].coPPM>0);
+  assert.ok(opened.rooms[door.b].temperatureC>before.rooms[door.b].temperatureC);
+  close(opened.exhaustedG,0);
+  door.fraction=0;
+  engine.configure(s);
+  const shut=engine.step(150);
+  balanced(shut);
+  close(shut.rooms[door.a].massG-opened.rooms[door.a].massG,shut.emittedG-opened.emittedG);
+  close(shut.flows.find(flow=>flow.id===door.id).actualAB,0);
+  Object.assign(s.fires[1].rama,{closed:true,releasePct:0});
+  assert.throws(()=>load(JSON.stringify(s)),/foyer RAMA/);
+});
+
+test('legacy RAMA exercises retain the user-defined direct discharge into a flue',()=>{
+  const source=readFileSync(join(__dirname,'../ECASMOKE-v0.24.0.html'),'utf8');
+  const start=source.indexOf('<script>"use strict";')+8;
+  const stop=source.lastIndexOf('  var Is = Pt(He(), 1);');
+  const json=runInNewContext(plans+'\n'+source.slice(start,stop)+"return X1(Yi.find(p=>p.id==='rama').create('rama-open'));})();");
+  const s=load(json);
+  const [open,closed]=s.fires;
   open.active=false;
   closed.rama.heatPct=35;
   const isolated=new Engine(s).step(100);

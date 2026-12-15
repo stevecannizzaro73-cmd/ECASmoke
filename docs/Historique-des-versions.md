@@ -74,6 +74,13 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Le bilan du foyer fermé comptabilise les rejets directs de fumées et de CO vers l’extérieur. La fiche pédagogique et le mode d’emploi précisent les hypothèses à confirmer au centre de formation.
 - Extension des contrôles aux 12 scénarios et 26 situations, avec vérification des deux coupes, des bilans de masse et de la sauvegarde des réglages.
 
+### v0.24.1
+
+- Scénario 12 · Correction des plans et coupes des trois niveaux à partir du document *Plan caisson-vierge*. Recalcul des surfaces et volumes avec les cotes intérieures disponibles.
+- Les deux foyers se trouvent au RDC. Le bleu est ouvert dans le caisson sud. Le vert occupe un compartiment distinct, avec une porte fermée au départ dont le battant s’ouvre dans le caisson nord.
+- La simulation conserve les produits de combustion dans le compartiment jusqu’à l’ouverture de la porte. Les échanges passent ensuite par cette porte. La sauvegarde des anciens exercices conserve leur modèle de rejet.
+- L’inspecteur affiche la concentration de fumée à côté des autres mesures de chaque foyer. La sélection d’un foyer depuis **Foyers du RAMA** affiche la coupe correspondante en double vue.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

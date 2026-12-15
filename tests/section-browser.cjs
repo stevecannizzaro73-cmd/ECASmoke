@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.24.0.html';
-const captures='docs/captures/v0.24.0';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.1.html';
+const captures='docs/captures/v0.24.1';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -203,26 +203,47 @@ const captures='docs/captures/v0.24.0';
     await mode('Coupe verticale');
     await capture('rama-arriere');
     await p.getByLabel('Situation de départ').selectOption('rama-open');
-    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
+    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
     await node('.rama-readings summary').click();
-    await node('.rama-readings button').last().click();
-    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'2');
-    const release=p.getByLabel('Fumées et CO rejetés dans le local');
-    assert.equal(await release.inputValue(),'0');
-    await release.fill('25');
-    await node('.binary-buttons button').filter({hasText:'Ouvert'}).click();
-    assert.equal(await release.count(),0);
-    await node('.binary-buttons button').filter({hasText:'Fermé'}).click();
-    assert.equal(await release.inputValue(),'25');
-    await release.fill('0');
+    const green=node('.rama-readings button').last();
+    await green.click();
+    assert.match(await green.innerText(),/Foyer isolé · RDC/);
+    assert.equal(await cut.inputValue(),'rear');
+    assert.equal(await p.getByLabel('Fumées et CO rejetés dans le local').count(),0);
+    const isolation='f0-opening-isolation';
+    const symbol=node('.cut-stage [data-element="'+isolation+'"]');
+    assert.equal((await saveOpenings()).get(isolation),0);
+    await node('.rama-door').click();
+    assert.equal((await saveOpenings()).get(isolation),1);
+    await symbol.click();
+    assert.equal((await saveOpenings()).get(isolation),0);
+    // Click the rightmost closed door on the plan, west of the green square.
+    const hinge=await (await p.waitForFunction(c=>{
+      const {width:w,height:h}=c;
+      const pixels=c.getContext('2d').getImageData(0,0,w,h).data;
+      for(let x=w-1;x>w*.7;x--)for(let y=Math.floor(h*.2);y<h*.55;y++) {
+        const i=4*(y*w+x);
+        if(pixels[i]===179 && pixels[i+1]===38 && pixels[i+2]===44)
+          return {x:x*c.clientWidth/w,y:y*c.clientHeight/h+4};
+      }
+    },await canvas.elementHandle())).jsonValue();
+    await canvas.click({position:hinge});
+    assert.equal((await saveOpenings()).get(isolation),1);
+    await symbol.click();
+    assert.equal((await saveOpenings()).get(isolation),0);
     await node('.rama-readings button').first().click();
+    assert.equal(await cut.inputValue(),'front');
     await node('.play-button').click();
     await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
     await node('.play-button').click();
-    assert.match(await node('.rama-readings button').last().innerText(),/0,000 g\/s/);
+    assert.doesNotMatch(await node('.rama-readings button').last().innerText(),/0,000 g\/s/);
     assert.doesNotMatch(await node('.rama-readings button').first().innerText(),/0,000 g\/s/);
     await p.setViewportSize({width:1680,height:1000});
     await node('.right-panel .inspector-content').evaluate(panel=>panel.scrollTo(0,0));
+    await green.click();
+    await node('.rama-door').click();
+    await node('.right-panel .inspector-content').evaluate(panel=>panel.scrollTo(0,0));
+    await p.waitForFunction(()=>!document.body.innerText.includes('Scénario exporté'),null,{timeout:8000});
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);

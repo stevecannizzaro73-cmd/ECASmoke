@@ -2968,3 +2968,13 @@ button:disabled {
 }
 .rama-readings button:hover { border-color:var(--muted); }
 .rama-readings button span:last-child { color:var(--muted); }
+.rama-readings strong::before {
+  content:""; display:inline-block; width:.65em; height:.65em;
+  border:2px solid var(--flow); margin-right:.5em; vertical-align:middle;
+}
+.rama-readings .rama-green::before { border-color:var(--natural-flow); }
+.rama-door {
+  width:100%; padding:9px 8px; margin-bottom:10px; border-radius:8px;
+  background:var(--surface); border:1px solid var(--border);
+}
+.rama-door:hover { border-color:var(--muted); }

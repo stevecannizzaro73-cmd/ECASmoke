@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.0",
+    version: "0.24.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15569,9 +15569,11 @@ Error generating stack: ` +
       l
     );
   }
-  // RAMA, Coupe_Caisson_RAMA_PDF, pages 1–3. The drawing has no dimensions.
-  // Use nominal dry-container clear spans, not the external shipping envelope.
-  const ramaModule = { short:5.90, long:12.03, width:2.35, height:2.39, pitch:2.591 };
+  // Plan caisson-vierge, slides 1–3. Clear spans in metres, walls represented
+  // by shared edges. Only the vertical dimensions still use maritime defaults.
+  const ramaModule = { short:5.86, long:9.80, width:2.24, upper:7.315-.20, height:2.39, pitch:2.591 };
+  const ramaIsolationDoor = "f0-opening-isolation";
+  const inRamaCell = fire => fire.roomId==="f0-isolated";
   const ramaSections = { front:.72, rear:.21 };
   const ramaPreset = {
     id:"rama", title:"RAMA · Caissons de formation",
@@ -15582,21 +15584,21 @@ Error generating stack: ` +
     create:createRama,
   };
   function createRama(situation="rama-start") {
-    const {short,long,width:w,height,pitch}=ramaModule;
+    const {short,long,width:w,upper,height,pitch}=ramaModule;
     const open=situation==="rama-open";
     const scenario=R1(ramaPreset.title,undefined,open
-      ? "Comparer les deux foyers et suivre les échanges par les escaliers intérieurs."
+      ? "Observer les deux foyers du RDC puis ouvrir la porte du foyer isolé et comparer les échanges."
       : "Identifier les accès et les deux foyers à l’arrêt. Régler chaque foyer dans l’inspecteur.");
     scenario.thermalStudy="rama";
     scenario.combustionMode="oxygen-limited";
     scenario.situation=situation;
     scenario.view=readView({mode:"both",split:.53,orientation:"long",line:false,position:ramaSections.front});
     scenario.planSource={
-      reference:"Coupe_Caisson_RAMA_PDF · plans 1 à 3 et coupes 4 et 5",
+      reference:"Plan caisson-vierge · diapositives 1 à 3 et Coupe_Caisson_RAMA_PDF · coupes 4 et 5",
       assumptions:[
-        "Plans non cotés. Modules secs standard de 20 et 40 pieds. Cotes intérieures nominales, sans correction de doublage.",
-        "Découpes, passages et sections des escaliers estimés. Terrasse et escalier extérieur à l’air libre.",
-        "Annexe est séparée, sans communication dessinée. Aucun système technique supposé actif.",
+        "Cotes intérieures en mètres. Les parois communes sont représentées sans épaisseur.",
+        "HSP et dénivelé standard. Largeur du foyer isolé, longueur de la prolongation nord et porte estimées.",
+        "Les foyers bleu et vert sont au RDC. Les emplacements mobiles aux étages sont libres.",
       ],
     };
     const room=(key,name,x,y,right,bottom,role="room")=>({
@@ -15610,47 +15612,52 @@ Error generating stack: ` +
       const geometry=buildPlanLevel({origin:[0,0],pixelsPerMetre:1,title:ramaPreset.title},profile);
       for(const key of ["rooms","walls","openings"])scenario.building[key].push(...geometry[key]);
     }
-    const north=.70, mid=north+w, south=mid+w, landing=1.68, junction=6.05, divider=5.23;
+    // The north extension is continuous on slide 1. Its length is estimated
+    // from the neighbouring 6.06 m module. The green square is not dimensioned.
+    const north=.68, mid=north+w, south=mid+w, landing=1.56, junction=w+3.70;
+    const cellWall=w+2*short, tower=upper-w;
+    const shutter=(key,name,space,x,y)=>({
+      key,name,kind:"window",roomA:space,roomB:null,x,y,width:.88,
+    });
     level(0,[
       room("access","Accès ouest",0,0,w,short),
       room("stairs","Escalier droit",w,north,junction,landing,"stair"),
       room("passage","Passage",w,landing,junction,mid),
-      room("north","Caisson nord",junction,north,w+long,mid),
-      room("annex","Annexe est",w+long,north,2*w+long,mid),
-      room("lobby","Sas",w,mid,divider,south),
-      room("south","Caisson sud",divider,mid,long,south),
+      room("north","Caisson nord",junction,north,cellWall,mid),
+      room("isolated","Local isolé",cellWall,north,cellWall+w,mid),
+      room("south","Caisson sud",w,mid,w+long,south),
     ],[
-      door("main","Accès double ouest","access",null,0,4.68,1.80),
-      door("front","Accès sud-ouest","access",null,1.60,short,.95),
-      door("passage","Accès au passage","access","passage",w,2.30,.85),
-      door("slide","Porte coulissante du sas","access","lobby",w,4.20,1.10,true),
-      door("lobby","Sas vers passage","lobby","passage",3.28,mid),
-      door("south","Caisson sud vers sas","south","lobby",divider,4.20),
-      door("courtyard","Sortie sud","south",null,6.54,south),
-      door("stairs","Accès à l’escalier droit","stairs","north",junction,1.19,.75),
-      door("north","Passage vers caisson nord","passage","north",junction,2.30,.85),
-      door("east","Sortie est","north",null,12.73,mid),
+      door("main","Portes écurie ouest","access",null,0,4.58,1.96),
+      shutter("front","Volet ouest","access",1.55,short),
+      {...door("passage","Passage libre","access","passage",w,2.16,.90,true),permanentlyOpen:true,fraction:1},
+      door("slide","Paroi coulissante","access","south",w,mid+w/2,w,true),
+      door("lobby","Porte de forcement","passage","south",w+.87,mid,.90),
+      door("courtyard","Porte écurie sud","south",null,w+3.99,south,.98),
+      door("stairs","Porte de l’escalier droit","stairs","north",junction,1.12,.75),
+      door("north","Paroi pivotante","passage","north",junction,2.16,.95),
+      door("east","Sortie est","north",null,12.72,mid,.98),
+      {...door("isolation","Porte du foyer isolé","isolated","north",cellWall,north+w/2,.98),fraction:0},
     ]);
     level(1,[
-      room("stairs","Galerie des escaliers",0,0,3*w,2.55,"stair"),
-      room("hall","Salle de formation",0,2.55,3*w,short),
+      room("stairs","Galerie des escaliers",0,0,upper,2.55,"stair"),
+      room("hall","Salle de formation",0,2.55,upper,short),
     ],[
-      door("west","Accès au palier extérieur","hall",null,0,5.16),
-      door("gallery-west","Galerie · porte ouest","stairs","hall",1.06,2.55,.82),
-      door("gallery-east","Galerie · porte est","stairs","hall",5.88,2.55,.95),
-      door("front-west","Façade sud · porte ouest","hall",null,1.58,short),
-      door("front-east","Façade sud · porte est","hall",null,6.34,short),
+      door("west","Porte écurie vers le palier","hall",null,0,short-.69,.98),
+      door("gallery-west","Porte de forcement","stairs","hall",.95,2.55,.90),
+      door("gallery-east","Galerie · porte est","stairs","hall",6.03,2.55,.98),
+      shutter("front-west","Volet sud-ouest","hall",1.55,short),
+      shutter("front-east","Volet sud-est","hall",upper-.69,short),
     ]);
     level(2,[
-      room("tower","Caisson supérieur",2*w,0,3*w,short,"stair"),
+      room("tower","Caisson supérieur",tower,0,upper,short,"stair"),
     ],[
-      door("terrace","Porte de terrasse","tower",null,2*w,1.91,.84),
-      door("front","Ouverture sud du caisson","tower",null,6.32,short,.90),
+      door("terrace","Porte écurie vers la terrasse","tower",null,tower,1.91,.98),
+      shutter("front","Volet sud du caisson","tower",upper-.69,short),
     ]);
     // Both ends of each internal stair share the same plan coordinates.
     for(const [floor,key,name,x,y,width] of [
-      [0,"straight","Escalier droit",3.55,1.19,.8],
-      [1,"spiral","Escalier hélicoïdal",6.02,1.04,.85],
+      [0,"straight","Escalier droit",3.46,1.12,.8],
+      [1,"spiral","Escalier hélicoïdal",upper-w/2,1.04,.85],
     ]) {
       const runM=pitch*1.25;
       scenario.building.openings.push({
@@ -15660,11 +15667,11 @@ Error generating stack: ` +
         lossFactor:3+.35*runM/(4*width/(width+2)),sill:0,fraction:1,leakageArea:0,
       });
     }
-    // Unlabelled squares on pages 2 and 3. Use the same illustrative defaults
-    // as a manually placed fire until the trainer has measured source data.
-    for (const [floor,key,x,y,closed] of [[1,"hall",5.90,4.75,false],[2,"tower",5.87,4.76,true]]) {
-      const fire=D1(scenario,{x,y},planId(floor,"",key),floor);
-      scenario.fires.push({...fire,active:open,rama:{closed,heatPct:20,releasePct:0}});
+    // Both sources emit into their actual compartment. Only the solver moves
+    // combustion products through the isolation door, including after a restart.
+    for(const [key,x,y] of [["south",w+long-w/2,mid+w/2],["isolated",cellWall+w/2,north+w/2]]) {
+      const fire=D1(scenario,{x,y},planId(0,"",key),0);
+      scenario.fires.push({...fire,active:open,rama:{heatPct:20}});
     }
     return scenario;
   }
@@ -17411,8 +17418,10 @@ Error generating stack: ` +
         s.upperCenter !== void 0 && u(s.upperCenter, "arrivée de liaison"),
         s.runM !== void 0 && i(s.runM, 0.1, 100, "développé de liaison"),
           s.permanentlyOpen !== void 0 && (
-            typeof s.permanentlyOpen !== "boolean" || s.kind !== "ramp" || (s.a !== null && s.b !== null)
-          ) && n("ouverture permanente vers l’extérieur"),
+            typeof s.permanentlyOpen !== "boolean" ||
+            !((s.kind==="ramp" && (s.a===null || s.b===null)) ||
+              (e.thermalStudy==="rama" && s.kind==="door" && s.a!==null && s.b!==null && s.sliding))
+          ) && n("ouverture permanente"),
           s.route !== void 0 &&
           (s.kind !== "vertical" || !["stair", "lift", "car-lift"].includes(s.route)) &&
           n("type de trajet vertical"),
@@ -17541,9 +17550,13 @@ Error generating stack: ` +
         typeof s.active != "boolean" && n("état du foyer"));
     for(const fire of e.fires)if(fire.rama!==undefined) {
       l(fire.rama,"réglages du foyer RAMA");
-      if(e.thermalStudy!=="rama" || typeof fire.rama.closed!=="boolean")n("type de foyer RAMA");
+      if(e.thermalStudy!=="rama")n("type de foyer RAMA");
       i(fire.rama.heatPct,0,100,"part de chaleur transmise");
-      i(fire.rama.releasePct,0,100,"part de fumées rejetée dans le local");
+      // Older exercises (v0.24.0) offered a flue discharging directly outside.
+      if(fire.rama.closed!==undefined || fire.rama.releasePct!==undefined) {
+        if(typeof fire.rama.closed!=="boolean" || f.rooms.some(room=>room.id==="f0-isolated"))n("type de foyer RAMA");
+        i(fire.rama.releasePct,0,100,"part de fumées rejetée dans le local");
+      }
     }
     if (e.coModel !== void 0) {
       l(e.coModel, "modèle de monoxyde de carbone");
@@ -18316,8 +18329,8 @@ Error generating stack: ` +
   function ramaStairs(room) {
     if(room.role!=="stair")return [];
     const pieces=[];
-    if(R(room)<2)pieces.push({kind:"flight",x:2.48,y:.80,width:2.2,depth:.76});
-    if(R(room)>0)pieces.push({kind:"spiral",x:5.18,y:.20,width:1.68,depth:1.68});
+    if(R(room)<2)pieces.push({kind:"flight",x:2.32,y:.74,width:2.28,depth:.76});
+    if(R(room)>0)pieces.push({kind:"spiral",x:5.155,y:.20,width:1.68,depth:1.68});
     return pieces;
   }
   function drawRamaStairs(ctx,piece,scale) {
@@ -18360,18 +18373,19 @@ Error generating stack: ` +
       line(x+w/2,y+h*.08,x+w*.32,y+h*.08+.23);
       line(x+w/2,y+h*.08,x+w*.68,y+h*.08+.23);
     };
-    const {short,long,width:w}=ramaModule;
+    const {short,long,width:w,upper}=ramaModule;
     ctx.setLineDash([.1,.09]);
     ctx.strokeRect(-2.6,0,2.6,short);
-    if(floor===2)ctx.strokeRect(0,0,2*w,short);
+    if(floor===2)ctx.strokeRect(0,0,upper-w,short);
     ctx.setLineDash([]);
     flight(-2.6,1.48,1.32,2.86,12);
     if(floor===0) {
       flight(-2.6,short,2.6,.72,2);
-      line(3.95,6.92,13.53,6.92);line(13.53,6.92,13.53,3.05);
-      for(let k=0;k<=4;k++)line(3.95+k*.24,5.4,3.95+k*.24,6.92);
-      for(let k=0;k<=3;k++)line(13.53+k*.2,3.05,13.53+k*.2,3.96);
-      line(long,5.4,13.53,5.4);
+      const end=w+long, deck=end+1.50, edge=.68+2*w, bottom=edge+1.50;
+      line(w+1.45,bottom,deck,bottom);line(deck,bottom,deck,edge-w);
+      for(let k=0;k<=4;k++)line(w+1.45+k*.2625,edge,w+1.45+k*.2625,bottom);
+      for(let k=0;k<=3;k++)line(deck+k*.2,edge-w,deck+k*.2,edge-w+.91);
+      line(end,edge,deck,edge);
     }
     ctx.restore();
   }
@@ -19162,7 +19176,7 @@ Error generating stack: ` +
           if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < 20 / c)
             return { type: "fan", id: U.id };
         for (let U of A.fires)
-          if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < 20 / c)
+          if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < (U.rama ? Math.min(20/c,.88) : 20/c))
             return { type: "fire", id: U.id };
         if (t.tool === "select") {
           const key=planLabelCache.get(e.current.getContext("2d"));
@@ -19233,7 +19247,7 @@ Error generating stack: ` +
           if (!X) {
             if (_.fires.length >= 20) return;
             X=D1(_, U, q.id, t.floor);
-            if(_.thermalStudy==="rama")X.rama={closed:false,heatPct:20,releasePct:0};
+            if(_.thermalStudy==="rama")X.rama={heatPct:20};
             _.fires.push(X);
           }
           ((X.position = U),
@@ -20470,11 +20484,17 @@ Error generating stack: ` +
       let p = s(c.position.x),
         b = m(c.position.y),
         z = c.active && l.time >= c.delay;
-      if(c.rama?.closed) {
-        r.strokeStyle="#545456";
-        r.lineWidth=2;
+      if(c.rama) {
+        r.save();
+        const size=Math.min(1,Math.max(.55,o/27));
+        r.translate(p,b);
+        r.scale(size,size);
+        r.translate(-p,-b);
+        r.strokeStyle=inRamaCell(c)?"#15734a":"#216ba5";
+        r.lineWidth=3;
         r.strokeRect(p-17,b-17,34,34);
       }
+
       ((r.fillStyle = z ? "#dc794b17" : "#9b9f9815"),
         r.beginPath(),
         r.arc(p, b, 26, 0, Math.PI * 2),
@@ -20507,6 +20527,7 @@ Error generating stack: ` +
           r.arc(p, b, 28, 0, Math.PI * 2),
           r.stroke(),
           r.setLineDash([])));
+      if(c.rama)r.restore();
     }
     const host=t.getBoundingClientRect();
     const overlays=Array.from(t.parentNode.querySelectorAll(".plan-readouts,.north,.zoom-controls,.plan-hint,.detector-pin"))
@@ -21054,21 +21075,25 @@ Error generating stack: ` +
   }
 
   function ramaFireName(fire) {
-    return fire.rama?.closed ? "Foyer fermé" : "Foyer ouvert";
+    return inRamaCell(fire) ? "Foyer isolé" : fire.rama?.closed ? "Foyer fermé" : "Foyer ouvert";
   }
 
-  function RamaFireSettings({fire,edit}) {
+  function RamaFireSettings({fire,edit,door,toggleDoor}) {
     const profile=fire.rama;
     return el("section",{className:"parameter-group"},
       el("h3",null,"FOYER DU RAMA"),
-      el("div",{className:"binary-buttons"},...[false,true].map(closed=>
+      door && inRamaCell(fire) && el("button",{className:"rama-door",type:"button",onClick:toggleDoor},
+        door.fraction>0?"Fermer la porte du foyer isolé":"Ouvrir la porte du foyer isolé"),
+      profile.closed!==undefined && el("div",{className:"binary-buttons"},...[false,true].map(closed=>
         el("button",{key:String(closed),className:closed===profile.closed?"active":"",
           "aria-pressed":closed===profile.closed,onClick:()=>edit({closed})},closed?"Fermé":"Ouvert"))),
       el(Vi,{label:"Chaleur transmise à l’air du local",value:profile.heatPct,
         min:0,max:100,unit:"%",onChange:heatPct=>edit({heatPct})}),
       profile.closed && el(Vi,{label:"Fumées et CO rejetés dans le local",value:profile.releasePct,
         min:0,max:100,unit:"%",onChange:releasePct=>edit({releasePct})}),
-      el("p",{className:"inspector-hint"},profile.closed
+      el("p",{className:"inspector-hint"},inRamaCell(fire)
+        ? "Les fumées et le CO s’accumulent dans le compartiment. La porte s’ouvre vers le caisson nord et permet les échanges d’air et de fumées."
+        : profile.closed
         ? "Hypothèse d’exercice · le reste des fumées et du CO est évacué directement dehors. L’air de combustion vient du local. Le tirage du conduit n’est pas calculé."
         : "Les fumées et le CO sont rejetés dans le local. La puissance et le débit de fumée sont des valeurs d’exercice."));
   }
@@ -21083,8 +21108,9 @@ Error generating stack: ` +
       ...fires.map(fire=>{
         const reading=snapshot.combustion.fires[fire.id];
         return el("button",{type:"button",key:fire.id,onClick:()=>onPick(fire)},
-          el("strong",null,ramaFireName(fire)+" · "+Xt(R(fire))),
+          el("strong",{className:inRamaCell(fire)?"rama-green":"rama-blue"},ramaFireName(fire)+" · "+Xt(R(fire))),
           el("span",null,yt(reading.roomHeatKW,1)+" kW · "+yt(reading.roomSmokeGPS,3)+" g/s"),
+          el("span",null,"Fumée · "+smokeConcentrationLabel(snapshot.rooms[fire.roomId].concentration)),
           el("span",null,"Couche haute · "+yt(snapshot.rooms[fire.roomId].thermal.upperC,1)+" °C"));
       }),
       el("p",null,"Total · "+yt(total("roomHeatKW"),1)+" kW · "+yt(total("roomSmokeGPS"),3)+" g/s"));
@@ -21332,10 +21358,10 @@ Error generating stack: ` +
 
   const exerciseGuides = {
     rama:{
-      description:"Centre de formation RAMA · RDC, R+1 et R+2. Un escalier droit puis un escalier hélicoïdal relient les niveaux. Les deux coupes longitudinales reprennent les pages 4 et 5 du plan fourni.",
+      description:"Centre de formation RAMA · Les deux foyers sont au RDC. Le carré bleu indique le foyer ouvert du caisson sud. Le carré vert désigne le foyer isolé, accolé au caisson nord. Deux escaliers intérieurs relient les trois niveaux.",
       objectives:["Repérer les accès, la galerie, les deux escaliers et la terrasse depuis les vues de dessus et en coupe.",
-        "Comparer la chaleur et la fumée reçues par chaque local avec un ou deux foyers activés."],
-      watch:"Les plans ne sont pas cotés. Dimensions de conteneurs maritimes standard, cloisons et ouvertures estimées. La place et le type des foyers restent à confirmer. Puissance et rejets illustratifs. Le foyer fermé suppose une évacuation directe des fumées vers l’extérieur. Le modèle ne prédit pas le comportement du caisson réel.",
+        "Comparer les températures, la fumée et l’oxygène avant et après l’ouverture de la porte du foyer isolé vers le caisson nord."],
+      watch:"La porte du foyer isolé est fermée au départ. La taille du compartiment vert, certains ouvrants et la prolongation nord sont estimés. Les puissances et les rejets sont des valeurs d’exercice. Le modèle ne prédit pas le comportement du caisson réel.",
     },
     apartment: {
       description: "Appartement de plain-pied avec un séjour, une cuisine, deux chambres et une salle d’eau reliés par un couloir.",
@@ -21429,7 +21455,9 @@ Error generating stack: ` +
 
   function ExerciseGuide({ initial, snapshot }) {
     const preset = startingPresetFor(initial);
-    const guide = exerciseGuides[preset?.id];
+    const guide = preset?.id==="rama" && !initial.building.rooms.some(room=>room.id==="f0-isolated")
+      ? {description:"RAMA · Ancien plan d’exercice.",watch:"Les positions et les rejets sont ceux de la sauvegarde d’origine."}
+      : exerciseGuides[preset?.id];
     const residential = initial.residentialPlan && residentialPlans[initial.residentialPlan];
     const situationGuide = guide?.situations?.[initial.situation] ?? guide;
     const hasFire = initial.fires.some(fire => fire.active);
@@ -21728,8 +21756,8 @@ Error generating stack: ` +
   // open to the atmosphere and are never added to the simulated room volume.
   function ramaSectionAccess(geometry) {
     const {scale,altitude}=geometry;
-    const {width,pitch}=ramaModule;
-    const x=74+2.6*scale, tower=x+2*width*scale;
+    const {width,pitch,upper}=ramaModule;
+    const x=74+2.6*scale, tower=x+(upper-width)*scale;
     const paths=[];
     function rail(left,right,y) {
       const top=y-.88*scale;
@@ -21944,9 +21972,10 @@ Error generating stack: ` +
         : x+w*(i+1)/(items.length+1);
       marks.push(el("g",{key:item.id,...hit(type,item.id,name,()=>props.onItem(type,item)),
         transform:"translate("+px+" "+(outside?y+h+20:y+18)+")"},
-        el("title",null,name),el(item.rama?.closed?"rect":"circle",{
-          ...(item.rama?.closed?{x:-13,y:-13,width:26,height:26,rx:3}:{r:13}),
-          fill:"white",stroke:current(item.id)?"var(--red)":"#aaa",strokeWidth:2}),
+        el("title",null,name),el(item.rama?"rect":"circle",{
+          ...(item.rama?{x:-13,y:-13,width:26,height:26,rx:3}:{r:13}),
+          fill:"white",stroke:item.rama?(inRamaCell(item)?"var(--natural-flow)":"var(--flow)"):current(item.id)?"var(--red)":"#aaa",
+          strokeWidth:item.rama && current(item.id)?4:2}),
         type==="fire"?el("path",{d:"M0 -10 Q12 4 3 8 Q-10 11 -6 -3 L-3 0 Z",fill:active?"var(--red)":"#777"}):
         el("text",{y:6,fontSize:18,fill:active?"var(--flow)":"#777"},type==="fan"?"✣":"▣")));
     });
@@ -22855,7 +22884,7 @@ Error generating stack: ` +
                     (0, d.jsx)("p", { children: t.objective }),
                     (0, d.jsxs)("span", {
                       children: [
-                        t.thermalStudy==="rama" ? "RAMA · Géométrie estimée"
+                        t.thermalStudy==="rama" ? "RAMA · Plan coté"
                           : activeStudy ? "Essai de référence · Expert"
                           : t.residentialPlan ? "Plans architecturaux" : `Difficulté ${t.difficulty ?? "libre"}`,
                         " · Changer remet le temps à zéro",
@@ -23435,6 +23464,8 @@ Error generating stack: ` +
                     }),
                     t.thermalStudy==="rama" && el(RamaFireSummary,{scenario:t,snapshot:a,onPick:fire=>{
                       T(R(fire));g({type:"fire",id:fire.id});s("select");
+                      if(sectionVisible && (inRamaCell(fire) || fire.roomId==="f0-south"))
+                        updateView({orientation:"long",position:inRamaCell(fire)?ramaSections.rear:ramaSections.front,table:false});
                     }}),
                     activeStudy && (0, d.jsx)(ThermalStudyInspector, {
                       study: activeStudy,
@@ -23712,7 +23743,13 @@ Error generating stack: ` +
                               }),
                             ],
                           }),
-                          Qt.rama && el(RamaFireSettings,{fire:Qt,edit:changes=>ht(scenario=>
+                          Qt.rama && el(RamaFireSettings,{fire:Qt,
+                            door:t.building.openings.find(port=>port.id===ramaIsolationDoor),
+                            toggleDoor:()=>ht(scenario=>{
+                              const door=scenario.building.openings.find(port=>port.id===ramaIsolationDoor);
+                              door.fraction=door.fraction>0?0:1;
+                            }),
+                            edit:changes=>ht(scenario=>
                             Object.assign(scenario.fires.find(f=>f.id===Qt.id).rama,changes))}),
                           (0, d.jsxs)("div", {
                             className: "parameter-group",
@@ -23812,7 +23849,7 @@ Error generating stack: ` +
                                     ...(Qt.rama?[
                                       ["Chaleur vers le local",yt(fireReading.roomHeatKW,1)+" kW"],
                                       ["Fumée vers le local",yt(fireReading.roomSmokeGPS,3)+" g/s"],
-                                      ["Fumée vers l’extérieur",yt(fireReading.smokeGPS-fireReading.roomSmokeGPS,3)+" g/s"],
+                                      ...(Qt.rama.closed?[["Rejet direct dehors",yt(fireReading.smokeGPS-fireReading.roomSmokeGPS,3)+" g/s"]]:[]),
                                     ]:[]),
                                     ["Oxygène dans le local", `${yt(a.rooms[Qt.roomId].oxygenVolumePercent, 1)} % vol.`],
                                     ["Combustible restant", `${yt(fireReading.fuelRemainingMJ, 1)} MJ`],
@@ -23943,7 +23980,7 @@ Error generating stack: ` +
                                   ? `Passage permanent entre les lattes · ${yt(I.porosity * 100)} % de section libre.`
                                   : I.route
                                     ? `Communication permanente · dénivelé ${yt(I.rise,1)} m · développé estimé ${yt(I.runM,1)} m.`
-                                    : "Toujours ouvert · ouverture permanente vers l’extérieur.",
+                                    : I.a && I.b ? "Passage intérieur permanent." : "Toujours ouvert · ouverture permanente vers l’extérieur.",
                               }),
                               !isPermanentlyOpen(I) && (0, d.jsxs)("div", {
                                 className: "binary-buttons",
