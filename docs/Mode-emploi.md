@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.23.2.html` dans ton navigateur. Sur Mac, fais un clic droit sur le fichier dans le Finder et choisis **Ouvrir avec → Safari**. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.23.3.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -25,7 +25,11 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 
 La barre du plan propose **Plan 2D**, **Coupe verticale** et **Double vue**. Fais glisser le séparateur pour agrandir un côté. En coupe, utilise −, le bouton de recentrage et +. Le mode plein écran agrandit la zone de simulation. Ces commandes conservent le temps de l’exercice.
 
-Choisis **Schéma auto** pour voir tous les volumes ou **A-A** et **B-B** pour déplacer la ligne pointillée en double vue. Les ouvrants sont projetés. Clique sur un ouvrant réglable pour le manœuvrer, sur un local pour le sélectionner ou sur un étage pour afficher son plan. Dans la coupe, les flèches bleues représentent l’air frais et les orange les fumées ou gaz chauds. Les volumes sans fumée restent blancs. Le contour bleu repère l’étage actif. Un voile gris clair apparaît sous le plafond et s’étend vers le bas en fonçant quand la concentration augmente. Il s’éclaircit lors de l’évacuation. Ce dégradé donne une indication visuelle, sans mesure de la hauteur libre de fumée.
+Choisis **Schéma auto** pour voir tous les volumes ou **A-A** et **B-B** pour déplacer la ligne pointillée en double vue. Dans chaque local, les portes et fenêtres suivent leur position sur le plan. En **Schéma auto** et en **A-A**, lis le plan de gauche à droite. En **B-B**, lis-le du haut vers le bas. Les pièces situées les unes derrière les autres sont juxtaposées en mode automatique.
+
+Les symboles au pied des locaux représentent des ouvrants projetés, parfois en dehors de la ligne de coupe. En **Double vue**, affiche le même étage et survole le symbole pour repérer son emplacement sur le plan. Agrandis la coupe avec **+** si les symboles sont très proches. Clique sur un ouvrant réglable pour le manœuvrer, sur un local pour le sélectionner ou sur un étage pour afficher son plan.
+
+Dans la coupe, les flèches bleues représentent l’air frais et les orange les fumées ou gaz chauds. Les volumes sans fumée restent blancs. Le contour bleu repère l’étage actif. Un voile gris clair apparaît sous le plafond et s’étend vers le bas en fonçant quand la concentration augmente. Il s’éclaircit lors de l’évacuation. Ce dégradé donne une indication visuelle, sans mesure de la hauteur libre de fumée.
 
 Pour observer la montée, ouvre **05 · Cage ouverte · avec exutoire**, situation B, puis **Coupe verticale**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées. Dans une cage ouverte, des courants opposés peuvent coexister. Une cage ouverte ne signifie pas que toutes les portes des appartements sont ouvertes. Dans le scénario 04, ouvre aussi la porte de l’appartement A au RDC pour mettre le séjour en communication avec la cage.
 

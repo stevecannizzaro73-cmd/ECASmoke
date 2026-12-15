@@ -1,4 +1,4 @@
-# La coupe verticale dans ECASmoke v0.23.2
+# La coupe verticale dans ECASmoke v0.23.3
 
 ## Choisir le cadrage
 
@@ -11,6 +11,12 @@ La coupe s’adapte au bâtiment. Les boutons − et + changent son zoom. Après
 - **Schéma auto** présente les volumes par étage, de gauche à droite, avec les cages et circulations. Les largeurs sont adaptées à la place disponible. Les caves communicantes restent regroupées. Le survol du groupe donne son volume et sa concentration moyenne. Le clic sélectionne le local de référence du groupe.
 - **A-A · Longitudinale** coupe les polygones des locaux suivant l’axe horizontal du plan. En double vue, fais glisser la ligne pointillée de haut en bas.
 - **B-B · Transversale** effectue la coupe perpendiculaire. Déplace la ligne de gauche à droite. Les flèches du clavier et le curseur sous la coupe permettent aussi ce réglage.
+
+## Repérer une porte ou une fenêtre
+
+Dans chaque pièce, les symboles suivent la position des ouvrants sur le plan. En schéma automatique et en A-A, la gauche de la coupe correspond à la gauche du plan. En B-B, elle correspond au haut du plan. À coordonnée égale, le second axe du plan départage les symboles. L’ordre des éléments dans le fichier n’intervient plus.
+
+Ainsi, au RDC du scénario 09 en schéma automatique, la fenêtre de gauche du bureau sud commande la fenêtre ouest et celle de droite commande la fenêtre est. Les symboles de deux ouvrants proches peuvent être légèrement espacés pour faciliter le clic. Le schéma automatique juxtapose les locaux et ne conserve pas les distances entre pièces.
 
 La ligne s’applique à tous les niveaux dans le même repère. Certains locaux peuvent être hors du tracé. Les ouvrants et les équipements des volumes représentés sont projetés, même décalés par rapport à la ligne. Les symboles sur les dalles identifient des ouvrants et ne signifient pas qu’une trémie existe. Clique sur l’ouvrant pour contrôler les deux volumes reliés dans l’inspecteur. Les traits foncés représentent les limites des volumes et les dalles. Le dessin ne détermine pas le caractère porteur d’un mur.
 
@@ -37,4 +43,4 @@ Dans **Calques**, active séparément les fumées, particules, flux frais, flux 
 4. Essaie les bâtiments à deux, quatre et huit niveaux. Pour conserver les mêmes conditions, relève les valeurs au même instant.
 5. Utilise **Comparer l’effet de cheminée** pour rejouer le départ et les actions avec et sans gradient thermique. L’exercice reste en pause. Le journal de relecture est conservé en mémoire jusqu’à la réinitialisation ou au changement d’exercice.
 
-Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.2/plan.png), de la [coupe](captures/v0.23.2/coupe.png) de la [montée de fumée après deux minutes](captures/v0.23.2/fumee.png) et de la [double vue](captures/v0.23.2/double.png).
+Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.23.3/plan.png), de la [coupe](captures/v0.23.3/coupe.png) de la [montée de fumée après deux minutes](captures/v0.23.3/fumee.png) et de la [double vue](captures/v0.23.3/double.png).

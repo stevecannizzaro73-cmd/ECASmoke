@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.23.2.html';
-const captures='docs/captures/v0.23.2';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.23.3.html';
+const captures='docs/captures/v0.23.3';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -29,6 +29,43 @@ const captures='docs/captures/v0.23.2';
       await p.waitForTimeout(200);
       await p.screenshot({path:captures+'/'+name+'.png'});
     };
+    // Use the actual coordinates, then inspect the independently exported exercise.
+    // Several windows have exactly the same name in the residences.
+    const saveOpenings=async()=>{
+      const pending=p.waitForEvent('download');
+      await p.getByRole('button',{name:'Enregistrer',exact:true}).click();
+      const exercise=JSON.parse(readFileSync(await (await pending).path()));
+      return new Map(exercise.building.openings.map(o=>[o.id,o.fraction]));
+    };
+    const checkClick=async(leftId,rightId,index)=>{
+      const before=await saveOpenings();
+      const [left,right]=await Promise.all([leftId,rightId].map(id=>
+        node('.cut-stage [data-element="'+id+'"]').boundingBox()));
+      assert.ok(left.x+left.width/2<right.x+right.width/2,leftId+' before '+rightId);
+      const target=[left,right][index];
+      await p.mouse.click(target.x+target.width/2,target.y+target.height/2);
+      const after=await saveOpenings();
+      assert.deepEqual([...before.keys()].filter(k=>after.get(k)!==before.get(k)),[[leftId,rightId][index]]);
+    };
+    const scenario=p.getByLabel('Scénario',{exact:true});
+    await scenario.selectOption('moliere');
+    await mode('Double vue');
+    const office='f0-opening-office-';
+    await checkClick(office+'south-west',office+'south-east',0);
+    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
+    await checkClick(office+'ne-north',office+'ne-east',1);
+    await p.getByLabel('Orientation de la coupe').selectOption('cross');
+    await checkClick(office+'south-east',office+'south-west',0);
+    await scenario.selectOption('ferrajo');
+    await mode('Double vue');
+    await p.getByLabel('Orientation de la coupe').selectOption('long');
+    await checkClick('f0-A-opening-left-day-west','f0-A-opening-left-day-north',0);
+    assert.equal(await p.getByLabel('Bâtiment affiché').inputValue(),'');
+    await scenario.selectOption('apartment');
+    await mode('Double vue');
+    await p.getByLabel('Orientation de la coupe').selectOption('auto');
+    await checkClick('d-living','d-bedroom2',1);
+    await mode('Plan 2D');
     await p.getByLabel('Scénario',{exact:true}).selectOption('housing-false-true');
     await p.getByLabel('Situation de départ').selectOption('housing-false-true-fire');
     await p.getByLabel('Vitesse du temps').selectOption('10');
@@ -69,14 +106,15 @@ const captures='docs/captures/v0.23.2';
     // The lower opening can be reopened from the plan.
     const canvas=node('.plan-host canvas');
     const bounds=await canvas.boundingBox();
-    const door=await canvas.evaluate(c=>{
+    // The canvas is throttled independently of the React inspector. Wait for the closed symbol.
+    const door=await (await p.waitForFunction(c=>{
       const {width:w,height:h}=c;
       const pixels=c.getContext('2d').getImageData(0,0,w,h).data;
       for(let y=h-1;y>h/2;y--){
         const offset=4*(y*w+Math.floor(w/2));
         if(pixels[offset]>130&&pixels[offset+1]<95&&pixels[offset+2]<110)return y*c.clientHeight/h;
       }
-    });
+    },await canvas.elementHandle())).jsonValue();
     assert.ok(door);
     await canvas.click({position:{x:bounds.width/2,y:door}});
     assert.equal(await flow.count(),1);

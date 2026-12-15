@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.23.2",
+    version: "0.23.3",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16091,8 +16091,21 @@ Error generating stack: ` +
     const columnCount = spreadAcrossPlan ? 3 : volumesPerLevel;
     const left = Math.min(...rooms.map(room => room.x));
     const width = Math.max(...rooms.map(room => room.x + room.width)) - left;
-    const centreX = ({ anchor }) => anchor.x + anchor.width / 2;
-    const centreY = ({ anchor }) => anchor.y + anchor.depth / 2;
+    const centreX = volume => (Math.min(...volume.rooms.map(r=>r.x)) + Math.max(...volume.rooms.map(r=>r.x+r.width)))/2;
+    const centreY = volume => (Math.min(...volume.rooms.map(r=>r.y)) + Math.max(...volume.rooms.map(r=>r.y+r.depth)))/2;
+    // Rooms behind each other can have windows on opposite sides of the plan.
+    // Anchor their order to the middle of their actual facade openings.
+    const windowPositions = new Map();
+    for (const port of openings) {
+      if (port.kind !== "window") continue;
+      const id = port.a ?? port.b;
+      if (!windowPositions.has(id)) windowPositions.set(id, []);
+      windowPositions.get(id).push(port.center.x);
+    }
+    const projectedX = new Map(volumes.map(volume => {
+      const xs = volume.rooms.flatMap(room => windowPositions.get(room.id) ?? []);
+      return [volume, xs.length ? (Math.min(...xs)+Math.max(...xs))/2 : centreX(volume)];
+    }));
     const destinationColumns = new Map();
     const buildingLeftEdges = new Map();
     for (const { planBuilding, x } of rooms) {
@@ -16110,11 +16123,9 @@ Error generating stack: ` +
       // The standard housing plans separate the two apartments with the staircase and landing.
       const stairCore = rooms.find(room => room.id === `stair-${level}` && room.role === "stair");
       // Within each residential building, place the two apartments on opposite sides of the core.
-      levelVolumes.sort(spreadAcrossPlan && !buildingColumns.size
-        ? (a, b) => centreY(a) - centreY(b) || centreX(a) - centreX(b)
-        : (a, b) => centreX(a) - centreX(b) || centreY(a) - centreY(b));
+      levelVolumes.sort((a,b) => projectedX.get(a)-projectedX.get(b) || centreY(a)-centreY(b));
       levelVolumes.forEach((volume, index) => {
-        const x = centreX(volume);
+        const x = projectedX.get(volume);
         let columnIndex = index;
         if (spreadAcrossPlan) {
           const buildingColumn = buildingColumns.get(volume.anchor.planBuilding);
@@ -21285,6 +21296,98 @@ Error generating stack: ` +
     return { cross, axis, start, length, value: start + Math.min(view.position,.99999999) * length };
   }
 
+  // A-A reads west to east, B-B reads the plan from top to bottom.
+  // Keep the simulated opening itself as the sole target, even when its room
+  // is split into several disjoint spans by the cut.
+  function projectSectionOpenings(boxes, openings, cross, scale) {
+    const axis=cross?"y":"x", depth=cross?"x":"y";
+    const compare=(a,b)=>a.center[axis]-b.center[axis] ||
+      a.center[depth]-b.center[depth] || a.id.localeCompare(b.id);
+    const spans=new Map();
+    for(const box of boxes) {
+      box.fixtures=[];
+      for(const room of box.group) {
+        if(!spans.has(room.id))spans.set(room.id,[]);
+        spans.get(room.id).push(box);
+      }
+    }
+    function nearest(id,at) {
+      const distance=box=>Math.max(box.start-at,at-box.end,0);
+      return spans.get(id)?.reduce((a,b)=>distance(a)<=distance(b)?a:b);
+    }
+    for(const port of openings) {
+      const at=port.center[axis];
+      const a=nearest(port.a,at), b=nearest(port.b,at);
+      if(a===b)continue; // Both off the cut, or inside one group of cellars.
+      const owner=a??b;
+      owner.ports.push(port);
+    }
+    const wallKey=(box,x)=>R(box.group[0])+"/"+x.toFixed(4);
+    const walls=new Map();
+    for(const box of boxes) {
+      box.ports.sort(compare);
+      const base=box.ports.filter(port=>!nl(port));
+      for(const port of box.ports) {
+        const at=port.center[axis];
+        const fixture={port,overhead:nl(port),side:0};
+        box.fixtures.push(fixture);
+        if(fixture.overhead || port.kind==="partition" || Math.abs(port.normal[axis])<.95)continue;
+        const side=Math.abs(at-box.start)<.01?-1:Math.abs(at-box.end)<.01?1:0;
+        // A recessed room can have another opening beyond this edge, off the
+        // cut. In that case project both on the base in their true order.
+        if(!side || port!==(side<0?base[0]:base[base.length-1]))continue;
+        const cx=side<0?box.x:box.x+box.w;
+        const neighbour=boxes.find(other=>other!==box && R(other.group[0])===R(box.group[0]) &&
+          Math.abs((side<0?other.x+other.w:other.x)-cx)<.01);
+        if(box.w<62 || neighbour?.w<62)continue; // Reserve the 11-unit side inset even in narrow cuts.
+        const otherId=box.group.some(r=>r.id===port.a)?port.b:port.a;
+        // Never draw a facade window in a partition or imply a connection
+        // between neighbours which only touch in the schematic.
+        if(otherId==null ? neighbour : !neighbour?.group.some(r=>r.id===otherId))continue;
+        const key=wallKey(box,cx);
+        if(!walls.has(key))walls.set(key,[]);
+        walls.get(key).push({box,fixture,cx,side});
+      }
+    }
+    const margins=new Set();
+    for(const [key,matches] of walls) {
+      if(matches.length!==1)continue;
+      const [{box,fixture,cx,side}]=matches;
+      const {port}=fixture;
+      const length=Math.min(port.height*scale,box.h-6);
+      const cy=box.y+box.h-(port.sill+port.height/2)*scale;
+      Object.assign(fixture,{cx,cy,length,side});
+      margins.add(key);
+    }
+    for(const box of boxes) {
+      const inset=x=>margins.has(wallKey(box,x))?11:2;
+      for(const overhead of [false,true]) {
+        const row=box.fixtures.filter(f=>!f.side && f.overhead===overhead);
+        if(!row.length)continue;
+        // Fit the symbols around their projected coordinates, preserving order
+        // and disjoint click targets even for openings sharing a coordinate.
+        const left=box.x+Math.min(box.w*.18,inset(box.x));
+        const right=box.x+box.w-Math.min(box.w*.18,inset(box.x+box.w));
+        const step=Math.min(30,(right-left)/row.length);
+        const preferred=row.map(({port})=>box.x+box.w*(port.center[axis]-box.start)/(box.end-box.start));
+        // Balance the two passes so that a pair with identical coordinates
+        // straddles the intended centre instead of drifting to the right.
+        let previous=left-step/2;
+        for(let i=0;i<row.length;i++) {
+          previous=Li(preferred[i],previous+step,right-step*(row.length-i-.5));
+          row[i].cx=previous;
+          row[i].cy=overhead?box.y:box.y+box.h;
+          row[i].size=step*.72;
+        }
+        let next=right+step/2;
+        for(let i=row.length-1;i>=0;i--) {
+          next=Li(preferred[i],left+step*(i+.5),next-step);
+          row[i].cx=(row[i].cx+next)/2;
+        }
+      }
+    }
+  }
+
   // Geometry only. Adjacency in this drawing never creates a flow path.
   function sectionGeometry(scenario, view) {
     const { rooms, openings } = scenario.building;
@@ -21306,9 +21409,9 @@ Error generating stack: ` +
       const members = parts.flatMap(part => part.rooms);
       row.bottom = altitude(Math.min(...members.map(roomBase)));
       row.top = altitude(Math.max(...members.map(room => roomBase(room) + room.height)));
-      function add(group, name, x, w) {
+      function add(group, name, x, w, start, end) {
         const room = group[0], y = altitude(roomBase(room) + room.height);
-        const box = { group, name, x: x + 74, w, y, h: room.height * scale, ports: [], items: [] };
+        const box = { group, name, x: x + 74, w, y, h: room.height * scale, start, end, ports: [], items: [] };
         boxes.push(box);
         for (const member of group) {
           if (!byRoom.has(member.id) || byRoom.get(member.id).w < w) byRoom.set(member.id, box);
@@ -21323,7 +21426,8 @@ Error generating stack: ` +
           const proportions = column.volumes.map(part => Math.sqrt(part.rooms.reduce((sum, room) => sum + roomArea(room), 0)));
           column.volumes.forEach((part, i) => {
             const w = extent * (.75 / proportions.length + .25 * proportions[i] / proportions.reduce((a,b) => a+b));
-            add(part.rooms, part.name, x, w);
+            add(part.rooms, part.name, x, w, Math.min(...part.rooms.map(r=>r.x)),
+              Math.max(...part.rooms.map(r=>r.x+r.width)));
             x += w;
           });
         }
@@ -21331,15 +21435,11 @@ Error generating stack: ` +
         for (const room of members) {
           const points = roomOutline(room).map(([x,y]) => cross ? [y,x] : [x,y]);
           for (const [a,b] of polygonSpansAt(polygonEdges(points), value))
-            if (b > a) add([room], room.name, width * (a-left) / span, width * (b-a) / span);
+            if (b > a) add([room], room.name, width * (a-left) / span, width * (b-a) / span, a, b);
         }
       }
     }
-    for (const port of openings) {
-      const source = byRoom.get(port.a), target = byRoom.get(port.b);
-      if ((!source && !target) || source === target) continue;
-      (source || target).ports.push(port);
-    }
+    projectSectionOpenings(boxes,openings,cross,scale);
     const captures = j1(scenario);
     for (const [type, items] of [["fan",scenario.fans],["fire",scenario.fires],["detector",scenario.detectors ?? []]]) {
       for (const item of items) {
@@ -21510,44 +21610,38 @@ Error generating stack: ` +
       }));
   }
   function sectionFixtures(box,geometry,props,hit) {
-    const {x,y,w,h,ports,items} = box;
+    const {x,y,w,h,fixtures,items} = box;
     const marks = [];
     const current = id => props.hovered?.id===id || props.selected.id===id;
-    const roof = ports.filter(p=>p.kind==="roof" || p.kind==="lightwell" || p.kind==="vertical");
-    const side = ports.filter(p=>!roof.includes(p));
-    const facade=side.filter(p=>(p.a===null || p.b===null) &&
-      (x===74 || Math.abs(x+w-geometry.width-74)<.01));
-    for (const port of ports) {
-      const overhead = roof.includes(port);
-      const group = overhead?roof:side;
-      if (facade.length===1 && facade.includes(port)) {
-        const right=x!==74 || (w===geometry.width && port.normal.y<0);
-        const px=right?x+w:x, py=y+h-(port.sill+port.height/2)*geometry.scale;
-        const length=Math.min(port.height*geometry.scale,h-6);
-        const color=port.fraction?"var(--natural-flow)":"var(--red)";
-        marks.push(el("g",{key:port.id,...hit("opening",port.id,port.name,()=>props.onItem("opening",port))},
-          el("title",null,port.name),
-          el("rect",{x:px-9,y:py-length/2,width:18,height:length,fill:current(port.id)?"#c5e1f5":"white"}),
-          el("path",{d:"M"+px+" "+(py-length/2)+" v"+length,stroke:color,strokeWidth:port.kind==="window"?7:4}),
-          port.kind==="window" && el("path",{d:"M"+px+" "+(py-length/2)+" v"+length,stroke:"white",strokeWidth:2})));
-        marks.push(sectionAir(box,geometry,props,port,px,py,false,right?1:-1));
-        continue;
+    for (const {port,side,cx,cy,overhead,size,length} of fixtures) {
+      const partition=port.kind==="partition";
+      const color=partition?"#8a5a36":port.fraction>0 ? "var(--natural-flow)" : "var(--red)";
+      const roomName=id=>geometry.byRoom.get(id)?.name??(id?"hors coupe":"extérieur");
+      const peers=fixtures.filter(f=>f.port.kind===port.kind && f.port.name===port.name);
+      const index=peers.findIndex(f=>f.port===port);
+      const position=peers.length>1 ? (index===0?"à gauche":index===peers.length-1?"à droite":(index+1)+" sur "+peers.length) : "";
+      const label=[port.name,position,port.planBuilding && "Bâtiment "+port.planBuilding,Xt(R(port)),
+        roomName(port.a)+" ↔ "+roomName(port.b),partition?"perméable":port.fraction>0?"ouvert":"fermé"].filter(Boolean).join(" · ");
+      const opening=hit("opening",port.id,label,()=>props.onItem("opening",port));
+      const fill=current(port.id)?"#c5e1f5":"white";
+      if(side) {
+        const d="M"+cx+" "+(cy-length/2)+" v"+length;
+        marks.push(el("g",{key:port.id,...opening},el("title",null,label),
+          el("rect",{x:cx-9,y:cy-length/2,width:18,height:length,fill}),
+          el("path",{d,stroke:color,strokeWidth:port.kind==="window"?7:4}),
+          port.kind==="window" && el("path",{d,stroke:"white",strokeWidth:2})));
+      } else {
+        const target=size*1.3;
+        marks.push(el("g",{key:port.id,...opening},el("title",null,label),
+          el("rect",{x:cx-target/2,y:cy-(overhead?4:24),width:target,height:overhead?15:28,rx:3,
+            fill:current(port.id)?fill:"transparent"}),
+          el("path",{d:"M"+(cx-size/2)+" "+cy+" h"+size,stroke:"white",strokeWidth:9}),
+          el("path",{d:"M"+(cx-size/2)+" "+cy+" h"+size,stroke:color,strokeWidth:4,
+            strokeDasharray:partition?"3 2":undefined}),
+          !overhead && !partition && el("rect",{x:cx-size*.3,y:cy-(port.kind==="window"?18:22),width:size*.6,
+            height:port.kind==="window"?12:22,fill:"white",stroke:color,strokeWidth:2})));
       }
-      const cx=x+w*(group.indexOf(port)+1)/(group.length+1);
-      const cy=overhead ? y : y+h;
-      const airflow=sectionAir(box,geometry,props,port,cx,cy,overhead);
-      const color=port.fraction>0 ? "var(--natural-flow)" : "var(--red)";
-      const ends = [port.a,port.b].map(id=>geometry.byRoom.get(id)?.name??(id?"hors coupe":"extérieur"));
-      const label=port.name+" · "+ends.join(" ↔ ")+" · "+(port.fraction>0?"ouvert":"fermé");
-      const size=Math.min(22,w/(group.length+1)*.85);
-      marks.push(el("g",{key:port.id,...hit("opening",port.id,label,()=>props.onItem("opening",port))},
-        el("title",null,label),el("rect",{x:cx-size/2-3,y:cy-14,width:size+6,height:23,rx:3,
-          fill:current(port.id)?"#c5e1f5":"transparent"}),
-        el("path",{d:"M"+(cx-size/2)+" "+cy+" h"+size,stroke:"white",strokeWidth:9}),
-        el("path",{d:"M"+(cx-size/2)+" "+cy+" h"+size,stroke:color,strokeWidth:4}),
-        !overhead && el("rect",{x:cx-size*.3,y:cy-(port.kind==="window"?18:22),width:size*.6,
-          height:port.kind==="window"?12:22,fill:"white",stroke:color,strokeWidth:2})));
-      marks.push(airflow);
+      marks.push(sectionAir(box,geometry,props,port,cx,cy,overhead,side));
     }
     items.forEach(({type,item,outside},i)=>{
       const name = {fan:"Ventilateur",fire:"Foyer",detector:"Multigaz"}[type]+(outside?" · extérieur":"");
@@ -22038,7 +22132,10 @@ Error generating stack: ` +
       selectSectionItem = (type,item) => {
         const room = t.building.rooms.find(room => room.id === (item.roomId ?? item.a ?? item.b)) ??
           jt(t,item.position ?? item.center,R(item));
-        if (room) selectRoom(room.id);
+        if (type==="opening") {
+          T(R(item));
+          if (planGroup) setPlanBuilding(item.planBuilding ?? "");
+        } else if (room) selectRoom(room.id);
         else {T(R(item));setPlanBuilding("");}
         g({type,id:item.id});
         if (type === "opening" && !isPermanentlyOpen(item))
@@ -24076,6 +24173,12 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children: "Le nom et la surface restent ensemble. Dans les petites pièces, un numéro renvoie à la marge du plan ou à la liste Locaux. Ouvre cette liste sous le plan pour lire les noms complets et sélectionner une pièce.",
+                                  }),
+                                  (0, d.jsx)("h3", {
+                                    children: "Repérer les ouvrants dans la coupe",
+                                  }),
+                                  (0, d.jsx)("p", {
+                                    children: "Dans chaque local, la coupe A-A se lit de gauche à droite sur le plan et la coupe B-B du haut vers le bas. Les symboles au pied du local sont des projections. En double vue, survole une porte ou une fenêtre pour la repérer sur le plan du même niveau.",
                                   }),
                                   (0, d.jsx)("h3", {
                                     children: "Manipuler le plan",

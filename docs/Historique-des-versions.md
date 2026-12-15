@@ -58,6 +58,13 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Les repères numérotés et la liste **Locaux** permettent de retrouver les noms complets et les surfaces sur les plans denses. L’export PNG complète les étiquettes manquantes sous l’image.
 - Dans les caves, l’inspecteur distingue la surface totale de la surface sélectionnée. Les calculs de simulation restent inchangés.
 
+### v0.23.3
+
+- La coupe verticale positionne les portes et les fenêtres d’après leurs coordonnées dans chaque local. Le schéma automatique et la coupe A-A suivent l’axe horizontal du plan. La coupe B-B suit l’axe vertical.
+- Correction des inversions, notamment dans le bureau sud du scénario 09. Une coupe qui traverse plusieurs parties du même local rattache chaque ouvrant à la partie la plus proche.
+- Les cloisons perméables des caves se distinguent des portes. La position d’un groupe de caves tient compte de son étendue complète.
+- Le clic sur un ouvrant conserve la vue d’ensemble des bâtiments du scénario 08. Le moteur de simulation reste inchangé.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
