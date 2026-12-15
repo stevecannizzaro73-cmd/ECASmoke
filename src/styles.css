@@ -2978,3 +2978,21 @@ button:disabled {
   background:var(--surface); border:1px solid var(--border);
 }
 .rama-door:hover { border-color:var(--muted); }
+.rama-fuel { margin-bottom:16px; }
+.rama-fuel .binary-buttons { margin-bottom:10px; }
+.pallet-control {
+  display:grid; grid-template-columns:36px 1fr 36px; align-items:center;
+  text-align:center; gap:6px; font-variant-numeric:tabular-nums;
+}
+.pallet-control button {
+  height:36px; font-size:var(--type-inspector-title); border-radius:8px;
+  background:var(--surface); border:1px solid var(--border); color:var(--ink);
+}
+.pallet-control button:hover:not(:disabled) { border-color:var(--muted); }
+.pallet-control button:disabled { opacity:.4; cursor:default; }
+.pallet-control output { display:grid; gap:3px; }
+.pallet-control span,.pallet-data span { color:var(--muted); font-size:var(--type-label); line-height:1.4; }
+.pallet-data { display:grid; gap:6px; margin-top:12px; font-variant-numeric:tabular-nums; }
+.pallet-data div { display:flex; justify-content:space-between; gap:6px; }
+.pallet-data b { font-weight:600; }
+.pallet-data progress { width:100%; height:7px; accent-color:var(--natural-flow); }

@@ -108,6 +108,15 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 
 - RAMA · « Local isolé » devient « Foyer isolé ». En coupe, le symbole se trouve au sol contre la paroi droite. Les calculs restent inchangés.
 
+## v0.25
+
+### v0.25.0
+
+- En Expert, la situation A du scénario 10 RAMA s’ouvre sur le foyer isolé, porte fermée. Seul ce foyer démarre à la mise en marche de la simulation. Le foyer ouvert reste disponible et éteint.
+- Chaque foyer dispose d’une charge réglable avec − et +, initialement deux palettes EURO de 25 kg. L’inspecteur affiche la masse, les énergies théorique et utilisable, ainsi que le pourcentage de combustible restant. L’export des mesures inclut les coefficients du bois et le suivi de la réserve.
+- La fumée et le CO dépendent de la quantité de bois consommée. La puissance est limitée par l’oxygène et la réserve. L’aide et le mode d’emploi précisent les hypothèses et les limites de cette extrapolation des essais NIST/NRC.
+- Le mode Manuel et les anciens exercices enregistrés conservent leurs réglages. Les calculs des scénarios Standard restent inchangés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

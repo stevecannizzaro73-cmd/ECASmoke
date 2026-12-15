@@ -251,13 +251,14 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   assert.equal(s.thermalStudy,'rama');
   assert.equal(s.view.mode,'both');
   assert.equal(s.fires.length,2);
-  assert.ok(s.fires.every(f=>!f.active));
+  assert.deepEqual(Array.from(s.fires.filter(f=>f.active),f=>f.roomId),['f0-isolated']);
+  assert.ok(s.fires.every(f=>f.rama.pallets===2));
   assert.equal(s.building.rooms.length,9);
   for(const r of s.building.rooms) {
     close(r.height,2.39);
     close(r.elevation,2.591*r.floor);
   }
-  const front=geometry(s,s.view), rear=geometry(s,{...s.view,position:.21});
+  const front=geometry(s,{...s.view,position:.72}), rear=geometry(s,s.view);
   close(front.byRoom.get('f1-hall').w/front.scale,7.115);
   close(front.byRoom.get('f2-tower').w/front.scale,2.24);
   close(front.byRoom.get('f0-south').w/front.scale,9.80);
@@ -268,9 +269,67 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   assert.ok(rear.byRoom.has('f0-north') && !front.byRoom.has('f0-north'));
   assert.ok(rear.byRoom.has('f1-stairs') && !front.byRoom.has('f1-stairs'));
   assert.equal(s.building.openings.filter(o=>o.route==='stair').length,2);
+  s.fires[1].active=false;
   const cold=new Engine(s).step(100);
   close(cold.massG,0);
   balanced(cold);
+});
+
+test('RAMA starts on the isolated fire alone and scales both wood yields with actual consumption',()=>{
+  const s=load(save(catalogue.find(p=>p.id==='rama').create()));
+  const [south,isolated]=s.fires;
+  const engine=new Engine(s);
+  const budget=2*25*17.2*(1-.059);
+  close(engine.snapshot().combustion.fires[isolated.id].fuelRemainingMJ,budget);
+  const first=engine.step(1);
+  close(first.combustion.fires[isolated.id].powerKW,800);
+  const result=engine.step(299);
+  balanced(result);
+  const burning=result.combustion.fires[isolated.id], off=result.combustion.fires[south.id];
+  assert.ok(burning.powerKW>0 && burning.powerKW<800);
+  const consumedKg=(budget-burning.fuelRemainingMJ)/17.2;
+  close(result.emittedG,consumedKg*3.3);
+  close(result.co.emittedG,consumedKg*31);
+  close(burning.coGPS,burning.powerKW*31/17200);
+  close(burning.smokeGPS,burning.powerKW*3.3/17200);
+  close(burning.roomHeatKW,burning.powerKW*.2);
+  close(result.rooms[south.roomId].coPPM,0);
+  close(result.rooms[south.roomId].massG,0);
+  close(off.fuelRemainingMJ,budget);
+  for(const key of ['powerKW','roomHeatKW','coGPS','smokeGPS'])close(off[key],0);
+  isolated.rama.pallets=3;
+  engine.configure(load(save(s)));
+  close(engine.snapshot().combustion.fires[isolated.id].fuelRemainingMJ,burning.fuelRemainingMJ+budget/2);
+  isolated.active=false;
+  engine.configure(s);
+  const stopped=engine.step(10);
+  close(stopped.co.emittedG,result.co.emittedG);
+  close(stopped.emittedG,result.emittedG);
+  close(stopped.combustion.fires[isolated.id].coGPS,0);
+});
+
+test('RAMA validates pallet counts and preserves the independent manual settings in old and new exercises',()=>{
+  const s=catalogue.find(p=>p.id==='rama').create();
+  const fire=s.fires[1];
+  for(const count of [0,-1,1.5,9999,'2',null]){
+    fire.rama.pallets=count;
+    assert.throws(()=>load(JSON.stringify(s)),/nombre de palettes/);
+  }
+  fire.rama.pallets=1;
+  fire.fuelMJ=95;
+  fire.smokeGPS=.7;
+  s.coModel={sources:[{fireId:fire.id,emissionGPerS:.8,reference:'Exercice manuel'}]};
+  const wood=new Engine(load(save(s))).step(1).combustion.fires[fire.id];
+  close(wood.fuelRemainingMJ,404.63-.08);
+  close(wood.coGPS,800*31/17200);
+  close(wood.smokeGPS,800*3.3/17200);
+  for(const profile of [{heatPct:20,pallets:1,manual:true},{heatPct:20}]){
+    fire.rama=profile;
+    const manual=new Engine(load(save(s))).step(1).combustion.fires[fire.id];
+    close(manual.fuelRemainingMJ,95-.08);
+    close(manual.coGPS,.8);
+    close(manual.smokeGPS,.7);
+  }
 });
 
 test('RAMA locates both sources on the ground floor and balances their heat, smoke, oxygen and CO',()=>{
@@ -287,9 +346,11 @@ test('RAMA locates both sources on the ground floor and balances their heat, smo
   for(const fire of s.fires){
     const f=first.combustion.fires[fire.id];
     close(f.roomHeatKW,fire.powerKW*.2);
-    close(f.roomSmokeGPS,fire.smokeGPS);
+    close(f.roomSmokeGPS,fire.powerKW*3.3/17200);
+    close(f.coGPS,fire.powerKW*31/17200);
   }
-  close(first.massG,(open.smokeGPS+closed.smokeGPS)*.1);
+  close(first.massG,(open.powerKW+closed.powerKW)*.1*3.3/17200);
+  close(first.co.massG,(open.powerKW+closed.powerKW)*.1*31/17200);
   close(first.exhaustedG,0);
   const result=engine.step(599);
   balanced(result);

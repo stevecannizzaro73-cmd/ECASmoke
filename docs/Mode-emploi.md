@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.24.7.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.25.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -43,26 +43,37 @@ Dans les scénarios 02 à 05, la cuisine et le séjour de l’appartement B form
 
 Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Au R+1, le **Grand volume** donne sur la galerie des escaliers. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
 
-La seule situation de départ est **A · Reconnaissance, portes fermées**. Les deux foyers sont éteints. Les anciens fichiers JSON de la situation B restent accessibles avec **Charger** et conservent leurs réglages.
+La situation **A · Foyer isolé** s’ouvre en double vue sur la coupe arrière, portes fermées. Seul le **foyer isolé** (carré vert) est activé. Il contient **deux palettes EURO de 25 kg**, soit 50 kg. Le foyer ouvert du caisson sud reste éteint. Un tiret apparaît dans son carré bleu. Il ne consomme rien et ne produit ni chaleur, ni fumée, ni CO.
 
 Dans la coupe **Avant · RAMA**, clique sur **Voir le caisson nord** (ou **Voir le nord** sur un petit écran) à droite du caisson sud. La coupe arrière s’affiche avec le caisson nord sélectionné et le foyer isolé visible. La porte conserve son état.
 
 Le double contour du foyer isolé représente son isolation. En coupe arrière, le foyer apparaît en bas à droite et la porte est représentée à mi-hauteur. Ces repères graphiques ne changent ni le volume utile ni les échanges calculés.
 
-### Observer les échanges
+### Régler la charge et observer les échanges
 
-1. En **Double vue**, déplie **Foyers du RAMA** dans l’inspecteur. Le **carré bleu** repère le foyer ouvert au fond du caisson sud. Clique sur sa ligne pour afficher la coupe avant. Active ce foyer avec son interrupteur si tu souhaites comparer les deux foyers.
-2. Clique sur la ligne du **carré vert** pour afficher le foyer isolé en coupe arrière. Active le foyer isolé avec son interrupteur, puis démarre la simulation. Porte fermée, les fumées et le CO produits restent dans le compartiment et l’oxygène disponible diminue.
-3. Clique sur **Ouvrir la porte du foyer isolé** dans l’inspecteur ou sur la porte du plan ou de la coupe. Le battant s’ouvre dans le caisson nord. Observe les échanges d’air, de fumée, de CO et de chaleur entre ces volumes. Refermer la porte interrompt ces échanges. Les fumées qui ont déjà circulé restent dans les volumes concernés jusqu’à leur évacuation.
-4. Compare les apports directs en kW et g/s, la concentration locale de fumée en mg/m³ et la température de la couche haute en °C. La coupe affiche la température moyenne du local. Le carré indique le type de foyer. La couleur du trait de porte indique son état.
+1. Dans l’inspecteur du foyer isolé, utilise **−** et **+** pour modifier le nombre de palettes. La masse, l’énergie théorique et la réserve initiale sont recalculées. La barre indique le pourcentage de la réserve encore disponible. Modifier la charge en cours d’exercice conserve l’énergie déjà consommée.
+2. Clique sur **Démarrer**. Porte fermée, la fumée et le CO produits restent dans le compartiment. L’oxygène disponible diminue et la puissance effective baisse. Ouvre **Chronologie des mesures** pour suivre ces évolutions.
+3. Clique sur **Ouvrir la porte du foyer isolé** dans l’inspecteur ou sur la porte du plan ou de la coupe. Le battant s’ouvre dans le caisson nord. Observe les échanges d’air, de fumée, de CO et de chaleur entre les deux volumes. La fermeture interrompt les échanges par cette porte. Les produits déjà transférés restent présents.
+4. Déplie **Foyers du RAMA** pour comparer les apports de chaleur en kW et de particules en g/s, la concentration locale de fumée en mg/m³, le CO en ppm et la température de la couche haute en °C. La coupe affiche la température moyenne du local.
+5. Pour étudier le foyer ouvert seul, désactive le foyer isolé puis sélectionne le foyer bleu et active son interrupteur. Chaque foyer dispose de sa propre charge, réglée par défaut à deux palettes. Les deux interrupteurs peuvent rester activés pour un exercice simultané.
+
+Le profil **Manuel** permet de retrouver les réglages de réserve, de fumée et de CO du foyer. Le profil **Palette EURO** utilise uniquement les rendements du bois pour la fumée et le CO. **Enregistrer** conserve le choix et le nombre de palettes de chaque foyer. **Charger** préserve les réglages manuels des anciens exercices, y compris la situation B.
+
+### Calcul de la charge de bois
+
+Les coefficients sont extrapolés des [essais NIST/NRC sur les combustibles mobiles, tableau des rendements, ligne *Pallet*](https://github.com/firemodels/fds/blob/master/Manuals/FDS_Validation_Guide/Experiment_Chapter.tex#L2133-L2193). Ces essais sous hotte portaient sur des palettes en pin d’environ 16 kg à moins de 5 % d’humidité. La masse de 25 kg par palette EURO est une hypothèse propre à cet exercice.
+
+- Deux palettes représentent 50 kg × 17,2 MJ/kg, soit **860 MJ théoriques**. Avec une fraction résiduelle estimée à 5,9 %, la réserve utilisable est de **809,26 MJ** au départ.
+- Le nombre de palettes modifie la réserve. La puissance nominale reste un réglage indépendant de **800 kW** par défaut. L’oxygène et la réserve limitent la puissance effective. La part de chaleur transmise à l’air est réglée à 20 % et peut être modifiée.
+- À chaque pas, l’énergie dégagée détermine la masse consommée. Chaque kilogramme consommé produit dans le modèle 3,3 g de suies et 31 g de CO. Les suies représentent les particules de fumée. Les deux masses sont calculées séparément et circulent avec les flux d’air.
+
+Ces rendements moyens restent fixes même lorsque l’oxygène se raréfie. Le modèle ne reproduit pas les variations de production de CO dues au confinement ou à l’humidité. Il ne calcule ni la conduction à travers les parois ni le rayonnement détaillé. Les températures et concentrations sont des estimations pédagogiques sans étalonnage au RAMA.
 
 ### Cotes et hypothèses
 
 Le fichier *Plan caisson-vierge* fournit les cotes horizontales. Les modules de 6,06 × 2,44 m mesurent 5,86 × 2,24 m à l’intérieur. Le caisson sud mesure 9,80 × 2,24 m utiles. Au R+1, la largeur utile est estimée à 7,115 m d’après la cote hors tout de 7,315 m et les deux parois extérieures de 10 cm. Le calcul des volumes utilise les surfaces intérieures et une hauteur supposée de 2,39 m. Le dénivelé entre planchers reste de 2,591 m.
 
 Le carré vert et sa porte ne sont pas cotés. Le compartiment est estimé à 2,24 × 2,24 m et la porte à 0,98 × 2,00 m. La longueur de la prolongation nord est estimée à 5,86 m utiles. Les découpes, certains ouvrants et les sections de passage des escaliers sont approximatifs.
-
-Chaque foyer reprend les valeurs d’exercice de 800 kW, 0,45 g/s de particules et 600 MJ, avec 20 % de chaleur transmise à l’air. Ces réglages sont modifiables. La combustion dépend de l’oxygène disponible et du combustible restant. Le CO est calculé séparément. Le modèle ne calcule pas la conduction à travers la paroi du compartiment ni le rayonnement détaillé. Ces estimations pédagogiques ne prédisent pas les conditions réelles au RAMA.
 
 Les anciens exercices Flashover et Backdraft restent accessibles avec **Charger** depuis leurs fichiers JSON. Les exercices RAMA enregistrés en v0.24.0 gardent leur plan et leurs réglages d’origine. Pour utiliser le plan coté, charge une situation du scénario 10 depuis le catalogue.
 
@@ -99,6 +110,6 @@ Sélectionne un ventilateur et clique sur **Raccorder une manche**. Clique sur l
 - **Mémoriser le départ** conserve les réglages de l’exercice. **Restaurer le départ** les recharge et remet le temps et les fumées à zéro.
 - **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, le mode, la coupe et les calques sont conservés. Le temps, les fumées et le journal des actions repartent de zéro.
 - Dans **Effet de cheminée**, clique sur **Comparer l’effet de cheminée**. L’exercice se met en pause. Les deux relectures reprennent les mêmes changements aux mêmes instants. Au départ, le tableau présente une projection à 30 s sans nouvelle action. Compare pressions, débits, fumées, températures, retour du CO sous 20 ppm et retour au vert de la jauge. Les repères sont pédagogiques et ne suffisent jamais pour autoriser une réintégration.
-- **Exporter les mesures** écrit les résultats numériques de l’exercice. Pour comparer deux essais, relève les mesures au même temps simulé avec un seul réglage modifié.
+- **Exporter les mesures** écrit les résultats numériques de l’exercice. Pour un foyer réglé sur **Palette EURO**, le fichier contient aussi les coefficients de calcul, la réserve initiale, le pourcentage restant et le débit de CO. Pour comparer deux essais, relève les mesures au même temps simulé avec un seul réglage modifié.
 
 Les valeurs simulées servent à la formation et au débriefing. L’onglet **Aide → Limites du modèle** réunit l’avertissement pédagogique, les hypothèses du moteur et ses limites. Une décision de réintégration réelle repose sur les contrôles effectués sur place.

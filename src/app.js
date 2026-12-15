@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.7",
+    version: "0.25.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15583,21 +15583,22 @@ Error generating stack: ` +
       " V"+(y+h-inset)+" H"+left+" V"+(centre+gap/2)+" H"+x;
   }
   const ramaSections = { front:.72, rear:.21 };
+  const defaultRamaFire = () => ({heatPct:20, pallets:2});
   const ramaPreset = {
     id:"rama", title:"RAMA · Caissons de formation",
     situations:{
-      "rama-start":{label:"A · Reconnaissance, portes fermées"},
+      "rama-start":{label:"A · Foyer isolé"},
     },
     create:createRama,
   };
   function createRama() {
     const {short,long,width:w,upper,height,pitch}=ramaModule;
     const scenario=R1(ramaPreset.title,undefined,
-      "Identifier les accès et les deux foyers à l’arrêt. Régler chaque foyer dans l’inspecteur.");
+      "Observer le foyer isolé porte fermée, puis comparer les échanges avec le caisson nord après ouverture.");
     scenario.thermalStudy="rama";
     scenario.combustionMode="oxygen-limited";
     scenario.situation="rama-start";
-    scenario.view=readView({mode:"both",split:.53,orientation:"long",line:false,position:ramaSections.front});
+    scenario.view=readView({mode:"both",split:.53,orientation:"long",line:false,position:ramaSections.rear});
     scenario.planSource={
       reference:"Plan caisson-vierge · diapositives 1 à 3 et Coupe_Caisson_RAMA_PDF · coupes 4 et 5",
       assumptions:[
@@ -15676,7 +15677,7 @@ Error generating stack: ` +
     // combustion products through the isolation door, including after a restart.
     for(const [key,x,y] of [["south",w+long-w/2,mid+w/2],["isolated",cellWall+w/2,north+w/2]]) {
       const fire=D1(scenario,{x,y},planId(0,"",key),0);
-      scenario.fires.push({...fire,active:false,rama:{heatPct:20}});
+      scenario.fires.push({...fire,active:key==="isolated",rama:defaultRamaFire()});
     }
     return scenario;
   }
@@ -16707,7 +16708,25 @@ Error generating stack: ` +
   const STEFAN_BOLTZMANN_KW_M2_K4 = 5.670374419e-11;
   const FLASHOVER_UPPER_C = 600;
   const FLASHOVER_FLOOR_KW_M2 = 20;
-  const fuelBudgetKJ = (fire) => (fire.fuelMJ ?? DEFAULT_FUEL_MJ) * 1000;
+  // NIST/NRC Transient Combustibles, FDS Validation Guide, table Item_Yields,
+  // "Pallet". Extrapolate the pine yields per kg consumed to a 25 kg EURO pallet.
+  const euroPallet = { massKg:25, heatMJPerKg:17.2, residue:0.059, sootGPerKg:3.3, coGPerKg:31 };
+  const maxPallets = Math.floor(MAX_FUEL_MJ / (euroPallet.massKg * euroPallet.heatMJPerKg));
+  const usesPallets = fire => fire.rama?.pallets !== undefined && !fire.rama.manual;
+  function palletLoad(count) {
+    const massKg = count * euroPallet.massKg;
+    const theoreticalMJ = massKg * euroPallet.heatMJPerKg;
+    return { massKg, theoreticalMJ, usableMJ:theoreticalMJ * (1 - euroPallet.residue) };
+  }
+  // With no pallet count, keep manual values, including in older exercises.
+  const fuelBudgetKJ = fire => 1000 * (usesPallets(fire)
+    ? palletLoad(fire.rama.pallets).usableMJ : (fire.fuelMJ ?? DEFAULT_FUEL_MJ));
+
+  function ramaFlameVisible(fire,snapshot) {
+    if (!fire.active || snapshot.time < fire.delay || fire.powerKW === 0) return false;
+    const reading = snapshot.combustion.fires[fire.id];
+    return reading?.fuelRemainingMJ > 0 && (snapshot.time === 0 || reading.powerKW > 0);
+  }
 
   function oxygenVolumePercent(oxygenKg, volume) {
     // Treat the remaining gas as a dry-air balance at the engine's reference density.
@@ -16756,7 +16775,7 @@ Error generating stack: ` +
   }
 
   function burnFires(
-    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, emitProducts,
+    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, sourceRates, emitProducts,
   ) {
     // Allocate the same fraction of the remaining oxygen to each competing fire.
     const oxygenRatios = state.oxygen.map((mass, index) =>
@@ -16786,8 +16805,18 @@ Error generating stack: ` +
       if (!demand || !requestedEnergy) continue;
       const energy = requestedEnergy * Math.min(1, state.oxygen[room] / demand);
       const oxygenUsed = energy / HEAT_KJ_PER_KG_OXYGEN;
-      // The illustrative smoke yield per unit of heat increases as oxygen falls.
-      const smokeMass = fire.smokeGPS * (energy / fire.powerKW) * (2 - oxygenRatio);
+      // Both wood yields follow actual fuel consumption after oxygen and fuel limits.
+      // Only manual fires use the illustrative low-oxygen smoke multiplier.
+      let smokeMass, coMass;
+      if (usesPallets(fire)) {
+        const woodKg = energy / (1000 * euroPallet.heatMJPerKg);
+        smokeMass = woodKg * euroPallet.sootGPerKg;
+        coMass = woodKg * euroPallet.coGPerKg;
+      } else {
+        const burningSeconds = energy / fire.powerKW;
+        smokeMass = fire.smokeGPS * burningSeconds * (2 - oxygenRatio);
+        coMass = (sourceRates.get(fire.id) ?? fire.powerKW * propaneCoGPerKJ) * burningSeconds;
+      }
       emitted += smokeMass;
       state.fuelUsedKJ.set(fire.id, usedEnergy + energy);
       state.consumedOxygenKg += oxygenUsed;
@@ -16796,7 +16825,7 @@ Error generating stack: ` +
       const release=fire.rama?.closed ? fire.rama.releasePct/100 : 1;
       const roomSmoke=smokeMass*release;
       const roomHeat=energy*(fire.rama ? fire.rama.heatPct/100 : .2);
-      emitProducts(fire,room,energy/fire.powerKW,release,smokeMass-roomSmoke);
+      emitProducts(room,coMass,release,smokeMass-roomSmoke);
       smoke[room]+=roomSmoke;
       heat[room]+=roomHeat;
       upperHeat[room]+=roomHeat;
@@ -16804,6 +16833,7 @@ Error generating stack: ` +
       state.lastStep.set(fire.id, {
         energyKJ: (previous?.energyKJ ?? 0) + energy,
         smokeG: (previous?.smokeG ?? 0) + smokeMass,
+        coG: (previous?.coG ?? 0) + coMass,
         roomSmokeG:(previous?.roomSmokeG??0)+roomSmoke,
         roomHeatKJ:(previous?.roomHeatKJ??0)+roomHeat,
       });
@@ -17026,9 +17056,7 @@ Error generating stack: ` +
           const oxygenChanges = n.map(() => 0);
           const upperHeatChanges = n.map(() => 0);
           const coChanges = n.map(() => 0);
-          const emitProducts = (fire, room, burningSeconds, release, exhaustedSmokeG) => {
-            const rate = sourceRates.get(fire.id) ?? fire.powerKW * propaneCoGPerKJ;
-            const mass = rate * burningSeconds;
+          const emitProducts = (room, mass, release, exhaustedSmokeG) => {
             coChanges[room] += mass*release;
             co.emittedG += mass;
             co.exhaustedG += mass*(1-release);
@@ -17069,7 +17097,7 @@ Error generating stack: ` +
             combustion.oxygen[index] += change;
           });
           this.emitted += burnFires(
-            combustion, e.fires, o, l, this.time + m * s, s, g, S, upperHeatChanges, emitProducts,
+            combustion, e.fires, o, l, this.time + m * s, s, g, S, upperHeatChanges, sourceRates, emitProducts,
           );
           const heatLoss = Math.exp(-s / 180);
           const layerMixing = Math.exp(-s / LAYER_MIXING_SECONDS);
@@ -17137,12 +17165,19 @@ Error generating stack: ` +
           combustion: {
             fires: Object.fromEntries(e.fires.map((fire) => {
               const last = combustion.lastStep.get(fire.id);
+              const initialKJ = fuelBudgetKJ(fire);
+              const remainingKJ = Math.max(0, initialKJ - (combustion.fuelUsedKJ.get(fire.id) ?? 0));
               return [fire.id, {
                 powerKW: (last?.energyKJ ?? 0) / SIMULATION_STEP_SECONDS,
                 smokeGPS: (last?.smokeG ?? 0) / SIMULATION_STEP_SECONDS,
+                ...(fire.rama ? {coGPS:(last?.coG ?? 0) / SIMULATION_STEP_SECONDS} : {}),
                 roomHeatKW: (last?.roomHeatKJ ?? 0) / SIMULATION_STEP_SECONDS,
                 roomSmokeGPS: (last?.roomSmokeG ?? 0) / SIMULATION_STEP_SECONDS,
-                fuelRemainingMJ: Math.max(0, fuelBudgetKJ(fire) - (combustion.fuelUsedKJ.get(fire.id) ?? 0)) / 1000,
+                fuelRemainingMJ: remainingKJ / 1000,
+                ...(usesPallets(fire) ? {
+                  fuelInitialMJ: initialKJ / 1000,
+                  fuelRemainingPct: 100 * (remainingKJ / initialKJ),
+                } : {}),
               }];
             })),
             initialOxygenKg: combustion.initialOxygenKg,
@@ -17489,6 +17524,12 @@ Error generating stack: ` +
       l(fire.rama,"réglages du foyer RAMA");
       if(e.thermalStudy!=="rama")n("type de foyer RAMA");
       i(fire.rama.heatPct,0,100,"part de chaleur transmise");
+      if(fire.rama.manual!==undefined && typeof fire.rama.manual!=="boolean")n("mode du foyer RAMA");
+      if(fire.rama.pallets!==undefined) {
+        i(fire.rama.pallets,1,maxPallets,"nombre de palettes");
+        if(!Number.isInteger(fire.rama.pallets))n("nombre de palettes");
+        if(fire.rama.closed!==undefined)n("type de foyer RAMA");
+      }
       // Older exercises (v0.24.0) offered a flue discharging directly outside.
       if(fire.rama.closed!==undefined || fire.rama.releasePct!==undefined) {
         if(typeof fire.rama.closed!=="boolean" || f.rooms.some(room=>room.id==="f0-isolated"))n("type de foyer RAMA");
@@ -19184,7 +19225,7 @@ Error generating stack: ` +
           if (!X) {
             if (_.fires.length >= 20) return;
             X=D1(_, U, q.id, t.floor);
-            if(_.thermalStudy==="rama")X.rama={heatPct:20};
+            if(_.thermalStudy==="rama")X.rama=defaultRamaFire();
             _.fires.push(X);
           }
           ((X.position = U),
@@ -20428,7 +20469,7 @@ Error generating stack: ` +
     for (let c of i.fires) {
       let p = s(c.position.x),
         b = m(c.position.y),
-        z = c.active && l.time >= c.delay;
+        z = c.rama ? ramaFlameVisible(c,l) : c.active && l.time >= c.delay;
       if(c.rama) {
         r.save();
         const size=Math.min(1,Math.max(.55,o/27));
@@ -20440,38 +20481,45 @@ Error generating stack: ` +
         r.strokeRect(p-17,b-17,34,34);
       }
 
-      ((r.fillStyle = z ? "#dc794b17" : "#9b9f9815"),
-        r.beginPath(),
-        r.arc(p, b, 26, 0, Math.PI * 2),
-        r.fill(),
-        r.save(),
-        r.translate(p - 12, b - 13),
-        r.beginPath(),
-        r.moveTo(13, 0),
-        r.bezierCurveTo(18, 9, 9, 10, 13, 17),
-        r.bezierCurveTo(17, 15, 17, 11, 17, 10),
-        r.bezierCurveTo(28, 22, 20, 29, 12, 28),
-        r.bezierCurveTo(0, 28, 0, 18, 6, 12),
-        r.bezierCurveTo(10, 8, 12, 4, 13, 0),
-        (r.fillStyle = z ? "#dd713f" : "#9d9d9f"),
-        r.fill(),
-        z &&
-          (r.beginPath(),
-          r.moveTo(12, 16),
-          r.bezierCurveTo(5, 24, 10, 29, 15, 25),
-          r.bezierCurveTo(19, 23, 14, 20, 12, 16),
-          (r.fillStyle = "#ffd58a"),
-          r.fill()),
-        r.restore(),
-        a.type === "fire" &&
-          a.id === c.id &&
-          ((r.strokeStyle = "#da1b28"),
-          (r.lineWidth = 1),
-          r.setLineDash([3, 4]),
+      if(c.rama && !z) {
+        r.beginPath();
+        r.moveTo(p-6,b);
+        r.lineTo(p+6,b);
+        r.stroke();
+      } else {
+        ((r.fillStyle = z ? "#dc794b17" : "#9b9f9815"),
           r.beginPath(),
-          r.arc(p, b, 28, 0, Math.PI * 2),
-          r.stroke(),
-          r.setLineDash([])));
+          r.arc(p, b, 26, 0, Math.PI * 2),
+          r.fill(),
+          r.save(),
+          r.translate(p - 12, b - 13),
+          r.beginPath(),
+          r.moveTo(13, 0),
+          r.bezierCurveTo(18, 9, 9, 10, 13, 17),
+          r.bezierCurveTo(17, 15, 17, 11, 17, 10),
+          r.bezierCurveTo(28, 22, 20, 29, 12, 28),
+          r.bezierCurveTo(0, 28, 0, 18, 6, 12),
+          r.bezierCurveTo(10, 8, 12, 4, 13, 0),
+          (r.fillStyle = z ? "#dd713f" : "#9d9d9f"),
+          r.fill(),
+          z &&
+            (r.beginPath(),
+            r.moveTo(12, 16),
+            r.bezierCurveTo(5, 24, 10, 29, 15, 25),
+            r.bezierCurveTo(19, 23, 14, 20, 12, 16),
+            (r.fillStyle = "#ffd58a"),
+            r.fill()),
+          r.restore());
+      }
+      if (a.type === "fire" && a.id === c.id) {
+        r.strokeStyle = "#da1b28";
+        r.lineWidth = 1;
+        r.setLineDash([3, 4]);
+        r.beginPath();
+        r.arc(p, b, 28, 0, Math.PI * 2);
+        r.stroke();
+        r.setLineDash([]);
+      }
       if(c.rama)r.restore();
     }
     const host=t.getBoundingClientRect();
@@ -21029,12 +21077,42 @@ Error generating stack: ` +
     return inRamaCell(fire) ? "Foyer isolé" : fire.rama?.closed ? "Foyer fermé" : "Foyer ouvert";
   }
 
-  function RamaFireSettings({fire,edit,door,toggleDoor}) {
+  function palletLabel(count) {
+    return count+" palette"+(count>1?"s":"")+" EURO";
+  }
+
+  function RamaFuelSettings({fire,edit,reading}) {
+    const wood=usesPallets(fire);
+    const count=fire.rama.pallets ?? defaultRamaFire().pallets;
+    const load=palletLoad(count);
+    const remaining=reading?.fuelRemainingPct ?? 100;
+    return el("div",{className:"rama-fuel"},
+      el("div",{className:"binary-buttons",role:"group","aria-label":"Combustible"},
+        ...[true,false].map(pallets=>el("button",{key:String(pallets),type:"button",
+          className:wood===pallets?"active":"","aria-pressed":wood===pallets,
+          onClick:()=>edit({manual:!pallets,pallets:count})},pallets?"Palette EURO":"Manuel"))),
+      wood && el("div",{className:"pallet-control"},
+        el("button",{type:"button","aria-label":"Retirer une palette",disabled:count<=1,
+          onClick:()=>edit({pallets:count-1})},"−"),
+        el("output",null,el("strong",null,palletLabel(count)),
+          el("span",null,count+" × "+euroPallet.massKg+" kg · "+load.massKg+" kg")),
+        el("button",{type:"button","aria-label":"Ajouter une palette",disabled:count>=maxPallets,
+          onClick:()=>edit({pallets:count+1})},"+")),
+      wood && el("div",{className:"pallet-data"},
+        el("div",null,"Énergie théorique",el("b",null,yt(load.theoreticalMJ)+" MJ")),
+        el("div",null,"Réserve initiale",el("b",null,yt(load.usableMJ,1)+" MJ")),
+        el("div",null,"Combustible restant",el("b",null,yt(remaining,1)+" %")),
+        el("progress",{value:remaining,max:100,"aria-label":"Combustible restant"}),
+        el("span",null,"Après déduction de 5,9 % de résidus. Estimation sur bois non calibrée au RAMA.")));
+  }
+
+  function RamaFireSettings({fire,edit,door,toggleDoor,reading}) {
     const profile=fire.rama;
     return el("section",{className:"parameter-group"},
       el("h3",null,"FOYER DU RAMA"),
       door && inRamaCell(fire) && el("button",{className:"rama-door",type:"button",onClick:toggleDoor},
         door.fraction>0?"Fermer la porte du foyer isolé":"Ouvrir la porte du foyer isolé"),
+      profile.closed===undefined && el(RamaFuelSettings,{fire,edit,reading}),
       profile.closed!==undefined && el("div",{className:"binary-buttons"},...[false,true].map(closed=>
         el("button",{key:String(closed),className:closed===profile.closed?"active":"",
           "aria-pressed":closed===profile.closed,onClick:()=>edit({closed})},closed?"Fermé":"Ouvert"))),
@@ -21060,8 +21138,10 @@ Error generating stack: ` +
         const reading=snapshot.combustion.fires[fire.id];
         return el("button",{type:"button",key:fire.id,onClick:()=>onPick(fire)},
           el("strong",{className:inRamaCell(fire)?"rama-green":"rama-blue"},ramaFireName(fire)+" · "+Xt(R(fire))),
+          el("span",null,(fire.active?"Activé":"Éteint")+(usesPallets(fire)?" · "+palletLabel(fire.rama.pallets):"")),
           el("span",null,yt(reading.roomHeatKW,1)+" kW · "+yt(reading.roomSmokeGPS,3)+" g/s"),
           el("span",null,"Fumée · "+smokeConcentrationLabel(snapshot.rooms[fire.roomId].concentration)),
+          el("span",null,"CO du volume · "+yt(snapshot.rooms[fire.roomId].coPPM,1)+" ppm"),
           el("span",null,"Couche haute · "+yt(snapshot.rooms[fire.roomId].thermal.upperC,1)+" °C"));
       }),
       el("p",null,"Total · "+yt(total("roomHeatKW"),1)+" kW · "+yt(total("roomSmokeGPS"),3)+" g/s"));
@@ -21421,7 +21501,12 @@ Error generating stack: ` +
     const fireDescriptions = initial.fires.map(fire => {
       const room = initial.building.rooms.find(room => room.id === fire.roomId);
       const state = !fire.active ? " · désactivé" : fire.delay > 0 ? ` · départ à ${yt(fire.delay, 1)} s` : "";
-      return `${room.name}, ${planFloorLabel(initial, R(fire))} · ${fire.rama?ramaFireName(fire):"foyer nominal"} de ${yt(fire.powerKW)} kW${state}`;
+      if(fire.rama) {
+        const name=ramaFireName(fire)+(room.name===ramaFireName(fire)?"":" · "+room.name);
+        const fuel=usesPallets(fire)?" · "+palletLabel(fire.rama.pallets):"";
+        return name+" ("+planFloorLabel(initial,R(fire))+")"+(fire.active?" · "+yt(fire.powerKW)+" kW"+fuel:"")+state;
+      }
+      return `${room.name}, ${planFloorLabel(initial, R(fire))} · foyer nominal de ${yt(fire.powerKW)} kW${state}`;
     });
     const windows = initial.building.openings.filter(opening => opening.kind === "window" && opening.fraction > 0).length;
     const fans = initial.fans.filter(fan => fan.active).length;
@@ -21944,7 +22029,8 @@ Error generating stack: ` +
     const cellFires=items.filter(({item})=>item.rama && inRamaCell(item));
     items.forEach(({type,item,outside},i)=>{
       const name = {fan:"Ventilateur",fire:item.rama?ramaFireName(item):"Foyer",detector:"Multigaz"}[type]+(outside?" · extérieur":"");
-      const active=item.active && (type!=="fire" || props.snapshot.combustion.fires[item.id]?.powerKW>0);
+      const active=item.rama ? ramaFlameVisible(item,props.snapshot)
+        : item.active && (type!=="fire" || props.snapshot.combustion.fires[item.id]?.powerKW>0);
       const isolated=item.rama && inRamaCell(item);
       const px=isolated ? x+w-27-cellFires.indexOf(items[i])*Math.min(30,(w-54)/Math.max(1,cellFires.length-1))
         : item.rama && props.view.orientation!=="auto" && w>32
@@ -21956,6 +22042,7 @@ Error generating stack: ` +
           ...(item.rama?{x:-13,y:-13,width:26,height:26,rx:3}:{r:13}),
           fill:"white",stroke:item.rama?(inRamaCell(item)?"var(--natural-flow)":"var(--flow)"):current(item.id)?"var(--red)":"#aaa",
           strokeWidth:item.rama && current(item.id)?4:2}),
+        item.rama && !active?el("path",{d:"M-5 0H5",stroke:"currentColor",strokeWidth:2}):
         type==="fire"?el("path",{d:"M0 -10 Q12 4 3 8 Q-10 11 -6 -3 L-3 0 Z",fill:active?"var(--red)":"#777"}):
         el("text",{y:6,fontSize:18,fill:active?"var(--flow)":"#777"},type==="fan"?"✣":"▣")));
     });
@@ -22591,12 +22678,18 @@ Error generating stack: ` +
               warning:
                 "Estimations pédagogiques non validées pour une intervention réelle",
               scenario: t,
+              ...(t.fires.some(usesPallets) && {euroPallet}),
               units: {
                 "snapshot.rooms.*.concentration": "g/m³",
                 "snapshot.rooms.*.concentrationMgM3": SMOKE_CONCENTRATION_UNIT,
                 "concentrationHistory.*.c": SMOKE_CONCENTRATION_UNIT,
                 "snapshot.rooms.*.coPPM": "ppm",
                 "snapshot.rooms.*.oxygenVolumePercent": "% vol.",
+                ...(t.thermalStudy==="rama" && {
+                  "snapshot.combustion.fires.*.coGPS": "g/s",
+                  "snapshot.combustion.fires.*.fuelInitialMJ": "MJ",
+                  "snapshot.combustion.fires.*.fuelRemainingPct": "%",
+                }),
                 ...(hasDetectorHistory && {
                   "multiGasHistory.detectors.*.segments.*.samples.*.coPPM": "ppm",
                   "multiGasHistory.detectors.*.segments.*.samples.*.oxygenVolumePercent": "% vol.",
@@ -23704,7 +23797,7 @@ Error generating stack: ` +
                                     ],
                                   }),
                                   (0, d.jsx)("span", {
-                                    children: t.building.rooms.find(
+                                    children: Qt.rama && inRamaCell(Qt) ? Xt(R(Qt)) : t.building.rooms.find(
                                       (y) => y.id === Qt.roomId,
                                     )?.name,
                                   }),
@@ -23723,7 +23816,7 @@ Error generating stack: ` +
                               }),
                             ],
                           }),
-                          Qt.rama && el(RamaFireSettings,{fire:Qt,
+                          Qt.rama && el(RamaFireSettings,{fire:Qt,reading:fireReading,
                             door:t.building.openings.find(port=>port.id===ramaIsolationDoor),
                             toggleDoor:()=>ht(scenario=>{
                               const door=scenario.building.openings.find(port=>port.id===ramaIsolationDoor);
@@ -23751,7 +23844,7 @@ Error generating stack: ` +
                                     ).powerKW = y;
                                   }),
                               }),
-                              (0, d.jsx)(ll, {
+                              !usesPallets(Qt) && (0, d.jsx)(ll, {
                                 label: "Fumée nominale",
                                 value: Qt.smokeGPS,
                                 min: 0,
@@ -23765,7 +23858,7 @@ Error generating stack: ` +
                                     ).smokeGPS = y;
                                   }),
                               }),
-                              (0, d.jsx)(Vi, {
+                              !usesPallets(Qt) && (0, d.jsx)(Vi, {
                                 label: "Réserve initiale de combustible",
                                 value: Qt.fuelMJ ?? DEFAULT_FUEL_MJ,
                                 min: 0,
@@ -23790,7 +23883,7 @@ Error generating stack: ` +
                               }),
                             ],
                           }),
-                          (0, d.jsxs)("section", {
+                          !usesPallets(Qt) && (0, d.jsxs)("section", {
                             className: "parameter-group",
                             children: [
                               (0, d.jsx)("h3", { children: "ÉMISSIONS DE CO" }),
@@ -23829,6 +23922,8 @@ Error generating stack: ` +
                                     ...(Qt.rama?[
                                       ["Chaleur vers le local",yt(fireReading.roomHeatKW,1)+" kW"],
                                       ["Fumée vers le local",yt(fireReading.roomSmokeGPS,3)+" g/s"],
+                                      ["Débit de CO estimé",yt(fireReading.coGPS,3)+" g/s"],
+                                      ["CO du volume",yt(a.rooms[Qt.roomId].coPPM,1)+" ppm"],
                                       ...(Qt.rama.closed?[["Rejet direct dehors",yt(fireReading.smokeGPS-fireReading.roomSmokeGPS,3)+" g/s"]]:[]),
                                     ]:[]),
                                     ["Oxygène dans le local", `${yt(a.rooms[Qt.roomId].oxygenVolumePercent, 1)} % vol.`],
@@ -24568,7 +24663,10 @@ Error generating stack: ` +
                                     children: "Limites à retenir",
                                   }),
                                   (0, d.jsx)("p", {
-                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. Le rendement en fumée varie selon une loi illustrative. L’oxygène affiché est exprimé en pourcentage du volume.",
+                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
+                                  }),
+                                  expertMode && (0, d.jsx)("p", {
+                                    children: "Le profil Palette EURO extrapole les essais NIST/NRC sur des palettes de pin de 16 kg à des palettes de 25 kg. Il retient 5,9 % de résidus et, par kg consommé, 17,2 MJ, 3,3 g de suies et 31 g de CO. Ces rendements fixes ne reproduisent pas les variations liées au confinement. Les valeurs ne sont pas calibrées au RAMA.",
                                   }),
                                   expertMode && (0, d.jsx)("p", {
                                     children:
@@ -24611,7 +24709,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children: expertMode
-                                      ? "Dans le scénario 10 du RAMA, les portes sont fermées et les deux foyers sont éteints au départ. Ouvre Foyers du RAMA dans l’inspecteur pour les activer séparément."
+                                      ? "Dans la situation A du RAMA, seul le foyer isolé est activé, porte fermée, avec deux palettes EURO. Règle la charge avec − et + dans l’inspecteur. Dans Foyers du RAMA, sélectionne le foyer ouvert pour l’activer séparément. Le profil Manuel permet de régler la réserve, les fumées et le CO."
                                       : "Exercices de ventilation dans un appartement, un immeuble ou un parking. Tu peux utiliser plusieurs foyers, ventilateurs et gaines à sortie déplaçable.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
