@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.24.4.html';
-const captures='docs/captures/v0.24.4';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.5.html';
+const captures='docs/captures/v0.24.5';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -179,7 +179,9 @@ const captures='docs/captures/v0.24.4';
         assert.deepEqual(ids,['rama']);
         assert.equal(await select.inputValue(),'rama');
         assert.equal(await select.locator('option:checked').innerText(),'10 · RAMA · Caissons de formation');
-        assert.equal(await p.getByLabel('Situation de départ').locator('option').count(),2);
+        const start=p.getByLabel('Situation de départ');
+        assert.equal(await start.locator('option').count(),1);
+        assert.equal(await start.inputValue(),'rama-start');
       } else {
         assert.equal(ids.length,9);
       }
@@ -202,29 +204,26 @@ const captures='docs/captures/v0.24.4';
     assert.equal(await node('.cut-stage [data-element="f0-south"]').count(),1);
     assert.equal(await node('.cut-stage [data-element="f0-north"]').count(),0);
     const hall=node('.cut-stage [data-element="f1-hall"]');
-    for (const situation of ['rama-open','rama-start']) {
-      await p.getByLabel('Situation de départ').selectOption(situation);
-      // Click the actual blue-frame area beyond the south wall, independently
-      // of the shortcut's selector, to catch interception by the floor button.
-      const frame=await node('.cut-stage [data-element="0"] rect').first().boundingBox();
-      const south=await node('.cut-stage [data-element="f0-south"] rect').first().boundingBox();
-      await p.mouse.click((south.x+south.width+frame.x+frame.width)/2,frame.y+frame.height/2);
-      assert.equal(await cut.inputValue(),'rear');
-      assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
-      assert.equal(await node('.right-panel h2').filter({hasText:'Caisson nord'}).count(),1);
-      assert.equal(await node('.cut-stage [data-element="f0-north"] rect[stroke-dasharray]').count(),1);
-      assert.equal(await node('.cut-stage [data-element="f0-isolated"]').count(),1);
-      assert.equal(await node('.cut-stage [aria-label="Foyer isolé"]').count(),1);
-      assert.equal((await saveOpenings()).get('f0-opening-isolation'),0);
-      await cut.selectOption('front');
-      await node('.cut-stage [data-element="f0-south"] rect').first().click({position:{x:12,y:10}});
-      assert.equal(await node('.right-panel h2').filter({hasText:'Caisson sud'}).count(),1);
-      assert.match(await hall.textContent(),/Grand volume/);
-      await hall.locator('rect').first().click({position:{x:15,y:12}});
-      assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
-      assert.match(await node('.room-key-list').textContent(),/Grand volume/);
-      assert.equal(await node('.right-panel h2').filter({hasText:'Grand volume'}).count(),1);
-    }
+    // Click the actual blue-frame area beyond the south wall, independently
+    // of the shortcut's selector, to catch interception by the floor button.
+    const frame=await node('.cut-stage [data-element="0"] rect').first().boundingBox();
+    const south=await node('.cut-stage [data-element="f0-south"] rect').first().boundingBox();
+    await p.mouse.click((south.x+south.width+frame.x+frame.width)/2,frame.y+frame.height/2);
+    assert.equal(await cut.inputValue(),'rear');
+    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
+    assert.equal(await node('.right-panel h2').filter({hasText:'Caisson nord'}).count(),1);
+    assert.equal(await node('.cut-stage [data-element="f0-north"] rect[stroke-dasharray]').count(),1);
+    assert.equal(await node('.cut-stage [data-element="f0-isolated"]').count(),1);
+    assert.equal(await node('.cut-stage [aria-label="Foyer isolé"]').count(),1);
+    assert.equal((await saveOpenings()).get('f0-opening-isolation'),0);
+    await cut.selectOption('front');
+    await node('.cut-stage [data-element="f0-south"] rect').first().click({position:{x:12,y:10}});
+    assert.equal(await node('.right-panel h2').filter({hasText:'Caisson sud'}).count(),1);
+    assert.match(await hall.textContent(),/Grand volume/);
+    await hall.locator('rect').first().click({position:{x:15,y:12}});
+    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
+    assert.match(await node('.room-key-list').textContent(),/Grand volume/);
+    assert.equal(await node('.right-panel h2').filter({hasText:'Grand volume'}).count(),1);
     await p.setViewportSize({width:1680,height:1000});
     await capture('rama-r1');
     await p.setViewportSize({width:1280,height:740});
@@ -237,12 +236,15 @@ const captures='docs/captures/v0.24.4';
     await capture('rama-rdc');
     await mode('Coupe verticale');
     await capture('rama-arriere');
-    await p.getByLabel('Situation de départ').selectOption('rama-open');
+    await mode('Double vue');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
     await node('.rama-readings summary').click();
     const green=node('.rama-readings button').last();
     await green.click();
     assert.match(await green.innerText(),/Foyer isolé · RDC/);
+    const fireSwitch=p.getByRole('switch',{name:'Activer le foyer',exact:true});
+    assert.equal(await fireSwitch.getAttribute('aria-checked'),'false');
+    await fireSwitch.click();
     assert.equal(await cut.inputValue(),'rear');
     assert.equal(await p.getByLabel('Fumées et CO rejetés dans le local').count(),0);
     const isolation='f0-opening-isolation';
@@ -267,6 +269,8 @@ const captures='docs/captures/v0.24.4';
     await symbol.click();
     assert.equal((await saveOpenings()).get(isolation),0);
     await node('.rama-readings button').first().click();
+    assert.equal(await fireSwitch.getAttribute('aria-checked'),'false');
+    await fireSwitch.click();
     assert.equal(await cut.inputValue(),'front');
     await node('.play-button').click();
     await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
@@ -282,6 +286,6 @@ const captures='docs/captures/v0.24.4';
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · 3 modes, 22 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · 3 modes, 21 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

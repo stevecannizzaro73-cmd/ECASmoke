@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.4",
+    version: "0.24.5",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15580,19 +15580,16 @@ Error generating stack: ` +
     id:"rama", title:"RAMA · Caissons de formation",
     situations:{
       "rama-start":{label:"A · Reconnaissance, portes fermées"},
-      "rama-open":{label:"B · Deux foyers, circulation ouverte"},
     },
     create:createRama,
   };
-  function createRama(situation="rama-start") {
+  function createRama() {
     const {short,long,width:w,upper,height,pitch}=ramaModule;
-    const open=situation==="rama-open";
-    const scenario=R1(ramaPreset.title,undefined,open
-      ? "Observer les deux foyers du RDC puis ouvrir la porte du foyer isolé et comparer les échanges."
-      : "Identifier les accès et les deux foyers à l’arrêt. Régler chaque foyer dans l’inspecteur.");
+    const scenario=R1(ramaPreset.title,undefined,
+      "Identifier les accès et les deux foyers à l’arrêt. Régler chaque foyer dans l’inspecteur.");
     scenario.thermalStudy="rama";
     scenario.combustionMode="oxygen-limited";
-    scenario.situation=situation;
+    scenario.situation="rama-start";
     scenario.view=readView({mode:"both",split:.53,orientation:"long",line:false,position:ramaSections.front});
     scenario.planSource={
       reference:"Plan caisson-vierge · diapositives 1 à 3 et Coupe_Caisson_RAMA_PDF · coupes 4 et 5",
@@ -15606,7 +15603,7 @@ Error generating stack: ` +
       key,name,role,outline:[[x,y],[right,y],[right,bottom],[x,bottom]],
     });
     const door=(key,name,roomA,roomB,x,y,width=.9,sliding=false)=>({
-      key,name,kind:"door",roomA,roomB,x,y,width,sliding,fraction:open && roomB!==null ? 1 : 0,
+      key,name,kind:"door",roomA,roomB,x,y,width,sliding,fraction:0,
     });
     function level(floor,rooms,openings) {
       const profile={floor,group:"",page:floor+1,shift:[0,0],height,elevation:pitch*floor,plan:{rooms,openings}};
@@ -15637,7 +15634,7 @@ Error generating stack: ` +
       door("stairs","Porte de l’escalier droit","stairs","north",junction,1.12,.75),
       door("north","Paroi pivotante","passage","north",junction,2.16,.95),
       door("east","Sortie est","north",null,12.72,mid,.98),
-      {...door("isolation","Porte du foyer isolé","isolated","north",cellWall,north+w/2,.98),fraction:0},
+      door("isolation","Porte du foyer isolé","isolated","north",cellWall,north+w/2,.98),
     ]);
     level(1,[
       room("stairs","Galerie des escaliers",0,0,upper,2.55,"stair"),
@@ -15672,7 +15669,7 @@ Error generating stack: ` +
     // combustion products through the isolation door, including after a restart.
     for(const [key,x,y] of [["south",w+long-w/2,mid+w/2],["isolated",cellWall+w/2,north+w/2]]) {
       const fire=D1(scenario,{x,y},planId(0,"",key),0);
-      scenario.fires.push({...fire,active:open,rama:{heatPct:20}});
+      scenario.fires.push({...fire,active:false,rama:{heatPct:20}});
     }
     return scenario;
   }
@@ -16104,6 +16101,8 @@ Error generating stack: ` +
   const presetById = id => Yi.find(preset => preset.id === id);
   function startingPresetFor(scenario) {
     const reference = scenario.residentialPlan ?? scenario.thermalStudy;
+    // Keep old RAMA exercises importable without presenting them as situation A.
+    if (reference === ramaPreset.id && !hasOwnKey(ramaPreset.situations, scenario.situation)) return;
     if (reference) return presetById(reference);
     if (typeof scenario.situation !== "string") return;
     return Yi.find(preset => preset.exerciseSituation &&
@@ -17223,7 +17222,7 @@ Error generating stack: ` +
         !["fixed", "oxygen-limited"].includes(e.combustionMode) &&
         n("mode de combustion"),
       e.thermalStudy !== void 0 &&
-        (e.thermalStudy==="rama" ? !hasOwnKey(ramaPreset.situations,e.situation)
+        (e.thermalStudy==="rama" ? e.situation!=="rama-open" && !hasOwnKey(ramaPreset.situations,e.situation)
           : typeof e.thermalStudy !== "string" || !hasOwnKey(legacyThermalStudies, e.thermalStudy)) &&
         n("référence d’essai thermique inconnue"),
       e.residentialPlan !== void 0 &&
@@ -24587,7 +24586,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children: expertMode
-                                      ? "Le scénario 10 du RAMA propose deux situations. Dans l’inspecteur, ouvre Foyers du RAMA pour comparer le foyer ouvert et le foyer isolé au RDC."
+                                      ? "Dans le scénario 10 du RAMA, les portes sont fermées et les deux foyers sont éteints au départ. Ouvre Foyers du RAMA dans l’inspecteur pour les activer séparément."
                                       : "Exercices de ventilation dans un appartement, un immeuble ou un parking. Tu peux utiliser plusieurs foyers, ventilateurs et gaines à sortie déplaçable.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),

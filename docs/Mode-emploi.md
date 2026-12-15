@@ -2,11 +2,11 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.24.4.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.24.5.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue comprend 22 situations réparties sur 10 scénarios. Le mode Standard regroupe les scénarios 01 à 09. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, avec ses deux situations de départ.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue comprend 21 situations réparties sur 10 scénarios. Le mode Standard regroupe les scénarios 01 à 09. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
@@ -43,15 +43,14 @@ Dans les scénarios 02 à 05, la cuisine et le séjour de l’appartement B form
 
 Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Au R+1, le **Grand volume** donne sur la galerie des escaliers. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
 
-- **A · Reconnaissance, portes fermées** permet de parcourir les trois niveaux avec les foyers désactivés.
-- **B · Deux foyers, circulation ouverte** démarre avec les deux foyers actifs et les circulations intérieures ouvertes. La porte du foyer isolé et les ouvrants extérieurs restent fermés.
+La seule situation de départ est **A · Reconnaissance, portes fermées**. Les deux foyers sont éteints. Les anciens fichiers JSON de la situation B restent accessibles avec **Charger** et conservent leurs réglages.
 
 Dans la coupe **Avant · RAMA**, clique sur **Voir le caisson nord** (ou **Voir le nord** sur un petit écran) à droite du caisson sud. La coupe arrière s’affiche avec le caisson nord sélectionné et le local isolé visible. La porte conserve son état.
 
 ### Observer les échanges
 
-1. En **Double vue**, déplie **Foyers du RAMA** dans l’inspecteur. Le **carré bleu** repère le foyer ouvert au fond du caisson sud. Clique sur sa ligne pour afficher la coupe avant. Pour étudier uniquement le foyer isolé, désactive le foyer ouvert.
-2. Clique sur la ligne du **carré vert** pour afficher le foyer isolé en coupe arrière. Démarre la simulation. Porte fermée, les fumées et le CO produits restent dans le compartiment et l’oxygène disponible diminue.
+1. En **Double vue**, déplie **Foyers du RAMA** dans l’inspecteur. Le **carré bleu** repère le foyer ouvert au fond du caisson sud. Clique sur sa ligne pour afficher la coupe avant. Active ce foyer avec son interrupteur si tu souhaites comparer les deux foyers.
+2. Clique sur la ligne du **carré vert** pour afficher le foyer isolé en coupe arrière. Active le foyer isolé avec son interrupteur, puis démarre la simulation. Porte fermée, les fumées et le CO produits restent dans le compartiment et l’oxygène disponible diminue.
 3. Clique sur **Ouvrir la porte du foyer isolé** dans l’inspecteur ou sur la porte du plan ou de la coupe. Le battant s’ouvre dans le caisson nord. Observe les échanges d’air, de fumée, de CO et de chaleur entre ces volumes. Refermer la porte interrompt ces échanges. Les fumées qui ont déjà circulé restent dans les volumes concernés jusqu’à leur évacuation.
 4. Compare les apports directs en kW et g/s, la concentration locale de fumée en mg/m³ et la température de la couche haute en °C. La coupe affiche la température moyenne du local. Le carré indique le type de foyer. La couleur du trait de porte indique son état.
 

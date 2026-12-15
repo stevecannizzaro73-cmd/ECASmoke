@@ -97,7 +97,7 @@ test('changing outside temperature does not reset room heat, fire, oxygen or tim
   assert.ok(a.rooms['stair-0'].temperatureC>20);
   balanced(b);
 });
-test('all 22 situations survive projection, view changes, import and deterministic play',()=>{
+test('all 21 situations survive projection, view changes, import and deterministic play',()=>{
   let count=0;
   for(const preset of catalogue)for(const key in preset.situations){
     const s=preset.create(key);
@@ -117,7 +117,7 @@ test('all 22 situations survive projection, view changes, import and determinist
     assert.deepEqual(actual,other.step(6));
     balanced(actual); count++;
   }
-  assert.equal(count,22);
+  assert.equal(count,21);
 });
 test('old JSON keeps its heights and defaults to the old starting temperature',()=>{
   const s=demo('low');
@@ -245,6 +245,9 @@ test('the vehicle lift stays clear after import and both living rooms flank each
 test('RAMA uses clear container dimensions, two storey connections and both longitudinal sections',()=>{
   const preset=catalogue.find(p=>p.id==='rama');
   const s=load(save(preset.create()));
+  assert.deepEqual(Object.keys(preset.situations),['rama-start']);
+  assert.equal(s.situation,'rama-start');
+  assert.ok(s.building.openings.every(o=>o.permanentlyOpen || o.route || o.fraction===0));
   assert.equal(s.thermalStudy,'rama');
   assert.equal(s.view.mode,'both');
   assert.equal(s.fires.length,2);
@@ -271,7 +274,10 @@ test('RAMA uses clear container dimensions, two storey connections and both long
 });
 
 test('RAMA locates both sources on the ground floor and balances their heat, smoke, oxygen and CO',()=>{
-  const s=catalogue.find(p=>p.id==='rama').create('rama-open');
+  const s=catalogue.find(p=>p.id==='rama').create();
+  for(const fire of s.fires)fire.active=true;
+  for(const port of s.building.openings)
+    if(port.kind==='door' && port.b && port.a!=='f0-isolated')port.fraction=1;
   const [open,closed]=s.fires;
   assert.ok(open.active && closed.active && open.floor===0 && closed.floor===0);
   assert.equal(open.roomId,'f0-south');
@@ -295,13 +301,13 @@ test('RAMA locates both sources on the ground floor and balances their heat, smo
 });
 
 test('RAMA isolation door swings into the north container and transfers stored products only when open',()=>{
-  const s=load(save(catalogue.find(p=>p.id==='rama').create('rama-open')));
+  const s=load(save(catalogue.find(p=>p.id==='rama').create()));
   const door=s.building.openings.find(o=>o.id==='f0-opening-isolation');
   assert.equal(door.a,'f0-isolated');
   assert.equal(door.b,'f0-north');
   assert.equal(door.swingInto,door.b);
   assert.equal(door.fraction,0);
-  s.fires[0].active=false;
+  s.fires[1].active=true;
   const engine=new Engine(s);
   const before=engine.step(150);
   balanced(before);
