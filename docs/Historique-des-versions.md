@@ -100,6 +100,10 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Retrait de la situation B du scénario 10 RAMA. La situation A démarre avec les portes fermées et les deux foyers éteints. Les anciens exercices B restent importables avec leurs réglages.
 - Les scénarios Standard sont inchangés. Le catalogue compte 21 situations.
 
+### v0.24.6
+
+- RAMA · Le plan et la coupe montrent le doublage intérieur du local isolé. En coupe, le foyer se trouve en bas à gauche et la porte, plus courte, est centrée verticalement. Les dimensions de calcul restent inchangées.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

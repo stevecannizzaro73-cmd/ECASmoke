@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.5",
+    version: "0.24.6",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15575,6 +15575,13 @@ Error generating stack: ` +
   const ramaHallName = "Grand volume";
   const ramaIsolationDoor = "f0-opening-isolation";
   const inRamaCell = fire => fire.roomId==="f0-isolated";
+  // Visual lining only. Leave a gap facing the north container.
+  const ramaDoorRatio = .40;
+  function ramaLining(x,y,w,h,inset,gap) {
+    const left=x+inset, centre=y+h/2;
+    return "M"+x+" "+(centre-gap/2)+" H"+left+" V"+(y+inset)+" H"+(x+w-inset)+
+      " V"+(y+h-inset)+" H"+left+" V"+(centre+gap/2)+" H"+x;
+  }
   const ramaSections = { front:.72, rear:.21 };
   const ramaPreset = {
     id:"rama", title:"RAMA · Caissons de formation",
@@ -20027,6 +20034,14 @@ Error generating stack: ` +
         }
         r.restore();
       }
+      if (c.id==="f0-isolated" && e.scenario.thermalStudy==="rama") {
+        const door=i.building.openings.find(port=>port.id===ramaIsolationDoor);
+        r.save();
+        r.strokeStyle="#77777a";
+        r.lineWidth=Math.max(1.5,.055*o);
+        r.stroke(new Path2D(ramaLining(s(c.x),m(c.y),c.width*o,c.depth*o,.21*o,(door?.width??.98)*o)));
+        r.restore();
+      }
       if (a.type === "room" && a.id === c.id && !c.outline) drawRoomSelection(r, c, o, s, m);
     }
     if (e.smoke && o > 0) drawExteriorSmoke(r, i, l, n, s, m);
@@ -21574,8 +21589,9 @@ Error generating stack: ` +
       if(matches.length!==1)continue;
       const [{box,fixture,cx,side}]=matches;
       const {port}=fixture;
-      const length=Math.min(port.height*scale,box.h-6);
-      const cy=box.y+box.h-(port.sill+port.height/2)*scale;
+      const isolatedDoor=port.id===ramaIsolationDoor;
+      const length=isolatedDoor ? box.h*ramaDoorRatio : Math.min(port.height*scale,box.h-6);
+      const cy=isolatedDoor ? box.y+box.h/2 : box.y+box.h-(port.sill+port.height/2)*scale;
       Object.assign(fixture,{cx,cy,length,side});
       margins.add(key);
     }
@@ -21765,10 +21781,12 @@ Error generating stack: ` +
       ].filter(Boolean).join(" · ") : "";
       const stair = ["stair","shaft"].includes(room.role) &&
         !(rama && view.orientation==="long" && cutAxis(scenario.building.rooms,view).value > 2.55);
+      const isolated=rama && room.id==="f0-isolated";
+      const labelWidth=w-(isolated?32:14);
       const text = (value,dy,style) => {
         sectionText.font=(style==="cut-label"?"700 ":"550 ") + 14*textScale+"px Inter, Arial, sans-serif";
-        return el("text",{x:x+w/2,y:y+h/2+dy,className:style,
-          textLength:sectionText.measureText(value).width>w-14 ? w-14 : undefined,lengthAdjust:"spacingAndGlyphs"},value);
+        return el("text",{x:x+w/2,y:y+h/2+dy-(isolated?10:0),className:style,
+          textLength:sectionText.measureText(value).width>labelWidth ? labelWidth : undefined,lengthAdjust:"spacingAndGlyphs"},value);
       };
       return el("g",{key:"room-"+index,...hit("room",room.id,name+" · "+Xt(R(room)),()=>onRoom(room.id))},
         el("title",null,view.numbers ? label : name),
@@ -21778,6 +21796,8 @@ Error generating stack: ` +
           "M"+x+" "+y+" l"+w+" "+h+" m0 -"+h+" l-"+w+" "+h,
           stroke:"#b9b9bb",strokeWidth:2,fill:"none"}),
         view.smoke && smokeLayers(box,average("concentration"),smokeId+"-"+index,risingSmoke.get(room.id),snapshot.time),
+        isolated && el("path",{d:ramaLining(x,y,w,h,11,h*ramaDoorRatio),fill:"none",
+          stroke:"#77777a",strokeWidth:3,pointerEvents:"none"}),
         (active || highlighted) && w>9 && el("rect",{x:x+4,y:y+4,width:w-8,height:h-8,fill:"none",
           stroke:highlighted?"var(--flow)":"var(--red)",strokeDasharray:"6 4",strokeWidth:2.5}),
         w>36 && view.names && text(name,detail?-5:4,"cut-label"),
@@ -21919,14 +21939,17 @@ Error generating stack: ` +
       }
       marks.push(sectionAir(box,geometry,props,port,cx,cy,overhead,side));
     }
+    const cellFires=items.filter(({item})=>item.rama && inRamaCell(item));
     items.forEach(({type,item,outside},i)=>{
       const name = {fan:"Ventilateur",fire:item.rama?ramaFireName(item):"Foyer",detector:"Multigaz"}[type]+(outside?" · extérieur":"");
       const active=item.active && (type!=="fire" || props.snapshot.combustion.fires[item.id]?.powerKW>0);
-      const px=item.rama && props.view.orientation!=="auto" && w>32
+      const isolated=item.rama && inRamaCell(item);
+      const px=isolated ? x+27+cellFires.indexOf(items[i])*Math.min(30,(w-54)/Math.max(1,cellFires.length-1))
+        : item.rama && props.view.orientation!=="auto" && w>32
         ? x+Li(w*(item.position[props.view.orientation==="cross"?"y":"x"]-box.start)/(box.end-box.start),16,w-16)
         : x+w*(i+1)/(items.length+1);
       marks.push(el("g",{key:item.id,...hit(type,item.id,name,()=>props.onItem(type,item)),
-        transform:"translate("+px+" "+(outside?y+h+20:y+18)+")"},
+        transform:"translate("+px+" "+(isolated?y+h-27:outside?y+h+20:y+18)+")"},
         el("title",null,name),el(item.rama?"rect":"circle",{
           ...(item.rama?{x:-13,y:-13,width:26,height:26,rx:3}:{r:13}),
           fill:"white",stroke:item.rama?(inRamaCell(item)?"var(--natural-flow)":"var(--flow)"):current(item.id)?"var(--red)":"#aaa",

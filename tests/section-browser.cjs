@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.24.5.html';
-const captures='docs/captures/v0.24.5';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.6.html';
+const captures='docs/captures/v0.24.6';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
