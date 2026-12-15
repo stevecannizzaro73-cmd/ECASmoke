@@ -2,11 +2,11 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.24.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.24.2.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue comprend neuf scénarios Standard et trois scénarios Expert, pour 26 situations. Le mode Standard couvre les exercices de flux et de fumées. Le mode Expert présente les essais de flashover et de backdraft, avec leurs références et leur chronologie, ainsi que le scénario des caissons du RAMA.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue comprend 22 situations réparties sur 10 scénarios. Le mode Standard regroupe les scénarios 01 à 09. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, avec ses deux situations de départ.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
@@ -41,7 +41,7 @@ Dans les scénarios 02 à 05, la cuisine et le séjour de l’appartement B form
 
 ## Comparer les deux foyers du RAMA
 
-Choisis **Expert → 12 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
+Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
 
 - **A · Reconnaissance, portes fermées** permet de parcourir les trois niveaux avec les foyers désactivés.
 - **B · Deux foyers, circulation ouverte** démarre avec les deux foyers actifs et les circulations intérieures ouvertes. La porte du foyer isolé et les ouvrants extérieurs restent fermés.
@@ -61,7 +61,7 @@ Le carré vert et sa porte ne sont pas cotés. Le compartiment est estimé à 2,
 
 Chaque foyer reprend les valeurs d’exercice de 800 kW, 0,45 g/s de particules et 600 MJ, avec 20 % de chaleur transmise à l’air. Ces réglages sont modifiables. La combustion dépend de l’oxygène disponible et du combustible restant. Le CO est calculé séparément. Le modèle ne calcule pas la conduction à travers la paroi du compartiment ni le rayonnement détaillé. Ces estimations pédagogiques ne prédisent pas les conditions réelles au RAMA.
 
-Les exercices enregistrés en v0.24.0 gardent leur plan et leurs réglages d’origine. Pour utiliser le plan coté, charge une situation du scénario 12 depuis le catalogue.
+Les anciens exercices Flashover et Backdraft restent accessibles avec **Charger** depuis leurs fichiers JSON. Les exercices RAMA enregistrés en v0.24.0 gardent leur plan et leurs réglages d’origine. Pour utiliser le plan coté, charge une situation du scénario 10 depuis le catalogue.
 
 ## Conditions thermiques et tirage
 

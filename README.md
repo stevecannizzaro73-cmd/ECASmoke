@@ -19,16 +19,16 @@ Le fichier [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) conserve l’export au
 
 Après une modification, mets à jour la propriété `version` dans `src/app.js` et l’historique, puis relance la génération. Vérifie dans le navigateur que le scénario s’affiche et que le bouton **Démarrer** fait avancer le temps simulé. Le dernier chiffre correspond à une correction, le chiffre du milieu à une évolution compatible et le premier à une évolution qui rompt la compatibilité. Les fichiers générés dans `dist/` sont ignorés par Git.
 
-La commande `node --test tests/aspiration.test.cjs` vérifie la captation et les bilans de flux, en particulier dans les exercices d’aspiration des 26 situations.
+La commande `node --test tests/aspiration.test.cjs` vérifie la captation et les bilans de flux, en particulier dans les exercices d’aspiration des 22 situations.
 
 L’export d’origine est conservé dans le premier commit du dépôt, avec ses notices de licence.
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
-## v0.24.1
+## v0.24.2
 
-En mode Expert, le scénario **12 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. La [double vue](docs/captures/v0.24.1/rama-double.png) montre le plan, la coupe et les apports aux locaux. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
+En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. La [double vue](docs/captures/v0.24.2/rama-double.png) montre le plan, la coupe et les apports aux locaux. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 
-[HTML autonome](ECASMOKE-v0.24.1.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](ECASMOKE-v0.24.2.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
-Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les sept captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 26 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.
+Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les sept captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 22 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.

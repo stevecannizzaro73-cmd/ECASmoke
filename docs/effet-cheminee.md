@@ -1,4 +1,4 @@
-# Effet de cheminée dans ECASmoke v0.24.1
+# Effet de cheminée dans ECASmoke v0.24.2
 
 ECASmoke sert à expliquer des tendances en formation. Les valeurs ne constituent ni une expertise d’ingénierie incendie, ni une validation réglementaire, ni une aide à la décision en intervention.
 
@@ -85,7 +85,7 @@ Les valeurs suivantes sont les débits verticaux initiaux de la première liaiso
 | Hiver avec extraction basse | 4 | −5 / 20 °C | −3,826 |
 | Hiver, extérieur fermé | 4 | −5 / 20 °C | 0 |
 
-Le test analytique remplace les deux ouvrants de façade par des orifices de 0,40 m de haut. Pour trois résistances en série, le débit massique attendu est √(Δpthermique / ΣR), avec R = 1 / (2 ρamont (Cd A)²). Le test vérifie la concordance à 10⁻⁵ kg/s près, puis le débit divisé par deux lorsque Cd est divisé par deux. Les tests couvrent aussi les échanges à travers une porte unique, les pièces isolées, les traceurs, les changements de vent avec deux foyers, l’import et les 26 situations. Lancer `node --test tests/*.test.cjs` depuis la racine.
+Le test analytique remplace les deux ouvrants de façade par des orifices de 0,40 m de haut. Pour trois résistances en série, le débit massique attendu est √(Δpthermique / ΣR), avec R = 1 / (2 ρamont (Cd A)²). Le test vérifie la concordance à 10⁻⁵ kg/s près, puis le débit divisé par deux lorsque Cd est divisé par deux. Les tests couvrent aussi les échanges à travers une porte unique, les pièces isolées, les traceurs, les changements de vent avec deux foyers, l’import et les 22 situations. Lancer `node --test tests/*.test.cjs` depuis la racine.
 
 ## Limites
 

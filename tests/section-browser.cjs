@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.24.1.html';
-const captures='docs/captures/v0.24.1';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.2.html';
+const captures='docs/captures/v0.24.2';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -175,6 +175,14 @@ const captures='docs/captures/v0.24.1';
       await p.getByLabel('Mode de simulation').selectOption(type);
       const select=p.getByLabel('Scénario',{exact:true});
       const ids=await select.locator('option').evaluateAll(list=>list.map(o=>o.value).filter(Boolean));
+      if(type==='expert'){
+        assert.deepEqual(ids,['rama']);
+        assert.equal(await select.inputValue(),'rama');
+        assert.equal(await select.locator('option:checked').innerText(),'10 · RAMA · Caissons de formation');
+        assert.equal(await p.getByLabel('Situation de départ').locator('option').count(),2);
+      } else {
+        assert.equal(ids.length,9);
+      }
       for(const id of ids){
         await select.selectOption(id);
         const situations=p.getByLabel('Situation de départ');
@@ -247,6 +255,6 @@ const captures='docs/captures/v0.24.1';
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · 3 modes, 26 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · 3 modes, 22 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.1",
+    version: "0.24.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15676,25 +15676,14 @@ Error generating stack: ` +
     return scenario;
   }
 
-  const thermalStudies = {
+  // Only used to read and explain previously saved exercises.
+  const legacyThermalStudies = {
     "flashover-m12": {
-      title: "Flashover — Embrasement généralisé éclair",
       name: "Local ISO 9705 · essai M12",
-      width: 2.4,
-      depth: 3.6,
-      height: 2.4,
-      doorWidth: 0.8,
-      doorHeight: 2,
-      doorFraction: 1,
-      firePosition: { x: 0.3, y: 3.3 },
-      powerKW: 100,
-      fuelMJ: 60,
-      smokeGPS: 0.06,
       reference: "Guide de validation FDS · essai M12",
       url: "https://github.com/firemodels/fds/blob/master/Manuals/FDS_Validation_Guide/Experiment_Chapter.tex#L13-L19",
       observation: "L’essai utilisait un brûleur de 100 kW, un passage ouvert de 0,80 × 2,00 m et un revêtement en épicéa de 10 mm aux murs et au plafond. L’embrasement a été observé dans les dix premières minutes.",
       model: "Le plan, l’ouverture et la puissance nominale reprennent l’essai. La position du foyer est indicative. Le débit de fumée et la réserve sont des réglages d’exercice. Le moteur ne calcule pas la combustion de l’épicéa.",
-      objective: "Comparer les mesures thermiques du modèle avec l’embrasement observé dans l’essai M12.",
       stages: [
         {
           title: "Accumulation de gaz chauds",
@@ -15711,24 +15700,12 @@ Error generating stack: ` +
       ],
     },
     "backdraft-nist": {
-      title: "Backdraft — Inflammation après un apport d’air",
       name: "Enceinte réduite · essais NIST",
-      width: 1,
-      depth: 1.5,
-      height: 1,
-      doorWidth: 0.43,
-      doorHeight: 0.8,
-      doorFraction: 0,
-      firePosition: { x: 0.5, y: 1.25 },
-      powerKW: 20,
-      fuelMJ: 10,
-      smokeGPS: 0.015,
       reference: "Falkenstein-Smith et coll. · essais NIST en enceinte réduite",
       url: "https://github.com/rlfalken/Backdraft_Modeling/blob/main/IAFSS_Paper/13th_iafss_latex_template_v01_clean.tex#L90-L101",
       geometrySource: "https://github.com/firemodels/fds/blob/master/Validation/NIST_Backdraft/FDS_Input_Files/Build_Input_Files/NIST_BackdraftTemplate.fds#L50-L59",
       observation: "Les essais ont mesuré la température et la composition des gaz à différentes hauteurs dans une enceinte réduite. La chronologie résume les essais où une inflammation a été observée après l’entrée d’air.",
       model: "Le plan reprend les dimensions nominales de l’enceinte. L’ouverture de 0,43 × 0,80 m vient du cas de validation FDS. La source est illustrative. Le moteur calcule les échanges d’air et l’oxygène, sans suivre le mélange inflammable ni prédire son inflammation.",
-      objective: "Observer l’effet d’une ouverture sur les échanges d’air, puis expliquer le backdraft avec la chronologie des essais NIST.",
       stages: [
         {
           title: "Confinement",
@@ -15745,46 +15722,6 @@ Error generating stack: ` +
       ],
     },
   };
-
-  function createThermalStudy(id) {
-    const study = thermalStudies[id];
-    const scenario = R1(study.name, undefined, study.objective);
-    const { width, depth, height } = study;
-    scenario.thermalStudy = id;
-    scenario.combustionMode = "oxygen-limited";
-    scenario.building.rooms.push({
-      id: "test-compartment",
-      name: study.name,
-      x: 0,
-      y: 0,
-      width,
-      depth,
-      height,
-      floor: 0,
-      role: "room",
-    });
-    Ue(scenario, "front", 0, 0, 0, width, 0);
-    Ue(scenario, "rear", 0, 0, depth, width, depth);
-    Ue(scenario, "left", 0, 0, 0, 0, depth);
-    Ue(scenario, "right", 0, width, 0, width, depth);
-    const door = ln(
-      scenario, "test-door", "Ouverture d’essai", 0, "front",
-      width / 2, 0, "test-compartment", null, 0, -1, study.doorFraction, study.doorWidth,
-    );
-    door.height = study.doorHeight;
-    scenario.fires.push({
-      id: "fire-1",
-      roomId: "test-compartment",
-      floor: 0,
-      position: { ...study.firePosition },
-      powerKW: study.powerKW,
-      smokeGPS: study.smokeGPS,
-      fuelMJ: study.fuelMJ,
-      delay: 0,
-      active: true,
-    });
-    return scenario;
-  }
 
   const residentialSituations = {
     isolated: { label: "A · Foyer au parking, accès aux cages fermés" },
@@ -16063,7 +16000,7 @@ Error generating stack: ` +
 
   function withStartingSituations(preset, {
     fireDoorId, fireObjective, startLabel = "A · Portes fermées, sans foyer",
-    exerciseLabel, configureExercise, defaultToExercise = false,
+    exerciseLabel, configureExercise,
   } = {}) {
     const start = `${preset.id}-start`;
     const exercise = `${preset.id}-fire`;
@@ -16074,7 +16011,7 @@ Error generating stack: ` +
         [start]: { label: startLabel },
         [exercise]: { label: exerciseLabel ?? (fireDoorId ? "B · Foyer et porte ouverte" : "B · Foyer et ventilateur") },
       },
-      create(situation = defaultToExercise ? exercise : start) {
+      create(situation = start) {
         const scenario = preset.create();
         const hasFire = situation === exercise;
         scenario.combustionMode = "oxygen-limited";
@@ -16159,11 +16096,6 @@ Error generating stack: ` +
       id, title: reference.title, situations: residentialSituations,
       create: situation => createResidentialScenario(id, situation),
     })),
-    ...Object.entries(thermalStudies).map(([id, study]) => withStartingSituations({
-      id,
-      title: study.title,
-      create: () => createThermalStudy(id),
-    }, { exerciseLabel: "B · Essai de référence", defaultToExercise: true })),
     ramaPreset,
   ].map((preset, index) => ({
     ...preset, number: index + 1, title: numberedScenarioTitle(index + 1, preset.title),
@@ -16177,9 +16109,7 @@ Error generating stack: ` +
       hasOwnKey(preset.situations, scenario.situation));
   }
   function presetsForMode(mode) {
-    return Yi.filter(({ id }) =>
-      (id==="rama" || hasOwnKey(thermalStudies,id)) === (mode==="expert"),
-    );
+    return Yi.filter(({ id }) => (id === ramaPreset.id) === (mode === "expert"));
   }
   function buildingSectionLayout({ rooms, openings }) {
     const rama = openings.some(port=>port.id==="rama-straight");
@@ -17293,7 +17223,7 @@ Error generating stack: ` +
         n("mode de combustion"),
       e.thermalStudy !== void 0 &&
         (e.thermalStudy==="rama" ? !hasOwnKey(ramaPreset.situations,e.situation)
-          : typeof e.thermalStudy !== "string" || !hasOwnKey(thermalStudies, e.thermalStudy)) &&
+          : typeof e.thermalStudy !== "string" || !hasOwnKey(legacyThermalStudies, e.thermalStudy)) &&
         n("référence d’essai thermique inconnue"),
       e.residentialPlan !== void 0 &&
         (e.thermalStudy !== void 0 || !hasOwnKey(residentialPlans, e.residentialPlan) ||
@@ -21457,7 +21387,7 @@ Error generating stack: ` +
     const preset = startingPresetFor(initial);
     const guide = preset?.id==="rama" && !initial.building.rooms.some(room=>room.id==="f0-isolated")
       ? {description:"RAMA · Ancien plan d’exercice.",watch:"Les positions et les rejets sont ceux de la sauvegarde d’origine."}
-      : exerciseGuides[preset?.id];
+      : exerciseGuides[preset?.id ?? initial.thermalStudy];
     const residential = initial.residentialPlan && residentialPlans[initial.residentialPlan];
     const situationGuide = guide?.situations?.[initial.situation] ?? guide;
     const hasFire = initial.fires.some(fire => fire.active);
@@ -22307,7 +22237,7 @@ Error generating stack: ` +
       [C, v] = (0, tt.useState)(() => {
         const preset = startingPresetFor(t);
         if (t.residentialPlan && t.name !== preset?.title) return "";
-        return t.thermalStudy ?? preset?.id ?? "";
+        return preset?.id ?? "";
       }),
       [c, p] = (0, tt.useState)("batfan"),
       [hovered, setHovered] = tt.useState(null),
@@ -22429,7 +22359,7 @@ Error generating stack: ` +
       visiblePresets = presetsForMode(currentMode),
       startingPreset = startingPresetFor(t),
       parkingSection = startingPreset?.id.startsWith("parking-") ?? false,
-      activeStudy = expertMode ? thermalStudies[t.thermalStudy] : null,
+      activeStudy = expertMode ? legacyThermalStudies[t.thermalStudy] : null,
       backdraftStudy = t.thermalStudy === "backdraft-nist",
       fireReading = a.combustion?.fires[Qt.id],
       planFloors = [...new Set(t.building.rooms.map(R))].sort((a, b) => b - a),
@@ -24631,7 +24561,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children: expertMode
-                                      ? "Deux scénarios illustrent le flashover et le backdraft à partir d’essais publiés. L’inspecteur distingue les observations et les estimations du modèle."
+                                      ? "Le scénario 10 du RAMA propose deux situations. Dans l’inspecteur, ouvre Foyers du RAMA pour comparer le foyer ouvert et le foyer isolé au RDC."
                                       : "Exercices de ventilation dans un appartement, un immeuble ou un parking. Tu peux utiliser plusieurs foyers, ventilateurs et gaines à sortie déplaçable.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
@@ -24654,7 +24584,7 @@ Error generating stack: ` +
                                   (0, d.jsx)("button", {
                                     className: "button",
                                     onClick: () => {
-                                      (lf(C || t.thermalStudy || t.residentialPlan || visiblePresets[0].id), q(null));
+                                      (lf(C || t.residentialPlan || visiblePresets[0].id), q(null));
                                     },
                                     children: "Recharger le scénario fourni",
                                   }),

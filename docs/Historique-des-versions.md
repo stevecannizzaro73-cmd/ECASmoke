@@ -81,6 +81,12 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - La simulation conserve les produits de combustion dans le compartiment jusqu’à l’ouverture de la porte. Les échanges passent ensuite par cette porte. La sauvegarde des anciens exercices conserve leur modèle de rejet.
 - L’inspecteur affiche la concentration de fumée à côté des autres mesures de chaque foyer. La sélection d’un foyer depuis **Foyers du RAMA** affiche la coupe correspondante en double vue.
 
+### v0.24.2
+
+- Retrait des anciens scénarios 10 (Flashover) et 11 (Backdraft) du catalogue Expert. Les fichiers JSON déjà enregistrés restent importables.
+- RAMA passe du numéro 12 au numéro 10 et s’ouvre directement en mode Expert. Ses deux situations sont conservées.
+- Les neuf scénarios Standard restent inchangés. Le catalogue compte désormais 10 scénarios et 22 situations.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
