@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.24.2.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.24.3.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -41,7 +41,7 @@ Dans les scénarios 02 à 05, la cuisine et le séjour de l’appartement B form
 
 ## Comparer les deux foyers du RAMA
 
-Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
+Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Au R+1, le **Grand volume** donne sur la galerie des escaliers. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
 
 - **A · Reconnaissance, portes fermées** permet de parcourir les trois niveaux avec les foyers désactivés.
 - **B · Deux foyers, circulation ouverte** démarre avec les deux foyers actifs et les circulations intérieures ouvertes. La porte du foyer isolé et les ouvrants extérieurs restent fermés.

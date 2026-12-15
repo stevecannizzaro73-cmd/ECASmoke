@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.2",
+    version: "0.24.3",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15572,6 +15572,7 @@ Error generating stack: ` +
   // Plan caisson-vierge, slides 1–3. Clear spans in metres, walls represented
   // by shared edges. Only the vertical dimensions still use maritime defaults.
   const ramaModule = { short:5.86, long:9.80, width:2.24, upper:7.315-.20, height:2.39, pitch:2.591 };
+  const ramaHallName = "Grand volume";
   const ramaIsolationDoor = "f0-opening-isolation";
   const inRamaCell = fire => fire.roomId==="f0-isolated";
   const ramaSections = { front:.72, rear:.21 };
@@ -15640,7 +15641,7 @@ Error generating stack: ` +
     ]);
     level(1,[
       room("stairs","Galerie des escaliers",0,0,upper,2.55,"stair"),
-      room("hall","Salle de formation",0,2.55,upper,short),
+      room("hall",ramaHallName,0,2.55,upper,short),
     ],[
       door("west","Porte écurie vers le palier","hall",null,0,short-.69,.98),
       door("gallery-west","Porte de forcement","stairs","hall",.95,2.55,.90),
@@ -20544,6 +20545,10 @@ Error generating stack: ` +
         scenario.situation = preset.exerciseSituation;
     }
     const { building } = scenario;
+    if (scenario.thermalStudy === "rama") {
+      const hall = building.rooms.find(room => room.id === "f1-hall");
+      if (hall?.name === "Salle de formation") hall.name = ramaHallName;
+    }
     for (const item of [scenario, building, ...building.rooms, ...building.openings])
       item.name = normalizeBasementLabel(item.name);
     if (scenario.objective !== undefined)

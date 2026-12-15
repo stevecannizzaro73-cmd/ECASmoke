@@ -87,6 +87,10 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - RAMA passe du numéro 12 au numéro 10 et s’ouvre directement en mode Expert. Ses deux situations sont conservées.
 - Les neuf scénarios Standard restent inchangés. Le catalogue compte désormais 10 scénarios et 22 situations.
 
+### v0.24.3
+
+- Dans les deux situations du scénario 10 RAMA, la « Salle de formation » du R+1 devient **Grand volume** sur le plan, en coupe et dans l’inspecteur. À l’import, les anciens exercices reprennent ce libellé si le nom d’origine était conservé.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

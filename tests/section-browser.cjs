@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.24.2.html';
-const captures='docs/captures/v0.24.2';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.3.html';
+const captures='docs/captures/v0.24.3';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -201,6 +201,18 @@ const captures='docs/captures/v0.24.2';
     assert.equal(await cut.inputValue(),'front');
     assert.equal(await node('.cut-stage [data-element="f0-south"]').count(),1);
     assert.equal(await node('.cut-stage [data-element="f0-north"]').count(),0);
+    const hall=node('.cut-stage [data-element="f1-hall"]');
+    for (const situation of ['rama-open','rama-start']) {
+      await p.getByLabel('Situation de départ').selectOption(situation);
+      assert.match(await hall.textContent(),/Grand volume/);
+      await hall.locator('rect').first().click({position:{x:15,y:12}});
+      assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
+      assert.match(await node('.room-key-list').textContent(),/Grand volume/);
+      assert.equal(await node('.right-panel h2').filter({hasText:'Grand volume'}).count(),1);
+    }
+    await p.setViewportSize({width:1680,height:1000});
+    await capture('rama-r1');
+    await p.setViewportSize({width:1280,height:740});
     await cut.selectOption('rear');
     assert.equal(await node('.cut-stage [data-element="f0-north"]').count(),1);
     assert.equal(await node('.cut-stage [data-element="rama-straight"]').count(),1);
