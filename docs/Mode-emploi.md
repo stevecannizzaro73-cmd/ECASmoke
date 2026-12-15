@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.24.6.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.24.7.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -45,9 +45,9 @@ Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place 
 
 La seule situation de départ est **A · Reconnaissance, portes fermées**. Les deux foyers sont éteints. Les anciens fichiers JSON de la situation B restent accessibles avec **Charger** et conservent leurs réglages.
 
-Dans la coupe **Avant · RAMA**, clique sur **Voir le caisson nord** (ou **Voir le nord** sur un petit écran) à droite du caisson sud. La coupe arrière s’affiche avec le caisson nord sélectionné et le local isolé visible. La porte conserve son état.
+Dans la coupe **Avant · RAMA**, clique sur **Voir le caisson nord** (ou **Voir le nord** sur un petit écran) à droite du caisson sud. La coupe arrière s’affiche avec le caisson nord sélectionné et le foyer isolé visible. La porte conserve son état.
 
-Le double contour du local isolé représente son isolation. En coupe arrière, le foyer apparaît en bas à gauche et la porte est représentée à mi-hauteur. Ces repères graphiques ne changent ni le volume utile ni les échanges calculés.
+Le double contour du foyer isolé représente son isolation. En coupe arrière, le foyer apparaît en bas à droite et la porte est représentée à mi-hauteur. Ces repères graphiques ne changent ni le volume utile ni les échanges calculés.
 
 ### Observer les échanges
 

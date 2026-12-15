@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.24.6.html';
-const captures='docs/captures/v0.24.6';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.24.7.html';
+const captures='docs/captures/v0.24.7';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -214,7 +214,11 @@ const captures='docs/captures/v0.24.6';
     assert.equal(await node('.right-panel h2').filter({hasText:'Caisson nord'}).count(),1);
     assert.equal(await node('.cut-stage [data-element="f0-north"] rect[stroke-dasharray]').count(),1);
     assert.equal(await node('.cut-stage [data-element="f0-isolated"]').count(),1);
-    assert.equal(await node('.cut-stage [aria-label="Foyer isolé"]').count(),1);
+    const cell=node('.cut-stage [data-element="f0-isolated"]');
+    assert.match(await cell.textContent(),/Foyer isolé/);
+    const boundsCell=await cell.locator('rect').first().boundingBox();
+    const flame=await node('.cut-stage [aria-label="Foyer isolé"]').boundingBox();
+    assert.ok(flame.x>boundsCell.x+boundsCell.width/2 && flame.y>boundsCell.y+boundsCell.height/2);
     assert.equal((await saveOpenings()).get('f0-opening-isolation'),0);
     await cut.selectOption('front');
     await node('.cut-stage [data-element="f0-south"] rect').first().click({position:{x:12,y:10}});

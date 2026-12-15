@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.24.6",
+    version: "0.24.7",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15629,7 +15629,7 @@ Error generating stack: ` +
       room("stairs","Escalier droit",w,north,junction,landing,"stair"),
       room("passage","Passage",w,landing,junction,mid),
       room("north","Caisson nord",junction,north,cellWall,mid),
-      room("isolated","Local isolé",cellWall,north,cellWall+w,mid),
+      room("isolated","Foyer isolé",cellWall,north,cellWall+w,mid),
       room("south","Caisson sud",w,mid,w+long,south),
     ],[
       door("main","Portes écurie ouest","access",null,0,4.58,1.96),
@@ -20562,6 +20562,8 @@ Error generating stack: ` +
     if (scenario.thermalStudy === "rama") {
       const hall = building.rooms.find(room => room.id === "f1-hall");
       if (hall?.name === "Salle de formation") hall.name = ramaHallName;
+      const cell = building.rooms.find(room => room.id === "f0-isolated");
+      if (cell?.name === "Local isolé") cell.name = "Foyer isolé";
     }
     for (const item of [scenario, building, ...building.rooms, ...building.openings])
       item.name = normalizeBasementLabel(item.name);
@@ -21944,7 +21946,7 @@ Error generating stack: ` +
       const name = {fan:"Ventilateur",fire:item.rama?ramaFireName(item):"Foyer",detector:"Multigaz"}[type]+(outside?" · extérieur":"");
       const active=item.active && (type!=="fire" || props.snapshot.combustion.fires[item.id]?.powerKW>0);
       const isolated=item.rama && inRamaCell(item);
-      const px=isolated ? x+27+cellFires.indexOf(items[i])*Math.min(30,(w-54)/Math.max(1,cellFires.length-1))
+      const px=isolated ? x+w-27-cellFires.indexOf(items[i])*Math.min(30,(w-54)/Math.max(1,cellFires.length-1))
         : item.rama && props.view.orientation!=="auto" && w>32
         ? x+Li(w*(item.position[props.view.orientation==="cross"?"y":"x"]-box.start)/(box.end-box.start),16,w-16)
         : x+w*(i+1)/(items.length+1);

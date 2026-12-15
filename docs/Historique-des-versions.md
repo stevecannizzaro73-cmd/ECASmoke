@@ -104,6 +104,10 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 
 - RAMA · Le plan et la coupe montrent le doublage intérieur du local isolé. En coupe, le foyer se trouve en bas à gauche et la porte, plus courte, est centrée verticalement. Les dimensions de calcul restent inchangées.
 
+### v0.24.7
+
+- RAMA · « Local isolé » devient « Foyer isolé ». En coupe, le symbole se trouve au sol contre la paroi droite. Les calculs restent inchangés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
