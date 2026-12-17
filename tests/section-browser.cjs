@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.27.1.html';
-const captures='docs/captures/v0.27.1';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.28.0.html';
+const captures='docs/captures/v0.28.0';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -51,29 +51,31 @@ const captures='docs/captures/v0.27.1';
     const plan=node('.plan-host canvas');
     await scenario.focus();
     const activeTool=async key=>assert.equal(await node('.tool-button[aria-pressed=true] kbd').innerText(),key);
-    await p.keyboard.press('g');
-    await activeTool('G');
+    await p.keyboard.press('v');
+    await activeTool('V');
     const panel=await plan.boundingBox();
     const position={x:panel.width/2,y:panel.height/2};
     await plan.click({position});
     const fanSwitch=p.getByRole('switch',{name:'Activer le ventilateur',exact:true});
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await fanSwitch.click();
-    await p.keyboard.press('Shift+V');
-    await activeTool('V');
+    await p.keyboard.press('Shift+S');
+    await activeTool('S');
     await plan.click({position:{x:panel.width*.40,y:position.y}});
     await p.keyboard.press('f');
     await activeTool('F');
     await plan.hover({position});
-    await p.keyboard.press('v');
-    await activeTool('V');
+    await p.keyboard.press('s');
+    await activeTool('S');
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'true');
-    for(const key of ['d','s','m','g','v']){
+    for(const key of ['a','t','m','v','s']){
+      await p.keyboard.press(key);
+      await activeTool(key.toUpperCase());
       await p.keyboard.press('Shift+'+key.toUpperCase());
       await activeTool(key.toUpperCase());
     }
     await p.keyboard.press('Control+f');
-    await activeTool('V');
+    await activeTool('S');
     await scenario.selectOption('moliere');
     await mode('Double vue');
     const office='f0-opening-office-';

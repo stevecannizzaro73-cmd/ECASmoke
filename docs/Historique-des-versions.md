@@ -139,6 +139,15 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Les ventilateurs sont éteints au départ, y compris les appareils prépositionnés et ceux des démonstrations. Après chargement, restauration ou réinitialisation, la mise en marche se fait avec l’interrupteur de chaque ventilateur. La pause conserve leur état.
 - L’inspecteur indique « À l’arrêt » ou « En marche ». La coupe conserve la position du ventilateur extérieur à l’arrêt devant l’ouvrant visé.
 
+## v0.28
+
+### v0.28.0
+
+- **S** active la sélection, **V** place un ventilateur, **A** ajoute une manche à air et **T** pose un stop-fumée. Les minuscules et les majuscules fonctionnent.
+- La sortie de la manche peut dépasser la façade. Le simulateur vérifie les portes sur chaque tronçon et signale les passages impossibles à la pose, au déplacement ou à la fermeture d’une porte traversée.
+- Un panache apparaît à la sortie de la manche selon le débit, la concentration de fumée et le vent. L’inspecteur affiche la masse extraite par seconde.
+- La porte et la manche peuvent évacuer de la fumée simultanément. Avec un stop-fumée sur la porte traversée, seule la manche en fonctionnement peut y évacuer la fumée. L’entrée d’air extérieur reste réglable.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

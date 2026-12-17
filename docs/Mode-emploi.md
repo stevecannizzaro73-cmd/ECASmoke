@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.27.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.28.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -38,8 +38,8 @@ Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilat
 
 | Situation | Foyer unique | Seule porte ouverte |
 |---|---|---|
-| [B](captures/v0.27.1/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
-| [C](captures/v0.27.1/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
+| [B](captures/v0.28.0/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
+| [C](captures/v0.28.0/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
 
@@ -49,11 +49,11 @@ Les raccourcis fonctionnent en minuscules et en majuscules. Pendant la saisie da
 
 | Touche | Action |
 |---|---|
-| V | Activer **Sélection** et sélectionner l’objet survolé sur le plan sans modifier son état |
+| S | Activer **Sélection** et sélectionner l’objet survolé sur le plan sans modifier son état |
 | F | Placer un foyer |
-| G | Placer un ventilateur |
-| D | Ajouter une manche à air à un ventilateur existant |
-| S | Poser un stop-fumée |
+| V | Placer un ventilateur |
+| A | Ajouter une manche à air à un ventilateur existant |
+| T | Poser un stop-fumée |
 | M | Placer un multigaz |
 | H | Déplacer le plan |
 | Échap | Revenir à **Sélection** |
@@ -150,7 +150,16 @@ Choisis **Multigaz**, puis clique dans un volume. Tu peux aussi déposer l’out
 
 ### Manches à air
 
-Sélectionne un ventilateur et clique sur **Raccorder une manche**. Clique sur le plan pour placer sa sortie. Tu peux ajouter plusieurs manches successives, y compris en changeant de niveau. Le modèle suppose une perte de charge nulle pour les manches.
+1. Ouvre les portes sur le trajet avec **S**. Place le ventilateur dans le volume à désenfumer avec **V**. Il est à l’arrêt.
+2. Appuie sur **A** ou clique sur **Raccorder une manche**. Chaque clic ajoute un tronçon droit. Place un raccord à chaque changement de direction et avant de sortir à un autre niveau. Le modèle ne déduit aucune perte de charge dans les manches.
+3. Clique au centre de la porte extérieure pour faire dépasser la manche d’environ 80 cm, ou directement dehors dans l’axe de la porte. Un message signale une porte fermée ou un mur sur le trajet. Pour fermer une porte traversée, déplace ou retire d’abord la manche.
+4. Mets le ventilateur en marche dans l’inspecteur. Avec le calque de fumée actif, le panache suit la direction du dernier tronçon puis le vent. Sa densité dépend de la concentration dans le volume d’aspiration. L’inspecteur indique le débit d’air en m³/h et la masse de fumée extraite par seconde en g/s. Le calcul nécessite un diamètre de raccordement connu (BATFAN ou MT236).
+
+**Sans stop-fumée**, la fumée peut sortir à la fois par la manche et par la porte. Si la porte sert uniquement d’entrée d’air, seul le panache de la manche apparaît.
+
+**Avec un stop-fumée**, appuie sur **T** puis clique sur la porte traversée. Le modèle suppose que la fumée ne passe plus autour de la manche. À une porte extérieure, une entrée d’air reste possible selon le réglage de réduction. À une porte intérieure, les échanges directs sont bloqués. Sans apport d’air suffisant, le débit d’extraction diminue. À l’arrêt du ventilateur, la manche n’évacue plus de fumée. Les autres ouvrants gardent leurs propres débits.
+
+[Voir l’extraction par une manche avec stop-fumée dans le scénario 01](captures/v0.28.0/extraction-manche.png)
 
 ## Sauvegarder et comparer
 

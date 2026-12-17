@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.27.1",
+    version: "0.28.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16372,7 +16372,7 @@ Error generating stack: ` +
   }
   var Zs = (t) => (t * Math.PI) / 180,
     Ra = (t) => ({ x: Math.cos(Zs(t)), y: Math.sin(Zs(t)) });
-  function ks(t, e, n, l = 0) {
+  function* wallCrossings(t, e, n, l) {
     let a = { x: n.x - e.x, y: n.y - e.y },
       i = (u, o) => u.x * o.y - u.y * o.x;
     for (let u of t.building.walls.filter((o) => R(o) === l)) {
@@ -16383,7 +16383,11 @@ Error generating stack: ` +
         r = i(h, o) / f,
         s = i(h, a) / f;
       if (r <= 1e-5 || r >= 1 - 1e-5 || s < 0 || s > 1) continue;
-      let m = { x: e.x + a.x * r, y: e.y + a.y * r };
+      yield { wall: u, point: { x: e.x + a.x * r, y: e.y + a.y * r } };
+    }
+  }
+  function ks(t, e, n, l = 0) {
+    for (const {wall:u, point:m} of wallCrossings(t,e,n,l)) {
       if (
         !t.building.openings.some(
           (g) =>
@@ -16399,6 +16403,63 @@ Error generating stack: ` +
     }
     return !0;
   }
+  function ductOutletPoint(scenario, start, target, floor) {
+    // Clicking the doorway itself places the tip just beyond it, in line with the last sleeve.
+    const door = scenario.building.openings.find(port => R(port) === floor &&
+      (port.kind === "door" || port.kind === "ramp") &&
+      Math.hypot(target.x - port.center.x, target.y - port.center.y) <= Math.min(.4, port.width / 2));
+    if (!door || !jt(scenario, start, floor)) return target;
+    const dx = door.center.x - start.x, dy = door.center.y - start.y;
+    const length = Math.hypot(dx, dy);
+    if (!length) return target;
+    const distance = door.a && door.b ? .4 : .8;
+    return { x: door.center.x + distance * dx / length, y: door.center.y + distance * dy / length };
+  }
+
+  function ductRoute(scenario, fan) {
+    const doors = new Set();
+    if (!fan.duct) return { doors };
+    let start = fan.position, floor = R(fan), inside = jt(scenario, start, floor);
+    const throughDoor = "La manche doit passer par une porte ouverte. Ajoute un raccord pour contourner le mur.";
+    for (const sleeve of [...(fan.duct.joints ?? []), fan.duct]) {
+      const end = sleeve.outlet;
+      const next = jt(scenario, end, sleeve.floor);
+      if (!Jb(scenario, end, sleeve.floor))
+        return { error: "Place le raccord ou la sortie de la manche au-delà du mur, en face de la porte ouverte." };
+      if (floor !== sleeve.floor) {
+        // A change of level joins two interior points. Exit on a separate, horizontal run.
+        if (!inside || !next) return { error: "Place un raccord à l’intérieur au niveau de la porte avant de sortir la manche." };
+      } else {
+        let exteriorDoor = false;
+        for (const {wall, point} of wallCrossings(scenario, start, end, floor)) {
+          const door = scenario.building.openings.find(port => port.wallId === wall.id &&
+            (port.kind === "door" || port.kind === "ramp") &&
+            Math.hypot(point.x - port.center.x, point.y - port.center.y) <= port.width / 2);
+          if (!door) return { error: throughDoor };
+          if (!isPermanentlyOpen(door) && door.fraction <= 0)
+            return { closedDoor: door.id, error: "Porte fermée · " + door.name + ". Ouvre cette porte avant de passer la manche." };
+          doors.add(door.id);
+          if (door.a === null || door.b === null) exteriorDoor = true;
+        }
+        if (Boolean(inside) !== Boolean(next) && !exteriorDoor) return { error: throughDoor };
+        if (!inside && !next && !doors.size) return { error: throughDoor };
+      }
+      start = end;
+      floor = sleeve.floor;
+      inside = next;
+    }
+    return { doors };
+  }
+
+  function ductDoors(scenario) {
+    const ids = new Set();
+    for (const fan of scenario.fans) {
+      if (!fan.duct) continue;
+      for (const id of ductRoute(scenario, fan).doors ?? []) ids.add(id);
+    }
+    return ids;
+  }
+
   function j1(t) {
     return t.fans.map((e) => {
       let n = {
@@ -16466,6 +16527,8 @@ Error generating stack: ` +
   const pressureDrop = (edge, pressures) =>
     (pressures[edge.a]??0) - (pressures[edge.b]??0) + edge.source;
   function edgeRate(edge, dp, derivative=false) {
+    // A curtain around a sleeve admits make-up air only, in the same pressure solve.
+    if (edge.intakeOnly && (edge.a < 0 ? dp < 0 : dp > 0)) return 0;
     const square = dp*dp + Js*Js;
     const gain = (dp>=0?edge.kA:edge.kB) / Math.sqrt(Math.sqrt(square));
     return derivative ? gain*(1-.5*dp*dp/square) : gain*dp;
@@ -16518,6 +16581,7 @@ Error generating stack: ` +
         }))
         .filter((v) => v.a !== v.b),
       h = [...t.building.openings, ...f],
+      crossed = t.building.openings.some(port => port.smokeStop !== undefined) ? ductDoors(t) : undefined,
       outdoor = airDensity(i),
       density = l.map((room,index)=>airDensity(e[index])),
       centre = l.map(room=>roomBase(room)+room.height/2),
@@ -16529,6 +16593,8 @@ Error generating stack: ` +
           + port.leakageArea) * (1-(port.smokeStop ?? 0));
         if (!(area>0 && Number.isFinite(area))) return [];
         const from = a(port.a), to = a(port.b);
+        const intakeOnly = port.smokeStop !== undefined && crossed?.has(port.id);
+        if (intakeOnly && from >= 0 && to >= 0) return [];
         const room = l[from] ?? l[to];
         if (!room || from===to) return [];
         const duct = f.includes(port);
@@ -16564,7 +16630,7 @@ Error generating stack: ` +
           const thermal = (from<0?0:gradient[from]*(z-centre[from])) -
             (to<0?0:gradient[to]*(z-centre[to]));
           const splitHead = index===0 ? exchangeHead : -exchangeHead;
-          return { id:port.id,a:from,b:to,z,source:thermal+wind+head+splitHead,fanHead:head,
+          return { id:port.id,a:from,b:to,intakeOnly,z,source:thermal+wind+head+splitHead,fanHead:head,
             rhoA,rhoB,kA:kA*rhoA/AIR_DENSITY_KG_M3,kB:kB*rhoB/AIR_DENSITY_KG_M3 };
         });
       }),
@@ -17647,10 +17713,12 @@ Error generating stack: ` +
         l(sleeve, "manche à air");
         u(sleeve.outlet, "extrémité de manche");
         i(sleeve.floor, -10, 20, "niveau de sortie");
-        if (!Number.isInteger(sleeve.floor) || !jt(e, sleeve.outlet, sleeve.floor)) n("extrémité de manche hors bâtiment");
+        if (!Number.isInteger(sleeve.floor) || !e.building.rooms.some(room => R(room) === sleeve.floor)) n("niveau de sortie inconnu");
         i(sleeve.length, 0.1, 200, "longueur de manche");
       }
       if (s.duct.diameter !== void 0) i(s.duct.diameter, 0.2, 3, "diamètre de gaine");
+      const route = ductRoute(e, s);
+      if (route.error) n(route.error);
       delete s.duct.bendLoss;
       zn(s);
     }
@@ -19164,12 +19232,20 @@ Error generating stack: ` +
     const shortDock = Boolean(dockedDetector) && a.h < 220;
     const zoomAtRight = shortDock && a.w >= 300;
     const fansOnFloor = displayed.fans;
+    const equipment = fansOnFloor.map(fan => fan.position);
+    for (const fan of t.scenario.fans) {
+      if (fan.duct?.floor !== t.floor || jt(t.scenario, fan.duct.outlet, t.floor)) continue;
+      if (t.planBuilding && !fansOnFloor.includes(fan) && R(fan) === t.floor) continue;
+      // Reserve space for the plume without changing the zoom when the fan starts or stops.
+      const dir = ductDirection(fan), tip = fan.duct.outlet;
+      equipment.push(tip, { x: tip.x + 2 * dir.x, y: tip.y + 2 * dir.y });
+    }
     const rama=t.scenario.thermalStudy==="rama";
     const verticalMargin = t.panelsCollapsed ? 60 : 84;
-    let S = Math.min(rama?-2.6:Infinity,...g.map((x) => x.x), ...fansOnFloor.map((fan) => fan.position.x)) - 0.65,
-      T = Math.max(...g.map((x) => x.x + x.width), ...fansOnFloor.map((fan) => fan.position.x)) + 0.65,
-      C = Math.min(...g.map((x) => x.y), ...fansOnFloor.map((fan) => fan.position.y)) - 0.65,
-      v = Math.max(rama&&t.floor===0?6.92:-Infinity,...g.map((x) => x.y + x.depth), ...fansOnFloor.map((fan) => fan.position.y)) + 0.65,
+    let S = Math.min(rama?-2.6:Infinity,...g.map((x) => x.x), ...equipment.map(point => point.x)) - 0.65,
+      T = Math.max(...g.map((x) => x.x + x.width), ...equipment.map(point => point.x)) + 0.65,
+      C = Math.min(...g.map((x) => x.y), ...equipment.map(point => point.y)) - 0.65,
+      v = Math.max(rama&&t.floor===0?6.92:-Infinity,...g.map((x) => x.y + x.depth), ...equipment.map(point => point.y)) + 0.65,
       availableScale = Math.min(Math.max(a.w - 44, 1) / (T - S), Math.max(a.h - verticalMargin, 1) / (v - C)),
       fittingLimit = Math.min(Math.max(a.w - 24, 1) / (T - S), Math.max(a.h - 32, 1) / (v - C)),
       c = Math.min(availableScale * DEFAULT_PLAN_ZOOM, fittingLimit) * (u / DEFAULT_PLAN_ZOOM),
@@ -19217,6 +19293,12 @@ Error generating stack: ` +
       },
       w = (x,selecting=t.tool==="select") => {
         let A = displayed;
+        if (t.tool === "stop" && !selecting) {
+          // At small scales the outlet icon can overlap the doorway.
+          const door = A.building.openings.find(port => canInstallSmokeStop(t.scenario, port) &&
+            Math.hypot(x.x - port.center.x, x.y - port.center.y) < Math.max(port.width / 2, 13 / c));
+          return door ? {type:"opening", id:door.id} : null;
+        }
         if (selecting) {
           const detector = A.detectors.find(item =>
             Math.hypot(x.x - item.position.x, x.y - item.position.y) < 14 / c);
@@ -19266,7 +19348,7 @@ Error generating stack: ` +
           U = { x: Math.round(A.x * 10) / 10, y: Math.round(A.y * 10) / 10 };
         if (isDuctPlacementTool(x)) {
           const fan = _.fans.find(item => item.id === (E ?? t.selected.id)) ?? _.fans[0];
-          if (!fan || !jt(_, U, t.floor)) return;
+          if (!fan) return;
           const duct = fan.duct ?? { length: DEFAULT_DUCT_LENGTH };
           if (x === "duct" && !E && fan.duct) {
             const { outlet, floor, length } = duct;
@@ -19274,6 +19356,8 @@ Error generating stack: ` +
             duct.joints = [...(duct.joints ?? []), { outlet, floor, length }];
             duct.length = DEFAULT_DUCT_LENGTH;
           }
+          const last = duct.joints?.at(-1) ?? { outlet: fan.position, floor: R(fan) };
+          if (last.floor === t.floor) U = ductOutletPoint(_, last.outlet, U, t.floor);
           fan.duct = { ...duct, outlet: U, floor: t.floor };
           zn(fan);
           t.onSelect({ type: "fan", id: fan.id });
@@ -19407,7 +19491,9 @@ Error generating stack: ` +
               if (!E.moved) return;
               if (t.tool === "pan" || x.buttons === 4) h({ x: E.pan.x + _, y: E.pan.y + U });
               else if (E.item === "detector") setDetectorPreview({ id: E.id, position: A });
-              else if (E.item) O(E.item, A, E.id);
+              else if (E.item && E.item !== "duct" &&
+                !(E.item === "fan" && t.scenario.fans.find(fan => fan.id === E.id)?.duct))
+                O(E.item, A, E.id);
             } else {
               let _ = w(A);
               t.planTarget.current = t.tool==="select" ? _ : w(A,true);
@@ -19427,7 +19513,9 @@ Error generating stack: ` +
           },
           onPointerUp: (x) => {
             let A = m.current;
-            if (A?.moved && A.item === "detector" && t.tool === "select") O("detector", z(x), A.id);
+            if (A?.moved && t.tool === "select" && (A.item === "detector" || A.item === "duct" ||
+              (A.item === "fan" && t.scenario.fans.find(fan => fan.id === A.id)?.duct)))
+              O(A.item, z(x), A.id);
             if (A && !A.moved && t.tool === "select" && !A.item) {
               let E = w(z(x));
               if (E?.type === "opening") {
@@ -19552,7 +19640,7 @@ Error generating stack: ` +
               : t.tool === "fan"
                 ? "Cliquer pour positionner le ventilateur"
                 : t.tool === "duct"
-                  ? "Cliquer pour poser l’extrémité de la prochaine manche"
+                  ? "Cliquer au-delà de la porte ouverte pour sortir la manche"
                   : t.tool === "duct-move"
                     ? "Cliquer pour déplacer la sortie de la gaine"
                     : t.tool === "pan"
@@ -20042,12 +20130,32 @@ Error generating stack: ` +
     return { rises, puffs };
   }
 
-  function drawExteriorSmoke(context, plan, snapshot, { size, scale }, screenX, screenY) {
+  function ductDirection(fan) {
+    const start = fan.duct.joints?.at(-1)?.outlet ?? fan.position;
+    const dx = fan.duct.outlet.x - start.x, dy = fan.duct.outlet.y - start.y;
+    const length = Math.hypot(dx, dy) || 1;
+    return { x: dx / length, y: dy / length };
+  }
+
+  function ductPlume(fan, flow, readings, environment) {
+    if (!fan.active || !fan.duct || !flow?.a || flow.b !== null || !nn(fan)) return;
+    return exteriorSmokePlume({
+      kind: "duct", a: flow.a, b: null, center: fan.duct.outlet,
+      normal: ductDirection(fan), width: nn(fan), fraction: 1,
+    }, flow, readings, environment);
+  }
+
+  function drawExteriorSmoke(context, plan, snapshot, { size, scale }, screenX, screenY, fans, floor) {
     const flows = new Map(snapshot.flows.map(flow => [flow.id, flow]));
     const plumes = plan.building.openings.flatMap(opening => {
       const plume = exteriorSmokePlume(opening, flows.get(opening.id), snapshot.rooms, plan.environment);
       return plume ? [plume] : [];
     });
+    for (const fan of fans) {
+      if (fan.duct?.floor !== floor) continue;
+      const plume = ductPlume(fan, flows.get("duct-" + fan.id), snapshot.rooms, plan.environment);
+      if (plume) plumes.push(plume);
+    }
     const drawPlume = ({ puffs, rises }) => {
       for (const puff of puffs) {
         const x = screenX(puff.x);
@@ -20167,7 +20275,7 @@ Error generating stack: ` +
       }
       if (a.type === "room" && a.id === c.id && !c.outline) drawRoomSelection(r, c, o, s, m);
     }
-    if (e.smoke && o > 0) drawExteriorSmoke(r, i, l, n, s, m);
+    if (e.smoke && o > 0) drawExteriorSmoke(r, i, l, n, s, m, e.scenario.fans, e.floor);
     for (let c of i.building.walls)
       ((r.strokeStyle = "#545456"),
         (r.lineWidth = Math.max(5, 0.16 * o)),
@@ -20401,7 +20509,7 @@ Error generating stack: ` +
           (r.fillStyle = "#da1b28"),
           (r.font = PLAN_SYMBOL_FONT),
           (r.textAlign = "center"),
-          r.fillText(`S${Math.round(c.smokeStop * 100)}%`, b, z + 3)));
+          r.fillText(ductDoors(e.scenario).has(c.id) ? "Stop" : `S${Math.round(c.smokeStop * 100)}%`, b, z + 3)));
       let x = l.flows.find((A) => A.id === c.id);
       const flowColour = x?.mechanical ? "#216ba5" : "#15734a";
       if (e.flux && x && Math.abs(x.actualNet) > 0.005) {
@@ -20544,7 +20652,14 @@ Error generating stack: ` +
         r.fillStyle = "#216ba5";
         r.font = PLAN_SYMBOL_FONT;
         r.textAlign = "center";
-        r.fillText(`G${index + 1} · ${nn(fan) ? Math.round(nn(fan) * 1e3) + " mm" : "Ø ?"}`, x, y + 24);
+        const flow = l.flows.find(item => item.id === "duct-" + fan.id);
+        const dir = ductDirection(fan);
+        if (e.flux && flow?.b === null && flow.actualAB > .005) {
+          g({x, y}, {x: x + dir.x * 29, y: y + dir.y * 29}, r.fillStyle, 2.5);
+        }
+        const sideLabel = Math.abs(dir.y) > .7;
+        if (sideLabel) r.textAlign = "left";
+        r.fillText(`G${index + 1} · ${nn(fan) ? Math.round(nn(fan) * 1e3) + " mm" : "Ø ?"}`, sideLabel ? x + 16 : x, sideLabel ? y + 4 : y + 24);
       }
       r.restore();
     }
@@ -21045,7 +21160,7 @@ Error generating stack: ` +
         duct && (0, d.jsxs)(d.Fragment, {
           children: [
             (0, d.jsx)("p", {
-              children: `${joints.length + 1} ${joints.length ? "manches" : "manche"} · ${yt(joints.reduce((total, sleeve) => total + sleeve.length, duct.length), 1)} m au total · Sortie ${planFloorLabel(scenario, duct.floor)}`,
+              children: `${joints.length + 1} ${joints.length ? "manches" : "manche"} · ${yt(joints.reduce((total, sleeve) => total + sleeve.length, duct.length), 1)} m au total · Sortie ${jt(scenario, duct.outlet, duct.floor) ? "" : "extérieure · "}${planFloorLabel(scenario, duct.floor)}`,
             }),
             (0, d.jsxs)("label", {
               className: "number-field",
@@ -22450,6 +22565,17 @@ Error generating stack: ` +
       el("p",null,"Moyennes par étage pondérées par le volume. Débit positif vers le haut. Un tiret indique un repère non franchi. Résultats pédagogiques."));
   }
 
+  const planTools = [
+    ["select", "cursor", "Sélection", "S"],
+    ["fire", "fire", "+ Foyer", "F"],
+    ["fan", "fan", "+ Ventilateur", "V"],
+    ["duct", "wind", "Manche à air", "A"],
+    ["stop", "shield", "Stop-fumée", "T"],
+    ["detector", "detector", "Multigaz", "M"],
+  ];
+  const shortcuts = Object.fromEntries(planTools.map(([tool,,, key]) => [key.toLowerCase(), tool]));
+  shortcuts.h = "pan";
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
@@ -22552,6 +22678,14 @@ Error generating stack: ` +
         return ((y = requestAnimationFrame(il)), () => cancelAnimationFrame(y));
       }, [u, f]));
     let ef = (y) => {
+        for (const fan of y.fans) {
+          if (!fan.duct) continue;
+          const { error, closedDoor } = ductRoute(y, fan);
+          if (closedDoor && n.current.scenario.building.openings.some(port => port.id === closedDoor && port.fraction > 0))
+            return an("La porte reste ouverte. Déplace ou retire d’abord la manche qui la traverse.", true);
+          if (error) return an(error, true);
+        }
+        if (It) et("");
         const previous = n.current.scenario;
         n.current.configure(y);
         recordExercise(exerciseLog.current,n.current.ticks,previous,n.current.scenario);
@@ -22673,6 +22807,7 @@ Error generating stack: ` +
         return true;
       },
       I = t.building.openings.find((y) => y.id === m.id),
+      sleevedDoor = I && ductDoors(t).has(I.id),
       Be = t.building.rooms.find((y) => y.id === m.id),
       cellarEntry = Be && isCellarSpace(Be) && planVolumes(displayedPlan.building)
         .find(entry=>entry.members.length>1 && entry.members.includes(Be)),
@@ -22822,7 +22957,6 @@ Error generating stack: ` +
         const target = event.target;
         if (U || target?.isContentEditable || event.ctrlKey || event.metaKey || event.altKey ||
           target?.closest?.('textarea, input:not([type="range"]):not([type="checkbox"])')) return;
-        const shortcuts = { v:"select", f:"fire", g:"fan", h:"pan", d:"duct", s:"stop", m:"detector" };
         const key = event.key.toLowerCase();
         if (hasOwnKey(shortcuts,key)) {
           const tool = shortcuts[key];
@@ -23165,14 +23299,7 @@ Error generating stack: ` +
                     (0, d.jsx)("h2", { children: "OUTILS DU PLAN" }),
                     (0, d.jsx)("div", {
                       className: "tool-grid",
-                      children: [
-                        ["select", "cursor", "Sélection", "V"],
-                        ["fire", "fire", "+ Foyer", "F"],
-                        ["fan", "fan", "+ Ventilateur", "G"],
-                        ["duct", "wind", "Manche à air", "D"],
-                        ["stop", "shield", "Stop-fumée", "S"],
-                        ["detector", "detector", "Multigaz", "M"],
-                      ].map(([y, M, H, xt]) =>
+                      children: planTools.map(([y, M, H, xt]) =>
                         (0, d.jsxs)(
                           "button",
                           {
@@ -23865,6 +23992,12 @@ Error generating stack: ` +
                                     " %",
                                   ],
                                 }),
+                              W.duct && al && !jt(t, W.duct.outlet, W.duct.floor) && (0, d.jsxs)("div", {
+                                children: [
+                                  (0, d.jsx)("span", { children: "Fumée extraite" }),
+                                  (0, d.jsx)("b", { children: yt((lh?.ab ?? 0) * (a.rooms[lh?.a]?.concentration ?? 0), 2) + " g/s" }),
+                                ],
+                              }),
                               (0, d.jsx)("p", {
                                 children: W.duct
                                   ? "Le calcul tient compte du ventilateur et des pressions aux extrémités. La perte de charge des manches est fixée à zéro."
@@ -24141,9 +24274,9 @@ Error generating stack: ` +
                                           ? "Retirer le stop-fumée"
                                           : "Poser un stop-fumée",
                                     }),
-                                    I.smokeStop !== void 0 &&
+                                    I.smokeStop !== void 0 && (!sleevedDoor || !I.a || !I.b) &&
                                       (0, d.jsx)(ll, {
-                                        label: "Réduction des échanges",
+                                        label: sleevedDoor ? "Réduction de l’entrée d’air" : "Réduction des échanges",
                                         value: I.smokeStop * 100,
                                         min: 0,
                                         max: 100,
@@ -24157,7 +24290,11 @@ Error generating stack: ` +
                                       }),
                                     (0, d.jsx)("p", {
                                       children:
-                                        "À 75 %, conductance et contre-courant réduits à 25 % à pression identique ; les pressions et débits du réseau sont ensuite recalculés.",
+                                        sleevedDoor && I.smokeStop !== undefined
+                                          ? I.a && I.b
+                                            ? "Le stop-fumée bloque les échanges autour de la manche."
+                                            : "Seule la manche peut évacuer la fumée ici. L’air extérieur peut encore entrer sous le stop-fumée selon le réglage."
+                                          : "À 75 %, il reste 25 % de la conductance à pression identique. Le réseau recalcule les débits.",
                                     }),
                                   ],
                                 }),
@@ -24827,7 +24964,7 @@ Error generating stack: ` +
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "V sélectionne l’objet sous le pointeur ou active la sélection. F ajoute un foyer, G un ventilateur, D une manche à air, S un stop-fumée et M un multigaz. Les minuscules fonctionnent aussi. Tous les ventilateurs sont éteints au départ, y compris après chargement ou réinitialisation. Sélectionne un ventilateur et active son interrupteur dans l’inspecteur. Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. Les boutons Plan 2D, Coupe verticale et Double vue partagent le même exercice. Déplace la ligne A-A ou B-B en double vue. Calques permet de retrouver le tableau des volumes. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
+                                      "S sélectionne l’objet sous le pointeur ou active la sélection. F ajoute un foyer, V un ventilateur, A une manche à air, T un stop-fumée et M un multigaz. Les minuscules fonctionnent aussi. Tous les ventilateurs sont éteints au départ, y compris après chargement ou réinitialisation. Sélectionne un ventilateur et active son interrupteur dans l’inspecteur. Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec Manche à air, chaque clic prolonge la gaine. Ouvre les portes sur le trajet puis clique au-delà de la façade pour extraire la fumée. La porte et la manche peuvent évacuer de la fumée simultanément selon les débits. Un stop-fumée sur une porte traversée bloque la sortie par cette porte. Seule la manche peut alors y évacuer la fumée, ventilateur en marche. Les boutons Plan 2D, Coupe verticale et Double vue partagent le même exercice. Déplace la ligne A-A ou B-B en double vue. Calques permet de retrouver le tableau des volumes. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Limites" }),
                                   (0, d.jsxs)("p", {
