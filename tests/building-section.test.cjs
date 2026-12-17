@@ -70,7 +70,7 @@ test('all catalogue sections place every room and vertical link once on the corr
             linkLocations.set(opening.id, { level, column });
           }
         });
-        if (preset.number === 7) {
+        if (preset.id === 'parking-3-false') {
           assert.deepEqual(Array.from(columns, column => column.volumes[0].name), ['Cage A', 'Parking', 'Cage B']);
         }
       }

@@ -15030,7 +15030,7 @@ Error generating stack: ` +
           speed: 0.8,
           cone: 40,
           pressurePa: 80,
-          active: !0,
+          active: false,
         },
       ],
       environment: { temperatureC: 15, indoorC: 20, stack: true, discharge: 0.62, windMPS: 0, windAngle: 0 },
@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.27.0",
+    version: "0.27.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15100,7 +15100,7 @@ Error generating stack: ` +
         speed: 0.8,
         cone: 40,
         pressurePa: 80,
-        active: !0,
+        active: false,
       };
     },
     D1 = (t, e, n, l) => ({
@@ -16107,6 +16107,9 @@ Error generating stack: ` +
       reference: `Guide NIST FDS, exemple propane. Rendement post-flamme de 0,02 kg/kg et chaleur de combustion de 46 460 kJ/kg. Débit de CO fixe calculé pour une puissance de référence de ${fire.powerKW} kW. ${propaneCoReference}`,
     };
   }
+  // Display numbers are independent of the stable IDs used in exercise files.
+  const hiddenPresets = new Set(["housing-true-false","housing-false-false","housing-false-true"]);
+  let standardNumber = 0;
   var Yi = [
     apartmentPreset,
     ...[
@@ -16144,9 +16147,11 @@ Error generating stack: ` +
       create: situation => createResidentialScenario(id, situation),
     })),
     ramaPreset,
-  ].map((preset, index) => ({
-    ...preset, number: index + 1, title: numberedScenarioTitle(index + 1, preset.title),
-  }));
+  ].map(preset => {
+    if (hiddenPresets.has(preset.id)) return {...preset, number:null, title:"Archive · "+preset.title};
+    const number = preset.id === ramaPreset.id ? 10 : ++standardNumber;
+    return {...preset, number, title:numberedScenarioTitle(number,preset.title)};
+  });
   const presetById = id => Yi.find(preset => preset.id === id);
   function startingPresetFor(scenario) {
     const reference = scenario.residentialPlan ?? scenario.thermalStudy;
@@ -16157,7 +16162,6 @@ Error generating stack: ` +
     return Yi.find(preset => preset.exerciseSituation &&
       hasOwnKey(preset.situations, scenario.situation));
   }
-  const hiddenPresets = new Set(["housing-true-false","housing-false-false","housing-false-true"]);
   function presetsForMode(mode) {
     return Yi.filter(({ id }) => !hiddenPresets.has(id) && (id === ramaPreset.id) === (mode === "expert"));
   }
@@ -19313,7 +19317,6 @@ Error generating stack: ` +
           if (!q) {
             if (_.fans.length >= 20) return;
             q = Da(_, U, t.floor, t.addModel);
-            q.active = false;
             _.fans.push(q);
           }
           ((q.position = U),
@@ -20675,6 +20678,12 @@ Error generating stack: ` +
     return updated.length <= maxLength ? updated : label;
   }
 
+  // Stop fans at the start of an exercise, never during solver updates or playback.
+  function withFansOff(scenario) {
+    if (!scenario.fans.some(fan=>fan.active)) return scenario;
+    return {...scenario, fans:scenario.fans.map(fan=>({...fan,active:false}))};
+  }
+
   function loadScenarioForLibrary(json) {
     const scenario = Ho(json);
     const preset = startingPresetFor(scenario) ?? presetById(legacyExercisePresets.get(scenario.name));
@@ -20696,7 +20705,7 @@ Error generating stack: ` +
       item.name = normalizeBasementLabel(item.name);
     if (scenario.objective !== undefined)
       scenario.objective = normalizeBasementLabel(scenario.objective, MAX_SCENARIO_OBJECTIVE_LENGTH);
-    return scenario;
+    return withFansOff(scenario);
   }
 
   function restoreResidentialLayout(scenario) {
@@ -21490,7 +21499,7 @@ Error generating stack: ` +
     "housing-true-true": {
       description: "Immeuble de trois niveaux, avec deux appartements par étage et une cage cloisonnée équipée d’un exutoire.",
       prepare: "Repérer la liaison entre le foyer choisi, la cage et l’exutoire en toiture.",
-      objectives: ["Observer l’effet du ventilateur avec l’exutoire fermé au départ.", "Comparer le débit dans la cage avant et après ouverture de l’exutoire."],
+      objectives: ["Observer la ventilation naturelle, puis activer le ventilateur avec l’exutoire fermé.", "Comparer le débit dans la cage avant et après ouverture de l’exutoire."],
       watch: "Une porte fermée peut isoler un niveau même lorsque l’exutoire de la cage est ouvert.",
     },
     "housing-false-false": {
@@ -21546,7 +21555,7 @@ Error generating stack: ` +
           watch: "Vérifier le niveau et la liaison sélectionnés avant de comparer les débits en coupe.",
         },
         ventilation: {
-          objectives: ["Suivre l’effet du ventilateur prépositionné près du monte-voitures.", "Comparer le R-2, le R-1 et le RDC avec les portes de gaine ouvertes."],
+          objectives: ["Activer le ventilateur près du monte-voitures et suivre son effet.", "Comparer le R-2, le R-1 et le RDC avec les portes de gaine ouvertes."],
           watch: "L’ouverture simultanée des portes du monte-voitures est une hypothèse de l’exercice.",
         },
       },
@@ -21849,7 +21858,9 @@ Error generating stack: ` +
       }
     }
     projectSectionOpenings(boxes,openings,cross,scale);
-    const captures = j1(scenario);
+    // The cut keeps a stopped outside fan at its intended opening. Only the
+    // drawing needs this projection, the solver still sees zero fan pressure.
+    const captures = j1({...scenario,fans:scenario.fans.map(fan=>({...fan,active:true}))});
     for (const [type, items] of [["fan",scenario.fans],["fire",scenario.fires],["detector",scenario.detectors ?? []]]) {
       for (const item of items) {
         const room = rooms.find(room => room.id === item.roomId) ?? jt(scenario,item.position,R(item));
@@ -22626,8 +22637,8 @@ Error generating stack: ` +
         setPlanViewRevision(revision => revision + 1);
         setView(readView(scenario.view));
         v(presetId);
-        l.current = tn(initial);
-        Xi(scenario);
+        l.current = tn(withFansOff(initial));
+        Xi(withFansOff(scenario));
         setTrackedRoomId(null);
         T(initialPlanFloor(scenario));
         setPlanBuilding("");
@@ -22700,7 +22711,7 @@ Error generating stack: ` +
           const id = startingPresetFor(scenario)?.id;
           const presetId = scenario.residentialPlan || hiddenPresets.has(id) ? "" : id ?? "";
           openScenario(scenario, presetId);
-          an("Scénario chargé. Le temps et les fumées ont été remis à zéro.");
+          an("Scénario chargé. Temps et fumées remis à zéro, ventilateurs à l’arrêt.");
         } catch (M) {
           an(M.message, !0);
         }
@@ -23365,7 +23376,7 @@ Error generating stack: ` +
                     (0, d.jsxs)("button", {
                       className: "text-button",
                       onClick: () => {
-                        ((l.current = tn(t)),
+                        ((l.current = tn(withFansOff(t))),
                           an(
                             "Configuration de départ mémorisée, sans fumée ni temps écoulé.",
                           ));
@@ -23531,8 +23542,8 @@ Error generating stack: ` +
                           className: "reset-button",
                           "aria-label": "Réinitialiser le temps et les fumées",
                           title:
-                            "Remettre le temps et les fumées à zéro, conserver les réglages",
-                          onClick: () => Xi(),
+                            "Remettre le temps et les fumées à zéro et arrêter les ventilateurs",
+                          onClick: () => Xi(withFansOff(t)),
                           children: (0, d.jsx)(G, { name: "reset", size: 19 }),
                         }),
                         (0, d.jsxs)("div", {
@@ -23680,7 +23691,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsxs)("span", {
                                     children: [
-                                      "Soufflage orientable · ",
+                                      W.active ? "En marche · " : "À l’arrêt · ",
                                       Xt(R(W)),
                                     ],
                                   }),
@@ -24811,12 +24822,12 @@ Error generating stack: ` +
                                   (0, d.jsx)("p", {
                                     children: expertMode
                                       ? "Dans la situation A du RAMA, seul le foyer isolé est activé, porte fermée, avec deux palettes EURO. Règle la charge avec − et + dans l’inspecteur. Dans Foyers du RAMA, sélectionne le foyer ouvert pour l’activer séparément. Le profil Manuel permet de régler la réserve, les fumées et le CO."
-                                      : "En Standard, la situation A commence sans foyer, portes fermées. Les scénarios 02, 04 et 05 restent accessibles en chargeant un exercice enregistré. Le scénario 08 propose un feu en buanderie B ou sur la place P2.",
+                                      : "En Standard, la situation A commence sans foyer, portes fermées. Les six scénarios visibles sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré. Le scénario 05 propose un feu en buanderie B ou sur la place P2.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "V sélectionne l’objet sous le pointeur ou active la sélection. F ajoute un foyer, G un ventilateur éteint, D une manche à air, S un stop-fumée et M un multigaz. Les minuscules fonctionnent aussi. Active le ventilateur dans l’inspecteur. Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. Les boutons Plan 2D, Coupe verticale et Double vue partagent le même exercice. Déplace la ligne A-A ou B-B en double vue. Calques permet de retrouver le tableau des volumes. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
+                                      "V sélectionne l’objet sous le pointeur ou active la sélection. F ajoute un foyer, G un ventilateur, D une manche à air, S un stop-fumée et M un multigaz. Les minuscules fonctionnent aussi. Tous les ventilateurs sont éteints au départ, y compris après chargement ou réinitialisation. Sélectionne un ventilateur et active son interrupteur dans l’inspecteur. Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. Les boutons Plan 2D, Coupe verticale et Double vue partagent le même exercice. Déplace la ligne A-A ou B-B en double vue. Calques permet de retrouver le tableau des volumes. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Limites" }),
                                   (0, d.jsxs)("p", {

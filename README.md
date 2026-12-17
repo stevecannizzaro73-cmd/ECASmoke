@@ -25,12 +25,12 @@ L’export d’origine est conservé dans le premier commit du dépôt, avec ses
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
-## v0.27.0
+## v0.27.1
 
-Le mode Standard propose 14 situations dans les scénarios 01, 03, 06, 07, 08 et 09. La situation A est sans foyer, portes fermées. Le scénario 08 propose aussi un feu en buanderie B et un feu sur la place P2. Les scénarios 02, 04 et 05 sont masqués et restent importables. Les tests couvrent les 15 situations affichées, RAMA compris, et les six situations masquées.
+Le mode Standard propose 14 situations dans les scénarios 01 à 06. La situation A est sans foyer, portes fermées. Le scénario 05 propose aussi un feu en buanderie B et un feu sur la place P2. Les trois scénarios masqués restent importables. Chaque ventilateur doit être mis en marche dans l’inspecteur, même si un exercice a été enregistré avec le ventilateur actif. Les tests couvrent les 15 situations affichées, RAMA compris, et les six situations masquées.
 
-En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.27.0/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.27.0/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
+En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.27.1/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.27.1/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 
-[HTML autonome](ECASMOKE-v0.27.0.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](ECASMOKE-v0.27.1.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
 Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 21 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.

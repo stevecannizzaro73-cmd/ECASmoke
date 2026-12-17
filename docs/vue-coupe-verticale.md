@@ -1,4 +1,4 @@
-# La coupe verticale dans ECASmoke v0.27.0
+# La coupe verticale dans ECASmoke v0.27.1
 
 ## Choisir le cadrage
 
@@ -16,7 +16,7 @@ La coupe s’adapte au bâtiment. Les boutons − et + changent son zoom. Après
 
 Dans chaque pièce, les symboles suivent la position des ouvrants sur le plan. En schéma automatique et en A-A, la gauche de la coupe correspond à la gauche du plan. En B-B, elle correspond au haut du plan. À coordonnée égale, le second axe du plan départage les symboles. L’ordre des éléments dans le fichier n’intervient plus.
 
-Ainsi, au RDC du scénario 09 en schéma automatique, la fenêtre de gauche du bureau sud commande la fenêtre ouest et celle de droite commande la fenêtre est. Les symboles de deux ouvrants proches peuvent être légèrement espacés pour faciliter le clic. Le schéma automatique juxtapose les locaux et ne conserve pas les distances entre pièces.
+Ainsi, au RDC du scénario 06 en schéma automatique, la fenêtre de gauche du bureau sud commande la fenêtre ouest et celle de droite commande la fenêtre est. Les symboles de deux ouvrants proches peuvent être légèrement espacés pour faciliter le clic. Le schéma automatique juxtapose les locaux et ne conserve pas les distances entre pièces.
 
 La ligne s’applique à tous les niveaux dans le même repère. Certains locaux peuvent être hors du tracé. Les ouvrants et les équipements des volumes représentés sont projetés, même décalés par rapport à la ligne. Les symboles sur les dalles identifient des ouvrants et ne signifient pas qu’une trémie existe. Clique sur l’ouvrant pour contrôler les deux volumes reliés dans l’inspecteur. Les traits foncés représentent les limites des volumes et les dalles. Le dessin ne détermine pas le caractère porteur d’un mur.
 
@@ -39,17 +39,17 @@ Dans **Calques**, active séparément les fumées, particules, flux frais, flux 
 
 1. Dans **Conditions thermiques**, choisis **Effet hivernal**. Ouvre **Effet de cheminée** et masque **Valeurs numériques** pour demander le sens attendu. Cette option concerne le tableau de bord et les valeurs de la coupe graphique. L’inspecteur reste accessible.
 2. Révèle les valeurs. Ferme la porte basse puis rouvre-la. Compare le débit entre étages avec les échanges par la seule fenêtre haute.
-3. Charge **Tirage inversé** puis **Extraction mécanique**. Compare le sens théorique avec les flèches réelles.
+3. Charge **Tirage inversé** puis **Extraction mécanique**. Active le ventilateur dans l’inspecteur. Compare le sens théorique avec les flèches réelles.
 4. Essaie les bâtiments à deux, quatre et huit niveaux. Pour conserver les mêmes conditions, relève les valeurs au même instant.
 5. Utilise **Comparer l’effet de cheminée** pour rejouer le départ et les actions avec et sans gradient thermique. L’exercice reste en pause. Le journal de relecture est conservé en mémoire jusqu’à la réinitialisation ou au changement d’exercice.
 
-Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.27.0/plan.png), de la [coupe](captures/v0.27.0/coupe.png) de la [montée de fumée après deux minutes](captures/v0.27.0/fumee.png) et de la [double vue](captures/v0.27.0/double.png).
+Voir [le modèle physique et ses limites](effet-cheminee.md) et les captures du [plan](captures/v0.27.1/plan.png), de la [coupe](captures/v0.27.1/coupe.png) de la [montée de fumée après deux minutes](captures/v0.27.1/fumee.png) et de la [double vue](captures/v0.27.1/double.png).
 
 ## Les deux coupes du RAMA
 
-Le scénario 10 du mode Expert s’ouvre en [double vue sur le foyer isolé](captures/v0.27.0/rama-depart.png). Seul le foyer vert est activé au départ. La coupe **Avant · RAMA** traverse le caisson sud avec le foyer ouvert bleu au RDC et le **Grand volume** au R+1. **Arrière · RAMA** traverse le caisson nord et le compartiment du foyer isolé vert au RDC et la galerie des escaliers au R+1. Les deux passent par le caisson supérieur. Les coupes conservent le décalage des conteneurs entre étages. Les accès extérieurs sont des repères graphiques à l’air libre. Le schéma automatique juxtapose les volumes pour les rendre tous visibles.
+Le scénario 10 du mode Expert s’ouvre en [double vue sur le foyer isolé](captures/v0.27.1/rama-depart.png). Seul le foyer vert est activé au départ. La coupe **Avant · RAMA** traverse le caisson sud avec le foyer ouvert bleu au RDC et le **Grand volume** au R+1. **Arrière · RAMA** traverse le caisson nord et le compartiment du foyer isolé vert au RDC et la galerie des escaliers au R+1. Les deux passent par le caisson supérieur. Les coupes conservent le décalage des conteneurs entre étages. Les accès extérieurs sont des repères graphiques à l’air libre. Le schéma automatique juxtapose les volumes pour les rendre tous visibles.
 
-[Plan du RDC](captures/v0.27.0/rama-rdc.png) · [Grand volume au R+1](captures/v0.27.0/rama-r1.png) · [Coupe arrière](captures/v0.27.0/rama-arriere.png) · [Exercice avec les deux foyers activés](captures/v0.27.0/rama-double.png)
+[Plan du RDC](captures/v0.27.1/rama-rdc.png) · [Grand volume au R+1](captures/v0.27.1/rama-r1.png) · [Coupe arrière](captures/v0.27.1/rama-arriere.png) · [Exercice avec les deux foyers activés](captures/v0.27.1/rama-double.png)
 
 Dans la coupe avant, la zone du cadre bleu à droite du caisson sud ouvre la coupe arrière et sélectionne le caisson nord. Dans **Foyers du RAMA**, sélectionner le foyer vert affiche la coupe arrière. Le battant de sa porte s’ouvre dans le caisson nord. Le plan, la coupe et le bouton de l’inspecteur commandent la même porte. Sélectionner le foyer bleu ramène à la coupe avant.
 

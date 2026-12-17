@@ -43,6 +43,10 @@ test('winter, inverse stack, height, extraction, absence of a fictitious neutral
   const rates={};
   for(const key in examples){
     const s=load(save(demo(key)));
+    if(key==='mechanical'){
+      assert.equal(s.fans[0].active,false);
+      s.fans[0].active=true;
+    }
     const engine=new Engine(s),a=engine.snapshot();
     const col=a.stack.columns[0];
     rates[key]=col.rates[0];
@@ -155,9 +159,13 @@ test('replay applies the same timed actions to both cases, leaving the live snap
 });
 test('the automatic section associates an outdoor fan with its captured portal',()=>{
   const s=catalogue.find(p=>p.id==='housing-true-true').create('housing-true-true-fire');
+  const stopped=geometry(s,view());
+  assert.equal(s.fans[0].active,false);
+  s.fans[0].active=true;
   const snapshot=new Engine(s).snapshot(),g=geometry(s,view());
   const intake=s.building.openings.find(p=>p.id===snapshot.captures[0].openingId);
-  assert.ok(g.byRoom.get(intake.a??intake.b).items.some(i=>i.type==='fan'&&i.outside));
+  for(const cut of [stopped,g])
+    assert.ok(cut.byRoom.get(intake.a??intake.b).items.some(i=>i.type==='fan'&&i.outside));
 });
 test('extreme weather and two fires keep air, tracers and replay finite',()=>{
   const s=demo('high');
@@ -469,7 +477,7 @@ test('Every standard A starts empty with closed doors and garage while fixed lin
     }
   }
 });
-test('08 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
+test('05 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
   for(const [key,room,door,side] of [
     ['laundry','f-1-B-laundry','f-1-opening-B-laundry-door','B'],
     ['p2','f-1-parking','f-1-opening-parking-A','A'],
@@ -496,4 +504,33 @@ test('08 B and C have one fire, one open door and transport smoke to the request
       assert.equal(stair.coPPM>0,building===side);
     }
   }
+});
+
+test('fans require manual activation in every preset, demonstration and imported exercise',()=>{
+  const scenarios=catalogue.flatMap(p=>Object.keys(p.situations).map(key=>p.create(key)));
+  scenarios.push(...Object.keys(examples).map(key=>demo(key)));
+  let count=0;
+  for(const s of scenarios) {
+    if(!s.fans.length)continue;
+    count+=s.fans.length;
+    for(const f of s.fans)assert.equal(f.active,false);
+    const engine=new Engine(s);
+    const off=engine.step(10);
+    for(const capture of off.captures){
+      assert.equal(capture.head,0);
+      assert.equal(capture.freeFlow,0);
+      assert.equal(capture.openingId,null);
+    }
+    assert.ok(!off.flows.some(flow=>flow.mechanical));
+    const manual=s.fans[0];
+    manual.active=true;
+    engine.configure(s);
+    assert.ok(engine.step(1).captures[0].head>0);
+    const restored=load(save(s));
+    assert.equal(restored.fans[0].active,false);
+    assert.equal(manual.active,true);
+    assert.equal(restored.fans[0].angle,manual.angle);
+    assert.equal(restored.fans[0].speed,manual.speed);
+  }
+  assert.ok(count>=4);
 });

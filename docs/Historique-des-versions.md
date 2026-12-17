@@ -133,6 +133,12 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Au R-1 du scénario 08, la situation B place le seul foyer dans la buanderie B et ouvre uniquement sa porte. La situation C place le seul foyer sur P2 et ouvre uniquement l’accès du parking au sas et à la cage A. Les deux fiches pédagogiques ont été adaptées.
 - V sélectionne l’objet survolé sans le modifier. Les raccourcis acceptent les minuscules et les majuscules, y compris après un changement de scénario. Les ventilateurs ajoutés sur le plan sont éteints et conservent leur état lors des déplacements.
 
+### v0.27.1
+
+- Les six scénarios Standard visibles portent les numéros 01 à 06, dans le même ordre. Les anciens numéros 01, 03, 06, 07, 08 et 09 deviennent respectivement 01, 02, 03, 04, 05 et 06. Le scénario 10 RAMA reste en Expert. Les trois modèles masqués restent importables.
+- Les ventilateurs sont éteints au départ, y compris les appareils prépositionnés et ceux des démonstrations. Après chargement, restauration ou réinitialisation, la mise en marche se fait avec l’interrupteur de chaque ventilateur. La pause conserve leur état.
+- L’inspecteur indique « À l’arrêt » ou « En marche ». La coupe conserve la position du ventilateur extérieur à l’arrêt devant l’ouvrant visé.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

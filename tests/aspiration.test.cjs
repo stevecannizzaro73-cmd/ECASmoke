@@ -25,6 +25,8 @@ function alignFan(scenario, opening, distance = 1.5) {
     x: opening.center.x - x * distance,
     y: opening.center.y - y * distance,
   }, opening.floor ?? 0);
+  assert.equal(fan.active,false);
+  fan.active = true;
   fan.angle = (360 + Math.atan2(y, x) * 180 / Math.PI) % 360;
   scenario.fans = [fan];
 }

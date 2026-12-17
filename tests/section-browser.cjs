@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.27.0.html';
-const captures='docs/captures/v0.27.0';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.27.1.html';
+const captures='docs/captures/v0.27.1';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -91,7 +91,7 @@ const captures='docs/captures/v0.27.0';
       await situation.selectOption(key);
       await node('.exercise-guide summary').click();
       assert.ok((await node('.exercise-guide').innerText()).includes(room));
-      await capture('08-'+key);
+      await capture('05-'+key);
       await node('.exercise-guide summary').click();
       const doors=await saveOpenings();
       assert.equal(doors.get(door),1);
@@ -109,6 +109,23 @@ const captures='docs/captures/v0.27.0';
     await mode('Plan 2D');
     await scenario.selectOption('housing-true-true');
     await p.getByLabel('Situation de départ').selectOption('housing-true-true-fire');
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
+    await node('.play-button').click();
+    await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
+    await node('.play-button').click();
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
+    await fanSwitch.click();
+    await node('.play-button').click();
+    await node('.play-button').click();
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'true');
+    await p.getByRole('button',{name:'Mémoriser le départ'}).click();
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'true');
+    await p.getByRole('button',{name:'Restaurer le départ'}).click();
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
+    await fanSwitch.click();
+    await node('.reset-button').click();
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
+    await fanSwitch.click();
     await mode('Coupe verticale');
     for(const id of ['door-a-0','stair-door-0'])await node('.cut-stage [data-element="'+id+'"]').click();
     await mode('Plan 2D');
@@ -136,6 +153,8 @@ const captures='docs/captures/v0.27.0';
     assert.equal(await node('[data-smoke]').count(),0);
     assert.equal(await node('[data-element="stair-0"] rect').first().getAttribute('fill'),'white');
     await node('.thermal-card summary').first().click();
+    await p.getByLabel('Démonstrations').selectOption('mechanical');
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await p.getByLabel('Démonstrations').selectOption('winter');
     await node('.thermal-card summary').first().click();
     await node('.stack-card summary').click();
@@ -227,6 +246,7 @@ const captures='docs/captures/v0.27.0';
         assert.equal(await start.locator('option').count(),1);
         assert.equal(await start.inputValue(),'rama-start');
       } else {
+        assert.deepEqual((await select.locator('option').allTextContents()).filter(label=>/^\d/.test(label)).map(label=>label.slice(0,2)),['01','02','03','04','05','06']);
         assert.deepEqual(ids,['apartment','housing-true-true','parking-1-false','parking-3-false','ferrajo','moliere']);
       }
       for(const id of ids){
@@ -234,6 +254,7 @@ const captures='docs/captures/v0.27.0';
         const situations=p.getByLabel('Situation de départ');
         for(const value of await situations.locator('option').evaluateAll(list=>list.map(o=>o.value))){
           await situations.selectOption(value);
+          if(await fanSwitch.count())assert.equal(await fanSwitch.getAttribute('aria-checked'),'false',value);
           await byTitle('Double vue').click();
           assert.ok(await node('.cut-stage svg').isVisible(),value);
           assert.ok(await canvas.isVisible(),value);
