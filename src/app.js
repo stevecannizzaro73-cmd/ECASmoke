@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.26.0",
+    version: "0.27.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15729,11 +15729,29 @@ Error generating stack: ` +
     },
   };
 
-  const residentialSituations = {
+  const previousResidentialSituations = {
     isolated: { label: "A · Foyer au parking, accès aux cages fermés" },
     stair: { label: "B · Accès ouvert vers une cage" },
     ventilation: { label: "C · Ventilation avec un ventilateur prépositionné" },
   };
+  const emptySituation = { label:"A · Portes fermées, sans foyer" };
+  const residentialSituations = {
+    ferrajo: {
+      empty: emptySituation,
+      laundry: {label:"B · Buanderie B ouverte"},
+      p2: {label:"C · P2, accès à la cage A ouvert"},
+    },
+    moliere: {
+      empty: emptySituation,
+      stair: previousResidentialSituations.stair,
+      ventilation: previousResidentialSituations.ventilation,
+    },
+  };
+  function closeStartingDoors(scenario) {
+    for (const opening of scenario.building.openings)
+      if (!isPermanentlyOpen(opening) && (opening.kind==="door" || isGarageDoor(opening)))
+        opening.fraction=0;
+  }
   const planId = (floor, group, key) => `f${floor}-${group ? group + "-" : ""}${key}`;
   const ferrajoGarageId = planId(-1, "", "opening-parking-ramp");
   const canInstallSmokeStop = (scenario, opening) => opening.kind === "door" &&
@@ -15926,7 +15944,11 @@ Error generating stack: ` +
     if (!assumptions.includes(note)) assumptions.push(note);
   }
 
-  function createResidentialScenario(referenceId, situation = "isolated") {
+  function createResidentialScenario(referenceId, situation = "empty") {
+    // Older catalogue keys are still accepted by callers and by JSON import.
+    if (situation==="isolated") situation="empty";
+    if (referenceId==="ferrajo" && situation==="stair") situation="laundry";
+    if (referenceId==="ferrajo" && situation==="ventilation") situation="p2";
     const reference = residentialPlans[referenceId];
     const scenario = R1(presetById(referenceId).title, undefined, reference.objectives.join(" "));
     scenario.residentialPlan = referenceId;
@@ -15976,23 +15998,39 @@ Error generating stack: ` +
         });
       }
     }
+    if (situation==="empty") {
+      closeStartingDoors(scenario);
+      scenario.objective="Repérer les accès et préparer un exercice sans foyer, portes fermées.";
+      return scenario;
+    }
+    const opening = (floor, group, key) =>
+      scenario.building.openings.find(item => item.id === planId(floor, group, `opening-${key}`));
+    if (referenceId==="ferrajo") {
+      closeStartingDoors(scenario);
+      const laundry=situation==="laundry";
+      const room=scenario.building.rooms.find(r=>r.id===(laundry?"f-1-B-laundry":"f-1-parking"));
+      const area=laundry ? room : room.bays.find(b=>b.number===2);
+      const position={x:area.x+area.width/2,y:area.y+area.depth/2};
+      const fire=D1(scenario,position,room.id,-1);
+      if (!laundry) Object.assign(fire,{powerKW:1800,smokeGPS:1.08,fuelMJ:900});
+      scenario.fires.push(fire);
+      opening(-1,"",laundry?"B-laundry-door":"parking-A").fraction=1;
+      scenario.objective=laundry
+        ? "Suivre les fumées de la buanderie B vers le sas et la cage B. Seule la porte de la buanderie est ouverte."
+        : "Suivre les fumées depuis la place P2 vers le sas et la cage A. La porte du garage reste fermée.";
+      return scenario;
+    }
     const [floor, key, point] = reference.fire;
     const [x, y] = planTransform(reference, reference.floors.find(item => item.floor === floor), point);
     scenario.fires.push({
       id: "fire-1", roomId: planId(floor, "", key), floor, position: { x,y },
       powerKW: 1800, smokeGPS: 1.08, fuelMJ: 900, delay: 0, active: true,
     });
-    const opening = (floor, group, key) =>
-      scenario.building.openings.find(item => item.id === planId(floor, group, `opening-${key}`));
-    if (situation !== "isolated") opening(floor, "", reference.access).fraction = 1;
+    opening(floor, "", reference.access).fraction = 1;
     if (situation === "ventilation") {
-      const isFerrajo = referenceId === "ferrajo";
-      const target = isFerrajo ? opening(-1, "", "ramp-out") : opening(-2, "", "car-lift-door");
-      if (isFerrajo) opening(0, "A", "outside").fraction = 1;
-      else {
-        opening(0, "", "north-entrance").fraction = 1;
-        opening(-1, "", "car-lift-door").fraction = 1;
-      }
+      const target = opening(-2, "", "car-lift-door");
+      opening(0, "", "north-entrance").fraction = 1;
+      opening(-1, "", "car-lift-door").fraction = 1;
       target.fraction = 1;
       const fan = Da(scenario, {
         x: target.center.x - target.normal.x * 1.5,
@@ -16029,10 +16067,14 @@ Error generating stack: ` +
         scenario.objective = hasFire ? fireObjective
           : "Placer un foyer ou un ventilateur et régler les ouvrants.";
         scenario.fans = [];
-        if (!hasFire) scenario.fires = [];
+        if (!hasFire) {
+          scenario.fires = [];
+          closeStartingDoors(scenario);
+          return scenario;
+        }
         for (const opening of scenario.building.openings) {
           if (opening.kind === "door")
-            opening.fraction = hasFire && opening.id === fireDoorId ? 1 : 0;
+            opening.fraction = opening.id === fireDoorId ? 1 : 0;
         }
         return scenario;
       },
@@ -16085,7 +16127,6 @@ Error generating stack: ` +
       title: `Parking ${levels} ${levels === 1 ? "niveau" : "niveaux"} · accès commun`,
       create: () => Xb(levels, difficulty),
     }, {
-      startLabel: "A · Cages fermées, sans foyer",
       exerciseLabel: "B · Foyer et cage A ouverte",
       configureExercise(scenario) {
         scenario.fans = scenario.fans.filter(fan => R(fan) !== -1);
@@ -16099,7 +16140,7 @@ Error generating stack: ` +
       },
     })),
     ...Object.entries(residentialPlans).map(([id, reference]) => ({
-      id, title: reference.title, situations: residentialSituations,
+      id, title: reference.title, situations: residentialSituations[id],
       create: situation => createResidentialScenario(id, situation),
     })),
     ramaPreset,
@@ -16116,8 +16157,9 @@ Error generating stack: ` +
     return Yi.find(preset => preset.exerciseSituation &&
       hasOwnKey(preset.situations, scenario.situation));
   }
+  const hiddenPresets = new Set(["housing-true-false","housing-false-false","housing-false-true"]);
   function presetsForMode(mode) {
-    return Yi.filter(({ id }) => (id === ramaPreset.id) === (mode === "expert"));
+    return Yi.filter(({ id }) => !hiddenPresets.has(id) && (id === ramaPreset.id) === (mode === "expert"));
   }
   function buildingSectionLayout({ rooms, openings }) {
     const rama = openings.some(port=>port.id==="rama-straight");
@@ -17294,7 +17336,8 @@ Error generating stack: ` +
         n("référence d’essai thermique inconnue"),
       e.residentialPlan !== void 0 &&
         (e.thermalStudy !== void 0 || !hasOwnKey(residentialPlans, e.residentialPlan) ||
-          !hasOwnKey(residentialSituations, e.situation)) &&
+          !(hasOwnKey(residentialSituations[e.residentialPlan], e.situation) ||
+            hasOwnKey(previousResidentialSituations, e.situation))) &&
         n("référence de plan ou situation résidentielle inconnue"),
       e.objective !== void 0 &&
         (typeof e.objective != "string" || e.objective.length > MAX_SCENARIO_OBJECTIVE_LENGTH) &&
@@ -18437,15 +18480,19 @@ Error generating stack: ` +
             t.stroke());
         };
       switch (u.kind) {
-        case "stall":
+        case "stall": {
+          const occupied = e.fires.some(fire=>fire.roomId===n.id &&
+            Math.abs(fire.position.x-u.x-u.width/2)*i<20 &&
+            Math.abs(fire.position.y-u.y-u.depth/2)*i<20);
           (r(0, 0, 0, f),
             r(o, 0, o, f),
             r(0, u.back === "north" ? 0 : f, o, u.back === "north" ? 0 : f),
             (t.fillStyle = "#92969b"),
             (t.font = PLAN_SYMBOL_FONT),
             (t.textAlign = "center"),
-            t.fillText(u.label ?? "", (o * i) / 2, (f * i) / 2));
+            t.fillText(u.label ?? "", (o * i) / 2, f*i*(occupied && f*i>52 ? .16 : .5)));
           break;
+        }
         case "stairs": {
           h(0, 0, o, f, !1);
           for (let m = 1; m < 8; m++) r(0, (m * f) / 8, o, (m * f) / 8);
@@ -18528,6 +18575,8 @@ Error generating stack: ` +
     return label;
   }
   function initialSelection(scenario) {
+    if (scenario.residentialPlan==="ferrajo" && scenario.fires.length===1)
+      return {type:"room",id:scenario.fires[0].roomId};
     if(scenario.thermalStudy==="rama") {
       const fire=scenario.fires.find(f=>f.active);
       if(fire)return {type:"fire",id:fire.id};
@@ -19162,9 +19211,9 @@ Error generating stack: ` +
           y: (x.clientY - A.top - p.y) / c,
         };
       },
-      w = (x) => {
+      w = (x,selecting=t.tool==="select") => {
         let A = displayed;
-        if (t.tool === "select") {
+        if (selecting) {
           const detector = A.detectors.find(item =>
             Math.hypot(x.x - item.position.x, x.y - item.position.y) < 14 / c);
           if (detector) return { type: "detector", id: detector.id };
@@ -19182,7 +19231,7 @@ Error generating stack: ` +
         for (let U of A.fires)
           if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < (U.rama ? Math.min(20/c,.88) : 20/c))
             return { type: "fire", id: U.id };
-        if (t.tool === "select") {
+        if (selecting) {
           const key=planLabelCache.get(e.current.getContext("2d"));
           const sx=p.x+x.x*c, sy=p.y+x.y*c;
           const hit=box=>sx>=box.x && sx<=box.x+box.width && sy>=box.y && sy<=box.y+box.depth;
@@ -19263,7 +19312,9 @@ Error generating stack: ` +
           let q = _.fans.find((X) => X.id === E);
           if (!q) {
             if (_.fans.length >= 20) return;
-            ((q = Da(_, U, t.floor, t.addModel)), _.fans.push(q));
+            q = Da(_, U, t.floor, t.addModel);
+            q.active = false;
+            _.fans.push(q);
           }
           ((q.position = U),
             (q.floor = t.floor),
@@ -19300,6 +19351,7 @@ Error generating stack: ` +
             O("detector", z(event));
           },
           onPointerDown: (x) => {
+            t.planTarget.current=null;
             x.currentTarget.setPointerCapture(x.pointerId);
             let A = z(x),
               E = w(A);
@@ -19355,6 +19407,7 @@ Error generating stack: ` +
               else if (E.item) O(E.item, A, E.id);
             } else {
               let _ = w(A);
+              t.planTarget.current = t.tool==="select" ? _ : w(A,true);
               if (t.sectionVisible) t.onHover(_);
               s(
                 _?.type === "opening"
@@ -19390,7 +19443,7 @@ Error generating stack: ` +
             if (m.current?.item === "detector") setDetectorPreview(null);
             m.current = null;
           },
-          onPointerLeave: () => { s(""); t.onHover(null); },
+          onPointerLeave: () => { t.planTarget.current=null; s(""); t.onHover(null); },
           onWheel: (x) => {
             let A = Li(u * (x.deltaY < 0 ? 1.12 : 0.89), 0.55, 3),
               E = A / u,
@@ -21467,26 +21520,26 @@ Error generating stack: ` +
     ferrajo: {
       description: residentialPlans.ferrajo.description,
       situations: {
-        isolated: {
-          objectives: ["Suivre l’accumulation des fumées dans le parking commun.", "Comparer les mesures du parking et des cages pendant que les accès aux cages sont fermés."],
-          watch: "La rampe et les cloisons ajourées des caves peuvent laisser passer des fumées même lorsque les portes des cages sont fermées.",
+        empty: {
+          objectives: ["Localiser les deux cages et les buanderies au R-1.", "Préparer le cheminement des fumées en choisissant le foyer et les accès."],
+          watch: "Les portes sont fermées. Les cloisons ajourées des caves laissent passer les fumées.",
         },
-        stair: {
-          objectives: ["Suivre l’entrée des fumées dans la cage A lorsque son accès est ouvert.", "Comparer les niveaux de la cage A et observer l’effet d’une action sur l’exutoire du R+2."],
-          watch: "Les cages A et B ont des liaisons distinctes. Vérifier le bâtiment affiché avant de comparer deux niveaux.",
+        laundry: {
+          objectives: ["Suivre les fumées de la buanderie B vers la cage B.", "Comparer les concentrations dans les deux cages au RDC."],
+          watch: "Au R-1, seule la porte de la buanderie B est ouverte. Les accès du parking aux deux cages sont fermés.",
         },
-        ventilation: {
-          objectives: ["Repérer l’ouvrant capté par le ventilateur prépositionné.", "Comparer les débits et le CO dans le parking et la cage A en changeant l’état du ventilateur."],
-          watch: "Le débit effectif dépend de la position du ventilateur et des chemins d’air disponibles.",
+        p2: {
+          objectives: ["Repérer le foyer sur la place P2 du parking commun.", "Suivre les fumées par le sas et la cage A jusqu’au R+2."],
+          watch: "Seul l’accès du parking au sas et à la cage A est ouvert. La porte du garage et les accès aux caves sont fermés.",
         },
       },
     },
     moliere: {
       description: residentialPlans.moliere.description,
       situations: {
-        isolated: {
-          objectives: ["Suivre l’accumulation de fumée et de CO dans le parking du R-2.", "Comparer les mesures du parking et de la cage avec l’accès fermé."],
-          watch: "La cage d’escalier et le monte-voitures forment des liaisons distinctes entre les niveaux.",
+        empty: {
+          objectives: ["Repérer les deux parkings, les caves et la cage.", "Choisir le foyer et les accès à ouvrir pour l’exercice."],
+          watch: "Les portes sont fermées. Distinguer le monte-voitures et la cage d’escalier.",
         },
         stair: {
           objectives: ["Suivre les échanges entre le R-2 et la cage ouverte.", "Comparer les mesures des deux parkings pour distinguer la cage du monte-voitures."],
@@ -21526,6 +21579,7 @@ Error generating stack: ` +
       : [guide.prepare, "Mémoriser les réglages de départ pour pouvoir reprendre l’exercice."];
     const watch = situationGuide?.watch ?? "Vérifier l’état des ouvrants, du foyer et des ventilateurs avant de comparer les résultats.";
     const temperature = `${yt(initial.environment.temperatureC, 1)} °C`;
+    const guideFloor = floor => initial.residentialPlan==="ferrajo" ? Xt(floor) : planFloorLabel(initial,floor);
     const fireDescriptions = initial.fires.map(fire => {
       const room = initial.building.rooms.find(room => room.id === fire.roomId);
       const state = !fire.active ? " · désactivé" : fire.delay > 0 ? ` · départ à ${yt(fire.delay, 1)} s` : "";
@@ -21534,12 +21588,14 @@ Error generating stack: ` +
         const fuel=usesPallets(fire)?" · "+palletLabel(fire.rama.pallets):"";
         return name+" ("+planFloorLabel(initial,R(fire))+")"+(fire.active?" · "+yt(fire.powerKW)+" kW"+fuel:"")+state;
       }
-      return `${room.name}, ${planFloorLabel(initial, R(fire))} · foyer nominal de ${yt(fire.powerKW)} kW${state}`;
+      const bay=room.bays?.find(b=>fire.position.x>=b.x && fire.position.x<=b.x+b.width &&
+        fire.position.y>=b.y && fire.position.y<=b.y+b.depth);
+      return `${room.name}${bay?" · P"+bay.number:""}, ${guideFloor(R(fire))} · foyer nominal de ${yt(fire.powerKW)} kW${state}`;
     });
     const windows = initial.building.openings.filter(opening => opening.kind === "window" && opening.fraction > 0).length;
     const fans = initial.fans.filter(fan => fan.active).length;
     const accesses = initial.building.openings.filter(opening =>
-      !isPermanentlyOpen(opening) && opening.kind !== "window" && opening.fraction > 0);
+      !isPermanentlyOpen(opening) && !["window","vertical"].includes(opening.kind) && opening.fraction > 0);
     const situation = preset?.situations[initial.situation]?.label;
     const smokeInShafts = residential && initial.building.rooms.filter(room =>
       ["stair", "shaft"].includes(room.role) && snapshot.rooms[room.id]?.concentration * 1000 >= 1).length;
@@ -21561,7 +21617,7 @@ Error generating stack: ` +
             (0, d.jsx)("p", { children: "Accès ouverts ou entrouverts au départ" }),
             accesses.length ? (0, d.jsx)("ul", {
               children: accesses.map(opening => {
-                const level = planFloorLabel(initial, R(opening));
+                const level = guideFloor(R(opening));
                 const name = opening.name.endsWith(` · ${level}`) ? opening.name : `${opening.name} · ${level}`;
                 return (0, d.jsx)("li", { children: `${name} · ${yt(opening.fraction * 100)} %` }, opening.id);
               }),
@@ -22401,10 +22457,11 @@ Error generating stack: ` +
       [planViewRevision, setPlanViewRevision] = (0, tt.useState)(0),
       [C, v] = (0, tt.useState)(() => {
         const preset = startingPresetFor(t);
-        if (t.residentialPlan && t.name !== preset?.title) return "";
+        if (hiddenPresets.has(preset?.id) || (t.residentialPlan && t.name !== preset?.title)) return "";
         return preset?.id ?? "";
       }),
       [c, p] = (0, tt.useState)("batfan"),
+      planTarget = tt.useRef(null),
       [hovered, setHovered] = tt.useState(null),
       onHover = item => setHovered(old => old?.id===item?.id && old?.type===item?.type ? old : item),
       [view, setView] = (0, tt.useState)(() => readView(t.view)),
@@ -22565,6 +22622,7 @@ Error generating stack: ` +
         setPlanViewRevision(revision => revision + 1);
       },
       openScenario = (scenario, presetId, initial = scenario) => {
+        planTarget.current=null;
         setPlanViewRevision(revision => revision + 1);
         setView(readView(scenario.view));
         v(presetId);
@@ -22639,7 +22697,8 @@ Error generating stack: ` +
           if (y.size > 1e6) throw new Error("Le fichier dépasse 1 Mo.");
           const scenario = loadScenarioForLibrary(await y.text());
           if (Boolean(scenario.thermalStudy) !== expertMode) rememberMode();
-          const presetId = scenario.residentialPlan ? "" : startingPresetFor(scenario)?.id ?? "";
+          const id = startingPresetFor(scenario)?.id;
+          const presetId = scenario.residentialPlan || hiddenPresets.has(id) ? "" : id ?? "";
           openScenario(scenario, presetId);
           an("Scénario chargé. Le temps et les fumées ont été remis à zéro.");
         } catch (M) {
@@ -22750,7 +22809,20 @@ Error generating stack: ` +
           return;
         }
         const target = event.target;
-        if (U || target?.isContentEditable || target?.closest?.("input, select, textarea")) return;
+        if (U || target?.isContentEditable || event.ctrlKey || event.metaKey || event.altKey ||
+          target?.closest?.('textarea, input:not([type="range"]):not([type="checkbox"])')) return;
+        const shortcuts = { v:"select", f:"fire", g:"fan", h:"pan", d:"duct", s:"stop", m:"detector" };
+        const key = event.key.toLowerCase();
+        if (hasOwnKey(shortcuts,key)) {
+          const tool = shortcuts[key];
+          if (tool==="duct" && !t.fans.length) return;
+          event.preventDefault();
+          if (event.repeat) return;
+          s(tool);
+          if (tool==="select" && planTarget.current) g(planTarget.current);
+          return;
+        }
+        if (target?.closest?.("input, select")) return;
         if (event.key === "Delete" || event.key === "Backspace") {
           if (!event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && removeSelectedEquipment())
             event.preventDefault();
@@ -22760,9 +22832,6 @@ Error generating stack: ` +
           event.preventDefault();
           togglePlayback();
         }
-        const shortcuts = { v: "select", f: "fire", g: "fan", h: "pan", d: "duct", s: "stop", m: "detector" };
-        const tool = shortcuts[event.key.toLowerCase()];
-        if (tool) s(tool);
       };
       window.addEventListener("keydown", handleShortcuts);
       return () => window.removeEventListener("keydown", handleShortcuts);
@@ -22956,7 +23025,7 @@ Error generating stack: ` +
                             C === "" && (0, d.jsx)("option", {
                               value: "",
                               disabled: !0,
-                              children: t.stackExample ? t.name : "Scénario importé",
+                              children: t.stackExample || hiddenPresets.has(startingPreset?.id) ? t.name : "Scénario importé",
                             }),
                             visiblePresets.map((y) =>
                               (0, d.jsx)(
@@ -22976,9 +23045,12 @@ Error generating stack: ` +
                           "aria-label": "Situation de départ",
                           value: t.situation,
                           onChange: event => openScenario(startingPreset.create(event.target.value), startingPreset.id),
-                          children: Object.entries(startingPreset.situations).map(([key, situation]) =>
+                          children: [
+                            !hasOwnKey(startingPreset.situations,t.situation) &&
+                              el("option",{value:t.situation,disabled:true,key:"legacy"},"Exercice importé"),
+                            ...Object.entries(startingPreset.situations).map(([key, situation]) =>
                             (0, d.jsx)("option", {value: key, children: situation.label}, key),
-                          ),
+                          )],
                         }),
                       ],
                     }),
@@ -23096,6 +23168,7 @@ Error generating stack: ` +
                             className: `tool-button ${(r === "duct-move" ? "duct" : r) === y ? "active" : ""}`,
                             disabled: y === "duct" && t.fans.length === 0,
                             "aria-pressed": (r === "duct-move" ? "duct" : r) === y,
+                            "aria-keyshortcuts": xt,
                             onClick: () => s(y),
                             ...(y === "detector" && {
                               draggable: true,
@@ -23364,7 +23437,7 @@ Error generating stack: ` +
                       floor: S,
                       planBuilding: planGroup,
                       viewRevision: planViewRevision,
-                      sectionVisible, view, update:updateView, hovered, onHover,
+                      sectionVisible, view, update:updateView, hovered, onHover, planTarget,
                       panelsCollapsed: preparationCollapsed && inspectorCollapsed,
                       addModel: c,
                       smoke: w,
@@ -24738,12 +24811,12 @@ Error generating stack: ` +
                                   (0, d.jsx)("p", {
                                     children: expertMode
                                       ? "Dans la situation A du RAMA, seul le foyer isolé est activé, porte fermée, avec deux palettes EURO. Règle la charge avec − et + dans l’inspecteur. Dans Foyers du RAMA, sélectionne le foyer ouvert pour l’activer séparément. Le profil Manuel permet de régler la réserve, les fumées et le CO."
-                                      : "Exercices de ventilation dans un appartement, un immeuble ou un parking. Tu peux utiliser plusieurs foyers, ventilateurs et gaines à sortie déplaçable.",
+                                      : "En Standard, la situation A commence sans foyer, portes fermées. Les scénarios 02, 04 et 05 restent accessibles en chargeant un exercice enregistré. Le scénario 08 propose un feu en buanderie B ou sur la place P2.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. Les boutons Plan 2D, Coupe verticale et Double vue partagent le même exercice. Déplace la ligne A-A ou B-B en double vue. Calques permet de retrouver le tableau des volumes. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
+                                      "V sélectionne l’objet sous le pointeur ou active la sélection. F ajoute un foyer, G un ventilateur éteint, D une manche à air, S un stop-fumée et M un multigaz. Les minuscules fonctionnent aussi. Active le ventilateur dans l’inspecteur. Le stop-fumée se pose sur une porte avec une réduction réglable, 75 % par défaut. Les outils + ajoutent un équipement à chaque clic. L’outil Sélection déplace un équipement existant. La liste Équipements permet de sélectionner, régler et supprimer chacun d’eux. Avec l’outil Manche à air, chaque clic dans un local prolonge la gaine, y compris sur un autre étage. Le dernier point est la sortie. Les boutons Plan 2D, Coupe verticale et Double vue partagent le même exercice. Déplace la ligne A-A ou B-B en double vue. Calques permet de retrouver le tableau des volumes. Le mobilier est graphique. Les cloisons et portes des appartements délimitent les volumes du moteur.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Limites" }),
                                   (0, d.jsxs)("p", {

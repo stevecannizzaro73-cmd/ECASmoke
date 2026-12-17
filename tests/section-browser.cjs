@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.26.0.html';
-const captures='docs/captures/v0.26.0';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.27.0.html';
+const captures='docs/captures/v0.27.0';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -48,6 +48,32 @@ const captures='docs/captures/v0.26.0';
       assert.deepEqual([...before.keys()].filter(k=>after.get(k)!==before.get(k)),[[leftId,rightId][index]]);
     };
     const scenario=p.getByLabel('Scénario',{exact:true});
+    const plan=node('.plan-host canvas');
+    await scenario.focus();
+    const activeTool=async key=>assert.equal(await node('.tool-button[aria-pressed=true] kbd').innerText(),key);
+    await p.keyboard.press('g');
+    await activeTool('G');
+    const panel=await plan.boundingBox();
+    const position={x:panel.width/2,y:panel.height/2};
+    await plan.click({position});
+    const fanSwitch=p.getByRole('switch',{name:'Activer le ventilateur',exact:true});
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
+    await fanSwitch.click();
+    await p.keyboard.press('Shift+V');
+    await activeTool('V');
+    await plan.click({position:{x:panel.width*.40,y:position.y}});
+    await p.keyboard.press('f');
+    await activeTool('F');
+    await plan.hover({position});
+    await p.keyboard.press('v');
+    await activeTool('V');
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'true');
+    for(const key of ['d','s','m','g','v']){
+      await p.keyboard.press('Shift+'+key.toUpperCase());
+      await activeTool(key.toUpperCase());
+    }
+    await p.keyboard.press('Control+f');
+    await activeTool('V');
     await scenario.selectOption('moliere');
     await mode('Double vue');
     const office='f0-opening-office-';
@@ -57,6 +83,21 @@ const captures='docs/captures/v0.26.0';
     await p.getByLabel('Orientation de la coupe').selectOption('cross');
     await checkClick(office+'south-east',office+'south-west',0);
     await scenario.selectOption('ferrajo');
+    const situation=p.getByLabel('Situation de départ');
+    for (const [key,door,room] of [
+      ['laundry','f-1-opening-B-laundry-door','B · Buanderie'],
+      ['p2','f-1-opening-parking-A','Parking commun · P2'],
+    ]) {
+      await situation.selectOption(key);
+      await node('.exercise-guide summary').click();
+      assert.ok((await node('.exercise-guide').innerText()).includes(room));
+      await capture('08-'+key);
+      await node('.exercise-guide summary').click();
+      const doors=await saveOpenings();
+      assert.equal(doors.get(door),1);
+      assert.equal(doors.get('f-1-opening-parking-ramp'),0);
+    }
+    await situation.selectOption('empty');
     await mode('Double vue');
     await p.getByLabel('Orientation de la coupe').selectOption('long');
     await checkClick('f0-A-opening-left-day-west','f0-A-opening-left-day-north',0);
@@ -66,8 +107,11 @@ const captures='docs/captures/v0.26.0';
     await p.getByLabel('Orientation de la coupe').selectOption('auto');
     await checkClick('d-living','d-bedroom2',1);
     await mode('Plan 2D');
-    await p.getByLabel('Scénario',{exact:true}).selectOption('housing-false-true');
-    await p.getByLabel('Situation de départ').selectOption('housing-false-true-fire');
+    await scenario.selectOption('housing-true-true');
+    await p.getByLabel('Situation de départ').selectOption('housing-true-true-fire');
+    await mode('Coupe verticale');
+    for(const id of ['door-a-0','stair-door-0'])await node('.cut-stage [data-element="'+id+'"]').click();
+    await mode('Plan 2D');
     await p.getByLabel('Vitesse du temps').selectOption('10');
     await node('.play-button').click();
     await p.waitForFunction(()=>Number(document.querySelector('.time-display span').innerText.split(':').at(-1))>=24);
@@ -183,7 +227,7 @@ const captures='docs/captures/v0.26.0';
         assert.equal(await start.locator('option').count(),1);
         assert.equal(await start.inputValue(),'rama-start');
       } else {
-        assert.equal(ids.length,9);
+        assert.deepEqual(ids,['apartment','housing-true-true','parking-1-false','parking-3-false','ferrajo','moliere']);
       }
       for(const id of ids){
         await select.selectOption(id);
@@ -344,6 +388,6 @@ const captures='docs/captures/v0.26.0';
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · 3 modes, 21 situations, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · 3 modes, 15 situations visibles, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

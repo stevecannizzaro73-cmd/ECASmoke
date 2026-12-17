@@ -124,6 +124,15 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Les nouveaux foyers sur palettes du RAMA suivent quatre phases de combustion. L’inspecteur distingue la phase théorique et la puissance effective limitée par la réserve et l’oxygène. La consommation réelle détermine la chaleur, les particules et le CO.
 - Les exercices plus anciens restent compatibles. Le mode Standard conserve ses calculs.
 
+## v0.27
+
+### v0.27.0
+
+- Toutes les situations A du mode Standard démarrent sans foyer et sans ventilateur, portes de garage et autres portes fermées. Les passages permanents sont préservés. Le RAMA conserve son départ en Expert.
+- Les scénarios 02, 04 et 05 sont masqués sans renumérotation. Leurs exercices enregistrés restent importables.
+- Au R-1 du scénario 08, la situation B place le seul foyer dans la buanderie B et ouvre uniquement sa porte. La situation C place le seul foyer sur P2 et ouvre uniquement l’accès du parking au sas et à la cage A. Les deux fiches pédagogiques ont été adaptées.
+- V sélectionne l’objet survolé sans le modifier. Les raccourcis acceptent les minuscules et les majuscules, y compris après un changement de scénario. Les ventilateurs ajoutés sur le plan sont éteints et conservent leur état lors des déplacements.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

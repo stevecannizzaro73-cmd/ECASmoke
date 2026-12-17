@@ -195,7 +195,7 @@ test('an open stair exchanges air in a closed column only with an unstable densi
 });
 test('smoke rises through open stairs in housing, garages and residences, without leaking through a sealed landing door',()=>{
   for(const [number,room] of [[2,'stair-1'],[3,'stair-1'],[4,'stair-2'],[5,'stair-2'],[7,'stair-a--1'],[8,'f0-A-stair'],[9,'f-1-stair']]){
-    const preset=catalogue[number-1],s=preset.create(Object.keys(preset.situations)[1]);
+    const preset=catalogue[number-1],s=preset.create(Object.keys(preset.situations)[number===8?2:1]);
     const open=id=>{s.building.openings.find(port=>port.id===id).fraction=1;};
     if(number<=5)open('door-a-0');
     if(number<=3){
@@ -455,4 +455,45 @@ test('RAMA progression follows each fire clock, oxygen limits and the remaining 
   assert.equal(late.combustion.fires[cell.id].phase,'Décroissance');
   assert.ok(late.combustion.fires[cell.id].powerKW<atPeak.combustion.fires[cell.id].powerKW*.51);
   balanced(late);
+});
+
+test('Every standard A starts empty with closed doors and garage while fixed links stay open',()=>{
+  for (const preset of catalogue.slice(0,9)) {
+    const s=load(save(preset.create()));
+    assert.equal(s.situation,Object.keys(preset.situations)[0]);
+    assert.equal(s.fires.length,0);
+    assert.equal(s.fans.length,0);
+    for(const o of s.building.openings) {
+      if(o.permanentlyOpen||['lightwell','partition','vertical'].includes(o.kind))assert.equal(o.fraction,1,o.id);
+      else assert.equal(o.fraction,0,o.id);
+    }
+  }
+});
+test('08 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
+  for(const [key,room,door,side] of [
+    ['laundry','f-1-B-laundry','f-1-opening-B-laundry-door','B'],
+    ['p2','f-1-parking','f-1-opening-parking-A','A'],
+  ]){
+    const scenario=load(save(catalogue[7].create(key)));
+    assert.equal(scenario.fans.length,0);
+    assert.equal(scenario.fires.length,1);
+    const [fire]=scenario.fires;
+    assert.ok(fire.active && fire.roomId===room && fire.floor===-1);
+    const doors=scenario.building.openings.filter(o=>o.kind==='door'&&o.fraction);
+    assert.equal(doors.length,1);
+    assert.equal(doors[0].id,door);
+    assert.equal(doors[0].fraction,1);
+    if(key==='p2'){
+      const bay=scenario.building.rooms.find(r=>r.id===room).bays.find(b=>b.number===2);
+      close(fire.position.x,bay.x+bay.width/2);
+      close(fire.position.y,bay.y+bay.depth/2);
+    }
+    const result=new Engine(scenario).step(300);
+    balanced(result);
+    for(const building of ['A','B']){
+      const stair=result.rooms['f0-'+building+'-stair'];
+      assert.equal(stair.massG>0,building===side);
+      assert.equal(stair.coPPM>0,building===side);
+    }
+  }
 });

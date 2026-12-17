@@ -1,4 +1,4 @@
-# Effet de cheminée dans ECASmoke v0.26.0
+# Effet de cheminée dans ECASmoke v0.27.0
 
 ECASmoke sert à expliquer des tendances en formation. Les valeurs ne constituent ni une expertise d’ingénierie incendie, ni une validation réglementaire, ni une aide à la décision en intervention.
 
