@@ -101,7 +101,7 @@ test('changing outside temperature does not reset room heat, fire, oxygen or tim
   assert.ok(a.rooms['stair-0'].temperatureC>20);
   balanced(b);
 });
-test('all 21 situations survive projection, view changes, import and deterministic play',()=>{
+test('all 22 situations survive projection, view changes, import and deterministic play',()=>{
   let count=0;
   for(const preset of catalogue)for(const key in preset.situations){
     const s=preset.create(key);
@@ -121,7 +121,7 @@ test('all 21 situations survive projection, view changes, import and determinist
     assert.deepEqual(actual,other.step(6));
     balanced(actual); count++;
   }
-  assert.equal(count,21);
+  assert.equal(count,22);
 });
 test('old JSON keeps its heights and defaults to the old starting temperature',()=>{
   const s=demo('low');
@@ -202,15 +202,18 @@ test('an open stair exchanges air in a closed column only with an unstable densi
   close(solve(s,[50,20,20,20]).flows[0].exchange,0);
 });
 test('smoke rises through open stairs in housing, garages and residences, without leaking through a sealed landing door',()=>{
-  for(const [number,room] of [[2,'stair-1'],[3,'stair-1'],[4,'stair-2'],[5,'stair-2'],[7,'stair-a--1'],[8,'f0-A-stair'],[9,'f-1-stair']]){
+  for(const [number,room] of [[2,'stair-1'],[3,'stair-2'],[4,'stair-2'],[5,'stair-2'],[7,'stair-a--1'],[8,'f0-A-stair'],[9,'f-1-stair']]){
     const preset=catalogue[number-1],s=preset.create(Object.keys(preset.situations)[number===8?2:1]);
     const open=id=>{s.building.openings.find(port=>port.id===id).fraction=1;};
-    if(number<=5)open('door-a-0');
+    if(number<=5 && number!==3)open('door-a-0');
     if(number<=3){
+      const level=s.fires[0].floor;
+      const barrier=s.building.openings.find(port=>port.id==='stair-door-'+level);
+      barrier.fraction=0;
       const closed=new Engine(s).step(300);
-      assert.ok(closed.rooms['landing-0'].massG>0);
-      assert.equal(closed.rooms['stair-0'].massG,0);
-      open('stair-door-0');
+      assert.ok(closed.rooms['landing-'+level].massG>0);
+      assert.equal(closed.rooms['stair-'+level].massG,0);
+      barrier.fraction=1;
     }
     const engine=new Engine(s),snapshot=engine.step(1200);
     assert.ok(snapshot.rooms[room].massG>0,room);
@@ -477,6 +480,41 @@ test('Every standard A starts empty with closed doors and garage while fixed lin
     }
   }
 });
+test('02 B and C start at the same kitchen on R+1, with roof failure confined to C',()=>{
+  const preset=catalogue.find(p=>p.id==='housing-true-true');
+  const [start,b,c]=Object.keys(preset.situations);
+  assert.equal(preset.create(start).fires.length,0);
+  const normal=load(save(preset.create(b)));
+  const failed=load(save(preset.create(c)));
+  assert.deepEqual({...normal,situation:c},{...failed});
+  const roof=s=>s.building.openings.find(o=>o.id==='roof');
+  for(const scene of [normal,failed]){
+    assert.equal(scene.fires.length,1);
+    const [fire]=scene.fires;
+    assert.ok(fire.active && fire.roomId==='east-1-hall' && fire.floor===1);
+    assert.ok(fire.position.x>16.2 && fire.position.x<19 && fire.position.y>2 && fire.position.y<6);
+    for(const [id,fraction] of [['inside-west-1-bed',0],['door-b-1',1],['stair-door-1',1],['roof',0]])
+      assert.equal(scene.building.openings.find(port=>port.id===id).fraction,fraction,id);
+    const engine=new Engine(scene);
+    const initial=engine.step(300);
+    balanced(initial);
+    for(const id of ['landing-1','stair-1','stair-2'])assert.ok(initial.rooms[id].massG>0,id);
+    // Connect the stair to the entrance so an operational roof vent has make-up air.
+    scene.building.openings.find(port=>port.id==='stair-door-0').fraction=1;
+    for(const fraction of [.5,1]){
+      roof(scene).fraction=fraction;
+      const expected=scene===failed ? 0 : fraction;
+      engine.configure(scene);
+      assert.equal(roof(engine.scenario).fraction,expected);
+      assert.equal(roof(load(JSON.stringify(scene))).fraction,expected);
+      const state=engine.step(10);
+      balanced(state);
+      const flow=state.flows.find(port=>port.id==='roof');
+      assert.equal(flow.ab+flow.ba>0,scene===normal);
+    }
+  }
+});
+
 test('05 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
   for(const [key,room,door,side] of [
     ['laundry','f-1-B-laundry','f-1-opening-B-laundry-door','B'],

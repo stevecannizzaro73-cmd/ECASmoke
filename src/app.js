@@ -14648,9 +14648,18 @@ Error generating stack: ` +
   const isLiftDoor = (opening, rooms) => opening.kind === "door" && rooms.some(room =>
     room.role === "shaft" && (room.id === opening.a || room.id === opening.b));
 
-  function normalizeLiftDoorStates(scenario) {
+  const kitchenFireSituation = "housing-true-true-fire";
+  const failedVentSituation = "housing-true-true-vent-failure";
+  const isKitchenExercise = scenario =>
+    scenario.situation === kitchenFireSituation || scenario.situation === failedVentSituation;
+  function isFailedRoofVent(scenario, opening) {
+    return scenario.situation === failedVentSituation && opening.id === "roof" && opening.kind === "roof";
+  }
+
+  function normalizeOpeningStates(scenario) {
     const { openings, rooms } = scenario.building;
     for (const opening of openings) {
+      if (isFailedRoofVent(scenario, opening)) opening.fraction = 0;
       if (opening.fraction > 0 && opening.fraction < 1 && isLiftDoor(opening, rooms)) opening.fraction = 1;
     }
     return scenario;
@@ -15039,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.28.0",
+    version: "0.29.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16044,7 +16053,7 @@ Error generating stack: ` +
 
   function withStartingSituations(preset, {
     fireDoorId, fireObjective, startLabel = "A · Portes fermées, sans foyer",
-    exerciseLabel, configureExercise,
+    exerciseLabel, configureExercise, alternate,
   } = {}) {
     const start = `${preset.id}-start`;
     const exercise = `${preset.id}-fire`;
@@ -16054,10 +16063,11 @@ Error generating stack: ` +
       situations: {
         [start]: { label: startLabel },
         [exercise]: { label: exerciseLabel ?? (fireDoorId ? "B · Foyer et porte ouverte" : "B · Foyer et ventilateur") },
+        ...(alternate ? { [alternate.id]: { label: alternate.label } } : {}),
       },
       create(situation = start) {
         const scenario = preset.create();
-        const hasFire = situation === exercise;
+        const hasFire = situation === exercise || (alternate !== undefined && situation === alternate.id);
         scenario.combustionMode = "oxygen-limited";
         scenario.situation = situation;
         if (hasFire && !fireDoorId) {
@@ -16080,6 +16090,24 @@ Error generating stack: ` +
       },
     };
   }
+
+  const kitchenExercise = {
+    exerciseLabel: "B · Cuisine B au R+1",
+    alternate: { id: failedVentSituation, label: "C · Cuisine B au R+1" },
+    configureExercise(scenario) {
+      // The kitchen is at the north end of the shared kitchen and living area in apartment B.
+      const kitchen = scenario.building.openings.find(port => port.id === "window-kitchen-east-1");
+      const [fire] = scenario.fires;
+      fire.floor = R(kitchen);
+      fire.roomId = kitchen.a;
+      fire.position = { x: kitchen.center.x, y: kitchen.center.y + 2 };
+      for (const port of scenario.building.openings) {
+        if (port.id === "inside-west-1-bed") port.fraction = 0;
+        if (port.id === "door-b-1" || port.id === "stair-door-1") port.fraction = 1;
+      }
+      scenario.objective = "Suivre les fumées de la cuisine B au R+1 vers le palier et la cage d’escalier.";
+    },
+  };
 
   const numberedScenarioTitle = (number, title) => `${String(number).padStart(2, "0")} · ${title}`;
   const apartmentPreset = withStartingSituations({
@@ -16121,7 +16149,7 @@ Error generating stack: ` +
       id: `housing-${partitioned}-${roof}`,
       title,
       create: () => Vb(partitioned, roof, difficulty),
-    }, roof ? undefined : {
+    }, partitioned && roof ? kitchenExercise : roof ? undefined : {
       fireDoorId: "inside-west-0-bed",
       fireObjective: "Observer la propagation des fumées de la chambre A vers le séjour et le hall de l’appartement au RDC.",
     })),
@@ -17102,7 +17130,7 @@ Error generating stack: ` +
       carbonMonoxide;
       detectorHistory = new DetectorExerciseHistory();
       constructor(e) {
-        ((this.scenario = normalizeLiftDoorStates(tn(e))),
+        ((this.scenario = normalizeOpeningStates(tn(e))),
           this.scenario.fans.forEach(zn),
           (this.masses = e.building.rooms.map(() => 0)),
           (this.energies = e.building.rooms.map(room=>roomVolume(room)*AIR_DENSITY_KG_M3*1.005*
@@ -17138,7 +17166,7 @@ Error generating stack: ` +
         ((this.energies = this.energies.map(
           (l, a) => l + n * 1.2 * 1.005 * roomVolume(e.building.rooms[a]),
         )),
-          (this.scenario = normalizeLiftDoorStates(tn(e))),
+          (this.scenario = normalizeOpeningStates(tn(e))),
           this.scenario.fans.forEach(zn));
         this.detectorHistory.configure(this.scenario, this.time, index => this.gasReadings(index));
       }
@@ -17758,7 +17786,7 @@ Error generating stack: ` +
       i(e.environment.windMPS, 0, 20, "vitesse du vent"),
       i(e.environment.windAngle, 0, 360, "direction du vent"),
       (e.combustionMode = "oxygen-limited"),
-      normalizeLiftDoorStates(e)
+      normalizeOpeningStates(e)
     );
   }
   var X1 = (t) => JSON.stringify(Ho(JSON.stringify(t)), null, 2);
@@ -18647,7 +18675,7 @@ Error generating stack: ` +
     return label;
   }
   function initialSelection(scenario) {
-    if (scenario.residentialPlan==="ferrajo" && scenario.fires.length===1)
+    if ((scenario.residentialPlan==="ferrajo" || isKitchenExercise(scenario)) && scenario.fires.length===1)
       return {type:"room",id:scenario.fires[0].roomId};
     if(scenario.thermalStudy==="rama") {
       const fire=scenario.fires.find(f=>f.active);
@@ -18659,7 +18687,7 @@ Error generating stack: ` +
   function initialPlanFloor(scenario) {
     if(scenario.thermalStudy==="rama" && scenario.fires.some(f=>f.active))
       return R(scenario.fires.find(f=>f.active));
-    return scenario.residentialPlan && scenario.fires[0]
+    return (scenario.residentialPlan || isKitchenExercise(scenario)) && scenario.fires[0]
       ? R(scenario.fires[0]) : Math.min(...scenario.building.rooms.map(R));
   }
   const MAX_WIND_SPEED = 20;
@@ -21614,8 +21642,18 @@ Error generating stack: ` +
     "housing-true-true": {
       description: "Immeuble de trois niveaux, avec deux appartements par étage et une cage cloisonnée équipée d’un exutoire.",
       prepare: "Repérer la liaison entre le foyer choisi, la cage et l’exutoire en toiture.",
-      objectives: ["Observer la ventilation naturelle, puis activer le ventilateur avec l’exutoire fermé.", "Comparer le débit dans la cage avant et après ouverture de l’exutoire."],
+      objectives: ["Observer la propagation des fumées vers le palier et la cage.", "Comparer les débits avant et après la commande de l’exutoire au R+2."],
       watch: "Une porte fermée peut isoler un niveau même lorsque l’exutoire de la cage est ouvert.",
+      situations: {
+        [kitchenFireSituation]: {
+          objectives: ["Suivre les fumées depuis la cuisine B jusqu’à la cage par le palier du R+1.", "Comparer les débits avant et après l’ouverture de l’exutoire au R+2."],
+          watch: "La porte de la chambre A est fermée au R+1. Vérifier le chemin de l’air au RDC. Sans entrée d’air, le débit de l’exutoire peut rester nul malgré son ouverture.",
+        },
+        [failedVentSituation]: {
+          objectives: ["Suivre la montée des fumées depuis la cuisine B au R+1.", "Commander l’exutoire au R+2 et vérifier son état et son débit dans la coupe."],
+          watch: "Vérifier l’effet de la commande sur les débits et comparer avec la situation B.",
+        },
+      },
     },
     "housing-false-false": {
       description: "Immeuble de trois niveaux, avec deux appartements par étage et une cage d’escalier ouverte entre les niveaux.",
@@ -22678,6 +22716,9 @@ Error generating stack: ` +
         return ((y = requestAnimationFrame(il)), () => cancelAnimationFrame(y));
       }, [u, f]));
     let ef = (y) => {
+        if (y.situation === failedVentSituation && y.building.openings.some(port =>
+          isFailedRoofVent(y, port) && port.fraction > 0))
+          return an("L’exutoire ne fonctionne pas. Il reste fermé.", true);
         for (const fan of y.fans) {
           if (!fan.duct) continue;
           const { error, closedDoor } = ductRoute(y, fan);
@@ -22767,6 +22808,7 @@ Error generating stack: ` +
         setPlanViewRevision(revision => revision + 1);
       },
       openScenario = (scenario, presetId, initial = scenario) => {
+        et("");
         planTarget.current=null;
         setPlanViewRevision(revision => revision + 1);
         setView(readView(scenario.view));

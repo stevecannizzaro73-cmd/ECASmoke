@@ -148,6 +148,14 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Un panache apparaît à la sortie de la manche selon le débit, la concentration de fumée et le vent. L’inspecteur affiche la masse extraite par seconde.
 - La porte et la manche peuvent évacuer de la fumée simultanément. Avec un stop-fumée sur la porte traversée, seule la manche en fonctionnement peut y évacuer la fumée. L’entrée d’air extérieur reste réglable.
 
+## v0.29
+
+### v0.29.0
+
+- Dans le scénario 02, la situation B démarre au R+1 avec un foyer unique dans la cuisine B. La porte de la chambre A est fermée. Les portes de l’appartement B vers le palier et du palier vers la cage sont ouvertes.
+- La nouvelle situation C reprend le même départ. Une tentative d’ouverture de l’exutoire du R+2 signale sa panne. L’exutoire reste fermé et son débit reste nul, y compris après rechargement.
+- Les fiches pédagogiques proposent de comparer les effets de la commande. Le scénario 01 reste inchangé.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

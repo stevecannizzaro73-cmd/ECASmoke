@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright/test');
-const file = process.argv[2] || 'dist/ECASMOKE-v0.28.0.html';
+const file = process.argv[2] || 'dist/ECASMOKE-v0.29.0.html';
 const body = readFileSync(file, 'utf8').replace('  var Is = Pt(He(), 1);', `
   window.testPlan = { catalogue:Yi, floor:R, project:J1, furnish:Z1, zoom:DEFAULT_PLAN_ZOOM,
     planVolumes, roomArea, roomContains, layoutPlanLabels, planLabelCache,
@@ -103,7 +103,7 @@ async function matrix() {
     await page.goto('https://ecasmoke.test/');
     await page.evaluate(()=>document.fonts.ready);
     const results=await page.evaluate(matrix);
-    assert.equal(results.situations,21);
+    assert.equal(results.situations,22);
     assert.ok(results.external>0 && results.markers>0 && results.labels>results.external);
     console.log(results);
     page.setDefaultTimeout(4000);

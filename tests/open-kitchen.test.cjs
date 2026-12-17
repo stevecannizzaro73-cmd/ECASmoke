@@ -48,5 +48,5 @@ test('the kitchen and living room in apartment B share one volume in every housi
       tested++;
     }
   }
-  assert.equal(tested, 8);
+  assert.equal(tested, 9);
 });
