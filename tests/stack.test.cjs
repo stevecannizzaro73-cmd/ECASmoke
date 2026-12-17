@@ -282,11 +282,14 @@ test('RAMA starts on the isolated fire alone and scales both wood yields with ac
   const budget=2*25*17.2*(1-.059);
   close(engine.snapshot().combustion.fires[isolated.id].fuelRemainingMJ,budget);
   const first=engine.step(1);
-  close(first.combustion.fires[isolated.id].powerKW,800);
+  close(first.combustion.fires[isolated.id].powerKW,.04);
+  assert.equal(first.combustion.fires[isolated.id].phase,'Allumage');
   const result=engine.step(299);
   balanced(result);
   const burning=result.combustion.fires[isolated.id], off=result.combustion.fires[south.id];
   assert.ok(burning.powerKW>0 && burning.powerKW<800);
+  assert.equal(burning.phase,'Croissance');
+  assert.ok(burning.powerKW>.04 && burning.powerKW<72);
   const consumedKg=(budget-burning.fuelRemainingMJ)/17.2;
   close(result.emittedG,consumedKg*3.3);
   close(result.co.emittedG,consumedKg*31);
@@ -315,6 +318,7 @@ test('RAMA validates pallet counts and preserves the independent manual settings
     fire.rama.pallets=count;
     assert.throws(()=>load(JSON.stringify(s)),/nombre de palettes/);
   }
+  delete fire.rama.progressive; // Saved v0.25.0 profile
   fire.rama.pallets=1;
   fire.fuelMJ=95;
   fire.smokeGPS=.7;
@@ -345,12 +349,13 @@ test('RAMA locates both sources on the ground floor and balances their heat, smo
   const first=engine.step(1);
   for(const fire of s.fires){
     const f=first.combustion.fires[fire.id];
-    close(f.roomHeatKW,fire.powerKW*.2);
-    close(f.roomSmokeGPS,fire.powerKW*3.3/17200);
-    close(f.coGPS,fire.powerKW*31/17200);
+    close(f.powerKW,.04);
+    close(f.roomHeatKW,f.powerKW*.2);
+    close(f.roomSmokeGPS,f.powerKW*3.3/17200);
+    close(f.coGPS,f.powerKW*31/17200);
   }
-  close(first.massG,(open.powerKW+closed.powerKW)*.1*3.3/17200);
-  close(first.co.massG,(open.powerKW+closed.powerKW)*.1*31/17200);
+  close(first.massG,(.04+.04)*.1*3.3/17200);
+  close(first.co.massG,(.04+.04)*.1*31/17200);
   close(first.exhaustedG,0);
   const result=engine.step(599);
   balanced(result);
@@ -382,7 +387,9 @@ test('RAMA isolation door swings into the north container and transfers stored p
   const opened=engine.step(150);
   balanced(opened);
   assert.ok(opened.rooms[door.b].massG>0 && opened.rooms[door.b].coPPM>0);
-  assert.ok(opened.rooms[door.b].temperatureC>before.rooms[door.b].temperatureC);
+  // Compare at equal times to account for heat loss to the cooler outdoors.
+  const control=new Engine({...s,building:{...s.building,openings:s.building.openings.map(o=>o===door?{...o,fraction:0}:o)}}).step(300);
+  assert.ok(opened.rooms[door.b].temperatureC>control.rooms[door.b].temperatureC);
   close(opened.exhaustedG,0);
   door.fraction=0;
   engine.configure(s);
@@ -424,4 +431,28 @@ test('legacy RAMA exercises retain the user-defined direct discharge into a flue
   assert.equal(smokeOnly.green,false);
   closed.rama.releasePct=101;
   assert.throws(()=>load(JSON.stringify(s)),/fumées/);
+});
+
+test('RAMA progression follows each fire clock, oxygen limits and the remaining reserve',()=>{
+  const s=catalogue.find(p=>p.id==='rama').create();
+  const [south,cell]=s.fires;
+  const engine=new Engine(s);
+  const atPeak=engine.step(1010);
+  assert.equal(atPeak.combustion.fires[cell.id].phase,'Plein développement');
+  assert.ok(atPeak.combustion.fires[cell.id].powerKW<800);
+  south.active=true;
+  engine.configure(s);
+  close(engine.step().combustion.fires[south.id].powerKW,.04);
+  const saved=engine.combustion.burningSeconds.get(cell.id);
+  cell.active=false;
+  engine.configure(s);
+  engine.step(20);
+  close(engine.combustion.burningSeconds.get(cell.id),saved);
+  cell.active=true;
+  engine.configure(s);
+  engine.combustion.fuelUsedKJ.set(cell.id,809260*.95);
+  const late=engine.step();
+  assert.equal(late.combustion.fires[cell.id].phase,'Décroissance');
+  assert.ok(late.combustion.fires[cell.id].powerKW<atPeak.combustion.fires[cell.id].powerKW*.51);
+  balanced(late);
 });

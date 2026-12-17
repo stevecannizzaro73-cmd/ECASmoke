@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.25.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.26.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -58,6 +58,12 @@ Le double contour du foyer isolé représente son isolation. En coupe arrière, 
 5. Pour étudier le foyer ouvert seul, désactive le foyer isolé puis sélectionne le foyer bleu et active son interrupteur. Chaque foyer dispose de sa propre charge, réglée par défaut à deux palettes. Les deux interrupteurs peuvent rester activés pour un exercice simultané.
 
 Le profil **Manuel** permet de retrouver les réglages de réserve, de fumée et de CO du foyer. Le profil **Palette EURO** utilise uniquement les rendements du bois pour la fumée et le CO. **Enregistrer** conserve le choix et le nombre de palettes de chaque foyer. **Charger** préserve les réglages manuels des anciens exercices, y compris la situation B.
+
+### Courbe du foyer sur palettes
+
+Dans les nouveaux exercices RAMA, chaque foyer suit son propre temps de combustion. L’allumage progresse linéairement jusqu’à 1 % de la puissance nominale en 10 s. La croissance suit ensuite le carré du temps divisé par 100 s, jusqu’au plein développement théorique à 100 s. La puissance de référence décroît sous 20 % de réserve, en proportion de la racine carrée de la fraction restante divisée par 0,20. L’oxygène limite la puissance effective pendant les quatre phases.
+
+Ces durées et ce seuil sont des hypothèses pédagogiques. Consulte la puissance effective et la chronologie pour observer l’effet du confinement. L’arrêt suspend la progression sans recharger le foyer. Les exercices enregistrés avant la v0.26 et le profil Manuel conservent la loi précédente.
 
 ### Calcul de la charge de bois
 

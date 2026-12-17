@@ -15039,7 +15039,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.25.0",
+    version: "0.26.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15583,7 +15583,7 @@ Error generating stack: ` +
       " V"+(y+h-inset)+" H"+left+" V"+(centre+gap/2)+" H"+x;
   }
   const ramaSections = { front:.72, rear:.21 };
-  const defaultRamaFire = () => ({heatPct:20, pallets:2});
+  const defaultRamaFire = () => ({heatPct:20, pallets:2, progressive:true});
   const ramaPreset = {
     id:"rama", title:"RAMA · Caissons de formation",
     situations:{
@@ -16760,6 +16760,17 @@ Error generating stack: ` +
     };
   }
 
+  // Exercise profile, not a measured pallet fire. Use active time per fire
+  // so late placement and toggling do not skip the ignition phase.
+  const progressiveFire = fire => usesPallets(fire) && fire.rama.progressive === true;
+  function palletCurve(seconds, fraction) {
+    if (fraction <= 0) return {phase:"Épuisé", factor:0};
+    const growth = seconds < 10 ? seconds / 1000 : Math.min(1, (seconds / 100) ** 2);
+    const decay = Math.sqrt(fraction / .2);
+    if (decay < growth) return {phase:"Décroissance", factor:decay};
+    return {phase:seconds < 10 ? "Allumage" : seconds < 100 ? "Croissance" : "Plein développement", factor:growth};
+  }
+
   function initializeCombustion(rooms) {
     const oxygen = rooms.map((room) => roomVolume(room) * AMBIENT_OXYGEN_KG_M3);
     return {
@@ -16769,6 +16780,7 @@ Error generating stack: ` +
       exhaustedOxygenKg: 0,
       consumedOxygenKg: 0,
       fuelUsedKJ: new Map(),
+      burningSeconds: new Map(),
       lastStep: new Map(),
       upperHeatKJ: rooms.map(() => 0),
     };
@@ -16788,12 +16800,20 @@ Error generating stack: ` +
       if (!fire.active || !activeSeconds || fire.powerKW === 0) continue;
       const room = roomIndices.get(fire.roomId);
       const usedEnergy = state.fuelUsedKJ.get(fire.id) ?? 0;
-      const remainingEnergy = Math.max(0, fuelBudgetKJ(fire) - usedEnergy);
+      const budget = fuelBudgetKJ(fire);
+      const remainingEnergy = Math.max(0, budget - usedEnergy);
+      let factor = 1;
+      if (progressiveFire(fire)) {
+        const elapsed = state.burningSeconds.get(fire.id) ?? 0;
+        factor = palletCurve(elapsed + activeSeconds/2, remainingEnergy/budget).factor;
+        if (remainingEnergy > 0 && oxygenRatios[room] > 0)
+          state.burningSeconds.set(fire.id,elapsed + activeSeconds);
+      }
       const oxygenRatio = oxygenRatios[room];
       // Illustrative response with no universal extinction threshold.
       const requestedEnergy = Math.min(
         remainingEnergy,
-        fire.powerKW * activeSeconds * oxygenRatio ** 2,
+        fire.powerKW * activeSeconds * factor * oxygenRatio ** 2,
       );
       oxygenDemand[room] += requestedEnergy / HEAT_KJ_PER_KG_OXYGEN;
       requests.push({ fire, room, oxygenRatio, usedEnergy, requestedEnergy });
@@ -16990,6 +17010,7 @@ Error generating stack: ` +
         for (const id of this.combustion.fuelUsedKJ.keys()) {
           if (!fireIds.has(id)) {
             this.combustion.fuelUsedKJ.delete(id);
+            this.combustion.burningSeconds.delete(id);
             this.combustion.lastStep.delete(id);
           }
         }
@@ -17174,6 +17195,10 @@ Error generating stack: ` +
                 roomHeatKW: (last?.roomHeatKJ ?? 0) / SIMULATION_STEP_SECONDS,
                 roomSmokeGPS: (last?.roomSmokeG ?? 0) / SIMULATION_STEP_SECONDS,
                 fuelRemainingMJ: remainingKJ / 1000,
+                ...(progressiveFire(fire) ? {
+                  phase: !fire.active ? "Éteint" : this.time < fire.delay || !this.ticks ? "En attente"
+                    : palletCurve(combustion.burningSeconds.get(fire.id) ?? 0, remainingKJ / initialKJ).phase,
+                } : {}),
                 ...(usesPallets(fire) ? {
                   fuelInitialMJ: initialKJ / 1000,
                   fuelRemainingPct: 100 * (remainingKJ / initialKJ),
@@ -17524,6 +17549,7 @@ Error generating stack: ` +
       l(fire.rama,"réglages du foyer RAMA");
       if(e.thermalStudy!=="rama")n("type de foyer RAMA");
       i(fire.rama.heatPct,0,100,"part de chaleur transmise");
+      if(fire.rama.progressive!==undefined && typeof fire.rama.progressive!=="boolean")n("courbe du foyer RAMA");
       if(fire.rama.manual!==undefined && typeof fire.rama.manual!=="boolean")n("mode du foyer RAMA");
       if(fire.rama.pallets!==undefined) {
         i(fire.rama.pallets,1,maxPallets,"nombre de palettes");
@@ -21099,6 +21125,8 @@ Error generating stack: ` +
         el("button",{type:"button","aria-label":"Ajouter une palette",disabled:count>=maxPallets,
           onClick:()=>edit({pallets:count+1})},"+")),
       wood && el("div",{className:"pallet-data"},
+        reading?.phase && el("div",null,"Phase théorique",el("b",null,reading.phase)),
+        reading?.phase && el("div",null,"Puissance effective",el("b",null,yt(reading.powerKW,1)+" kW")),
         el("div",null,"Énergie théorique",el("b",null,yt(load.theoreticalMJ)+" MJ")),
         el("div",null,"Réserve initiale",el("b",null,yt(load.usableMJ,1)+" MJ")),
         el("div",null,"Combustible restant",el("b",null,yt(remaining,1)+" %")),
@@ -24666,7 +24694,7 @@ Error generating stack: ` +
                                     children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
                                   }),
                                   expertMode && (0, d.jsx)("p", {
-                                    children: "Le profil Palette EURO extrapole les essais NIST/NRC sur des palettes de pin de 16 kg à des palettes de 25 kg. Il retient 5,9 % de résidus et, par kg consommé, 17,2 MJ, 3,3 g de suies et 31 g de CO. Ces rendements fixes ne reproduisent pas les variations liées au confinement. Les valeurs ne sont pas calibrées au RAMA.",
+                                    children: "Pour les nouveaux foyers RAMA sur palettes, la puissance de référence passe de 0 à 1 % en 10 s puis suit une croissance quadratique jusqu’à 100 s. Elle décroît en fin de réserve. L’oxygène peut limiter la puissance à chaque phase. Le profil Palette EURO extrapole les essais NIST/NRC sur des palettes de pin de 16 kg à des palettes de 25 kg. Il retient 5,9 % de résidus et, par kg consommé, 17,2 MJ, 3,3 g de suies et 31 g de CO. Ces rendements fixes ne reproduisent pas les variations liées au confinement. Les valeurs ne sont pas calibrées au RAMA.",
                                   }),
                                   expertMode && (0, d.jsx)("p", {
                                     children:

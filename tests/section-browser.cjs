@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.25.0.html';
-const captures='docs/captures/v0.25.0';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.26.0.html';
+const captures='docs/captures/v0.26.0';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -332,8 +332,8 @@ const captures='docs/captures/v0.25.0';
     await node('.play-button').click();
     await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
     await node('.play-button').click();
-    assert.doesNotMatch(await node('.rama-readings button').last().innerText(),/0,000 g\/s/);
-    assert.doesNotMatch(await node('.rama-readings button').first().innerText(),/0,000 g\/s/);
+    assert.match(await node('.rama-readings button').last().innerText(),/Activé/);
+    assert.match(await node('.rama-readings button').first().innerText(),/Activé/);
     await p.setViewportSize({width:1680,height:1000});
     await node('.right-panel .inspector-content').evaluate(panel=>panel.scrollTo(0,0));
     await green.click();

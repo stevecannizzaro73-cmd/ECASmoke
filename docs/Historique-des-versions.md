@@ -117,6 +117,13 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - La fumée et le CO dépendent de la quantité de bois consommée. La puissance est limitée par l’oxygène et la réserve. L’aide et le mode d’emploi précisent les hypothèses et les limites de cette extrapolation des essais NIST/NRC.
 - Le mode Manuel et les anciens exercices enregistrés conservent leurs réglages. Les calculs des scénarios Standard restent inchangés.
 
+## v0.26
+
+### v0.26.0
+
+- Les nouveaux foyers sur palettes du RAMA suivent quatre phases de combustion. L’inspecteur distingue la phase théorique et la puissance effective limitée par la réserve et l’oxygène. La consommation réelle détermine la chaleur, les particules et le CO.
+- Les exercices plus anciens restent compatibles. Le mode Standard conserve ses calculs.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
