@@ -184,6 +184,12 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 
 - Scénario 02, situation C au R+1. Le foyer se trouve sur le canapé du séjour A. La porte du hall A vers le palier est ouverte, celle de l’appartement B est fermée. La panne de l’exutoire est conservée.
 
+## v0.32.0
+
+- Le mode **Exercice Flux et fumée** reprend les 16 situations du mode Standard. Le moteur calcule les cinq premières minutes puis se met en pause à 05:00. Les modes Standard et Expert gardent leur départ à 00:00.
+- Une frise de 15 minutes sous la légende s’allonge automatiquement par tranches de 5 minutes. Elle permet de revenir sur les instants simulés dans les trois modes. Reprendre ou intervenir depuis un instant passé remplace la suite.
+- La jauge tient compte de la durée de combustion simulée lors de la préparation et des retours en arrière.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

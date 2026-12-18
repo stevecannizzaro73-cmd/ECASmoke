@@ -7,11 +7,11 @@ const source = join(__dirname, '../src');
 const app = readFileSync(join(source, 'app.js'), 'utf8');
 const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
-const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise,
+const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise, restoreTick, checkpoint, railDuration,
   compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle, smokeGaugeState } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
-  'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,'+
-  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState};})();');
+  'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,restoreTick,checkpoint,railDuration,'+
+  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState};})();', {structuredClone});
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -644,4 +644,30 @@ test('fans require manual activation in every preset, demonstration and imported
     assert.equal(restored.fans[0].speed,manual.speed);
   }
   assert.ok(count>=4);
+});
+
+test('the time rail restores physical state and only actions through the requested tick',()=>{
+  const start=demo('winter'), engine=new Engine(start), log={initial:start,actions:[]};
+  const points=[];
+  for(const tick of [10,100,123,137]){
+    engine.step(tick-engine.ticks);
+    if(tick===100)points.push(checkpoint(engine,log));
+    const before=engine.scenario, next=structuredClone(before);
+    if(tick===10)next.fires.push(createFire(next,{x:6,y:4},'stair-0',0));
+    if(tick===100)next.environment.windMPS=1;
+    if(tick===123)next.building.openings.at(-1).fraction=.35;
+    if(tick===137)next.fires=[];
+    engine.configure(next);
+    recordExercise(log,tick,before,engine.scenario);
+  }
+  for(const tick of [0,9,10,99,100,122,123,136,137,152]){
+    const fromStart=restoreTick(log,[],tick), fromPoint=restoreTick(log,points,tick);
+    assert.equal(fromPoint.scenario.fires.length,Number(tick>=10 && tick<137));
+    assert.deepEqual(JSON.stringify(fromPoint.snapshot()),JSON.stringify(fromStart.snapshot()));
+  }
+  assert.equal(points[0].state.ticks,100);
+});
+
+test('the rail starts at fifteen minutes and grows in five-minute intervals',()=>{
+  assert.deepEqual([0,300,900,900.1,1200,1200.1].map(railDuration),[900,900,900,1200,1200,1500]);
 });

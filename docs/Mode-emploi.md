@@ -2,11 +2,23 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.31.2.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.32.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+
+## Utiliser la frise sous le plan
+
+En **Exercice Flux et fumée**, choisis une situation et laisse le calcul se terminer. Le simulateur avance de 00:00 à **05:00** par pas de 0,1 s puis se met en pause. Le temps de préparation dépend du bâtiment et de l’ordinateur. Clique sur **Reprendre** pour intervenir. En Standard et en Expert, le départ reste à **00:00**.
+
+La quantité de fumée, la température, le CO, l’oxygène et la réserve de combustible évoluent pendant les cinq minutes. Une situation sans foyer reste sans fumée. Un foyer peut déjà avoir épuisé sa réserve. Les ventilateurs restent arrêtés jusqu’à leur mise en marche manuelle.
+
+Dans les trois modes, déplace le curseur entre la légende et les commandes pour revoir un instant déjà simulé. Relâche-le pour afficher le plan, la coupe et les mesures à cet instant. Les flèches du clavier permettent un réglage fin. La frise couvre **00:00 à 15:00**. À 05:00, le curseur se trouve au tiers du parcours. Quand le temps dépasse 15 minutes, la frise s’allonge par tranches de 5 minutes. Le curseur s’arrête au dernier instant calculé.
+
+Tu peux revenir à droite pour retrouver le dernier instant. **Reprendre** ou modifier la situation depuis un instant antérieur remplace la suite de l’exercice. Pour consulter uniquement les valeurs sans changer la simulation, utilise la chronologie dans l’inspecteur.
+
+La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l’arrêt. En mode Exercice, les cinq premières minutes sont recalculées avec ces réglages. Utilise **Restaurer le départ** pour retrouver la configuration de départ.
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 17 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 17 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercice Flux et fumée** reprend ces six scénarios et leurs seize situations. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
@@ -34,14 +46,14 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 
 Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées sauf celle du palier vers la cage au RDC du scénario 02. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
 
-Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation B](captures/v0.31.2/02-cuisine.png) et sur le [canapé du séjour A en situation C](captures/v0.31.2/02-canape.png). En B, la porte de l’appartement B vers le palier est ouverte et celle de A est fermée. En C, la porte du hall A vers le palier est ouverte et celle de B est fermée. Dans les deux situations, la porte de la chambre A reste fermée et celle du palier vers la cage est ouverte au R+1. Le ventilateur reste à l’arrêt au RDC.
+Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation B](captures/v0.32.0/02-cuisine.png) et sur le [canapé du séjour A en situation C](captures/v0.32.0/02-canape.png). En B, la porte de l’appartement B vers le palier est ouverte et celle de A est fermée. En C, la porte du hall A vers le palier est ouverte et celle de B est fermée. Dans les deux situations, la porte de la chambre A reste fermée et celle du palier vers la cage est ouverte au R+1. Le ventilateur reste à l’arrêt au RDC.
 
 Pour comparer les deux situations, ouvre dans chaque essai la porte d’entrée de l’immeuble au **RDC** pour permettre un apport d’air vers la cage. Lance la simulation et commande l’exutoire du **R+2** au même instant dans chaque essai. Sans entrée d’air, un exutoire ouvert peut avoir un débit nul dans ce modèle.
 
 - En **B**, l’exutoire s’ouvre. Observe son débit et la concentration de fumée dans la cage.
 - En **C**, la commande affiche « L’exutoire ne fonctionne pas. Il reste fermé. » Son débit reste nul. La simulation continue.
 
-Dans le **scénario 03**, la [situation C](captures/v0.31.2/03-local.png) démarre avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
+Dans le **scénario 03**, la [situation C](captures/v0.32.0/03-local.png) démarre avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
 
 Dans le **scénario 04**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux dans la coupe.
 
@@ -49,8 +61,8 @@ Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilat
 
 | Situation | Foyer unique | Seule porte ouverte |
 |---|---|---|
-| [B](captures/v0.31.2/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
-| [C](captures/v0.31.2/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
+| [B](captures/v0.32.0/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
+| [C](captures/v0.32.0/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
 
@@ -176,8 +188,8 @@ Pour supprimer une manche, passe en sélection avec **S** et clique sur son trac
 
 ## Sauvegarder et comparer
 
-- **Mémoriser le départ** conserve les réglages de l’exercice. **Restaurer le départ** les recharge et remet le temps et les fumées à zéro.
-- **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, le mode, la coupe et les calques sont conservés. Le temps, les fumées et le journal des actions repartent de zéro.
+- **Mémoriser le départ** conserve les réglages de l’exercice. **Restaurer le départ** les recharge au temps de départ du mode choisi.
+- **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, le mode, la coupe et les calques sont conservés. Le journal des actions et les états de la frise ne sont pas enregistrés. Le mode Exercice recalcule les cinq minutes à chaque chargement.
 - Dans **Effet de cheminée**, clique sur **Comparer l’effet de cheminée**. L’exercice se met en pause. Les deux relectures reprennent les mêmes changements aux mêmes instants. Au départ, le tableau présente une projection à 30 s sans nouvelle action. Compare pressions, débits, fumées, températures, retour du CO sous 20 ppm et retour au vert de la jauge. Les repères sont pédagogiques et ne suffisent jamais pour autoriser une réintégration.
 
 Les valeurs simulées servent à la formation et au débriefing. L’onglet **Aide → Limites du modèle** réunit l’avertissement pédagogique, les hypothèses du moteur et ses limites. Une décision de réintégration réelle repose sur les contrôles effectués sur place.

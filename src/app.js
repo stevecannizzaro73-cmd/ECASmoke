@@ -15048,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.31.2",
+    version: "0.32.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -17314,6 +17314,9 @@ Error generating stack: ` +
             combustion.upperHeatKJ[C] = mixedHeat + (upperHeat - mixedHeat) * layerMixing;
           }
         }
+        // Measure continuous combustion in simulated time, including fast-forward and replay.
+        const active = Array.from(combustion.lastStep.values()).some(step=>step.roomSmokeG>0 && step.roomHeatKJ>0);
+        this.burningSince=active ? this.burningSince ?? this.time : null;
         this.ticks++;
         this.detectorHistory.sample(this.time, index => this.gasReadings(index));
       }
@@ -17331,6 +17334,7 @@ Error generating stack: ` +
         const coMassG = co.masses.reduce((total, mass) => total + mass, 0);
         return {
           time: this.time,
+          burningSince: this.burningSince,
           rooms: Object.fromEntries(
             e.building.rooms.map((i, u) => [
               i.id,
@@ -17820,6 +17824,7 @@ Error generating stack: ` +
     e.environment.indoorC ??= Li(e.environment.temperatureC, 0, 40);
     e.environment.stack ??= true;
     e.environment.discharge ??= 0.62;
+    if (e.exerciseStart !== true || e.thermalStudy) delete e.exerciseStart;
     e.view = readView(e.view);
     return (
       i(e.environment.indoorC, 0, 40, "température intérieure initiale"),
@@ -18994,11 +18999,7 @@ Error generating stack: ` +
 
   function PlanSmokeGauge({ snapshot, fires, compact }) {
     const gradientId = (0, Wt.useId)();
-    const [burningSince, setBurningSince] = (0, Wt.useState)(null);
-    const { fire, green, needleMassG, clearance } = smokeGaugeState(fires, snapshot, burningSince ?? snapshot.time);
-    if (fire.active !== (burningSince !== null)) {
-      setBurningSince(fire.active ? snapshot.time : null);
-    }
+    const { fire, green, needleMassG, clearance } = smokeGaugeState(fires, snapshot, snapshot.burningSince ?? snapshot.time);
     const tip = smokeGaugePoint(needleMassG, 39);
     const greenEnd = (smokeGaugePoint(SMOKE_GAUGE_GREEN_GRAMS, 50).x - 22) / 100;
     const warning = (smokeGaugePoint(SMOKE_GAUGE_WARNING_GRAMS, 50).x - 22) / 100;
@@ -22726,11 +22727,77 @@ Error generating stack: ` +
   const shortcuts = Object.fromEntries(planTools.map(([tool,,, key]) => [key.toLowerCase(), tool]));
   shortcuts.h = "pan";
 
+  const EXERCISE_TICKS = Math.round(300 / SIMULATION_STEP_SECONDS);
+  // Keep physical state, including the detector Maps. Geometry is immutable between configurations.
+  function checkpoint(engine,log) {
+    const {scenario,...state}=engine;
+    return {scenario,state:structuredClone(state),next:log.actions.length};
+  }
+  function restoreTick(log,points,tick) {
+    const point=points.slice().reverse().find(p=>p.state.ticks<=tick);
+    const engine=new ji(point?.scenario ?? log.initial);
+    if(point) {
+      Object.assign(engine,structuredClone(point.state));
+      Object.setPrototypeOf(engine.detectorHistory,DetectorExerciseHistory.prototype);
+    }
+    let next=point?.next ?? 0;
+    for (;;) {
+      while (log.actions[next]?.tick===engine.ticks) {
+        const {changes,openings}=log.actions[next++];
+        const scenario=tn(engine.scenario);
+        Object.assign(scenario,changes);
+        for (const [index,fraction,smokeStop,leakageArea] of openings)
+          Object.assign(scenario.building.openings[index],{fraction,smokeStop,leakageArea});
+        engine.configure(scenario);
+      }
+      if(engine.ticks===tick)return engine;
+      engine.advance();
+    }
+  }
+  function advanceRecorded(engine,log,points) {
+    engine.advance();
+    if(engine.ticks%100===0 && typeof structuredClone==="function") {
+      points.push(checkpoint(engine,log));
+      // Beyond 20 minutes retain one checkpoint per minute for older seeks.
+      const expired=engine.ticks-12000;
+      if(expired>0 && expired%600!==0) {
+        const index=points.findIndex(p=>p.state.ticks===expired);
+        if(index>=0)points.splice(index,1);
+      }
+    }
+  }
+  function railDuration(end) {
+    return Math.max(900,Math.ceil(end/300)*300);
+  }
+  function TimeRail({time,end,seek,busy,pause}) {
+    const [preview,setPreview]=tt.useState(null);
+    const current=preview ?? time;
+    const limit=railDuration(end);
+    const commit=()=>{
+      if(preview!==null)seek(preview);
+      setPreview(null);
+    };
+    return el("div",{className:"time-rail"},
+      el("span",null,"00:00"),
+      el("input",{type:"range",min:0,max:limit,step:0.1,value:current,
+        style:{"--position":100*current/limit+"%","--available":100*end/limit+"%","--interval":100*300/limit+"%"},
+        disabled:busy || end===0,"aria-label":"Frise du temps simulé","aria-valuetext":Bo(current),
+        title:"Glisser pour revenir à un instant de la simulation",
+        onPointerDown:event=>{pause();event.currentTarget.setPointerCapture(event.pointerId);},
+        onChange:event=>setPreview(Math.min(end,+event.target.value)),
+        onPointerUp:commit,onKeyUp:commit,onBlur:commit,onPointerCancel:()=>setPreview(null)}),
+      el("span",null,Bo(limit)),
+      preview!==null && el("output",{style:{left:(5+90*current/limit)+"%"}},Bo(current)));
+  }
+
   function P1() {
     let [t, e] = (0, tt.useState)(Fb),
       n = (0, tt.useRef)(null);
     n.current || (n.current = new ji(t));
     let l = (0, tt.useRef)(tn(t)),
+      checkpoints = tt.useRef([]),
+      future = tt.useRef(null),
+      [preparing,prepare] = tt.useState(t.exerciseStart ? 0 : null),
       modeSessions = (0, tt.useRef)({}),
       exerciseLog = tt.useRef({initial:t,actions:[]}),
       [comparison,setComparison] = tt.useState(null),
@@ -22771,7 +22838,35 @@ Error generating stack: ` +
       [trackedRoomId, setTrackedRoomId] = (0, tt.useState)(null),
       Yo = (0, tt.useRef)(null),
       tf = (0, tt.useRef)(null),
+      branch = () => {
+        if (!future.current) return;
+        const tick=n.current.ticks;
+        future.current=null;
+        checkpoints.current=checkpoints.current.filter(p=>p.state.ticks<=tick);
+        exerciseLog.current.actions=exerciseLog.current.actions.filter(action=>action.tick<=tick);
+      },
+      seek = time => {
+        o(false);
+        const tick=Math.round(time/SIMULATION_STEP_SECONDS);
+        future.current ??= {end:n.current.time,history:timelineHistory,curve:qe};
+        const {history,curve}=future.current;
+        const engine=restoreTick(exerciseLog.current,checkpoints.current,tick);
+        n.current=engine;
+        e(tn(engine.scenario));
+        i(engine.snapshot());
+        if(m.type!=="room" && m.type!=="opening")
+          g({type:"room",id:displayedPlan.building.rooms[0].id});
+        s("select");
+        const samples=curve.filter(frame=>frame.time<=engine.time);
+        Ps(samples.length ? samples : [{time:engine.time,c:Math.max(...engine.masses.map((mass,index)=>1000*mass/roomVolume(engine.scenario.building.rooms[index])))}]);
+        const frames=history.frames.filter(frame=>frame.time<=engine.time);
+        setTimelineHistory(old=>({revision:old.revision+1,
+          frames:frames.length ? frames : [timelineFrame(engine.scenario,engine.snapshot())],
+          actions:history.actions.filter(action=>action.time<=engine.time)}));
+      },
       togglePlayback = () => {
+        if(preparing!==null)return;
+        if(!u)branch();
         if (u) i(n.current.snapshot());
         else if (!alarmSound.muted) alarmSound.prepare();
         o(running => !running);
@@ -22779,6 +22874,36 @@ Error generating stack: ` +
       an = (y, M = !1) => {
         (et(y), nh(M));
       };
+    const busy=preparing!==null;
+    tt.useEffect(()=>{
+      if(!busy)return;
+      const engine=n.current;
+      const frames=[timelineFrame(engine.scenario,engine.snapshot())],curve=[{time:0,c:0}];
+      let timer;
+      function batch(){
+        if(engine!==n.current)return;
+        const until=performance.now()+24;
+        do {
+          advanceRecorded(engine,exerciseLog.current,checkpoints.current);
+          if(engine.ticks%10===0){
+            const frame=timelineFrame(engine.scenario,engine.snapshot());
+            frames.push(frame);
+            curve.push({time:frame.time,c:Math.max(...Object.values(frame.rooms).map(room=>room.smoke))});
+          }
+        } while(engine.ticks<EXERCISE_TICKS && performance.now()<until);
+        if(engine.ticks<EXERCISE_TICKS){
+          prepare(engine.time);
+          timer=setTimeout(batch,0);
+          return;
+        }
+        i(engine.snapshot());
+        Ps(curve);
+        setTimelineHistory(old=>({revision:old.revision+1,frames,actions:[]}));
+        prepare(null);
+      }
+      timer=setTimeout(batch,0);
+      return ()=>clearTimeout(timer);
+    },[busy,planViewRevision]);
     const alarmSound = useDetectorAlarmSound(u ? highestDetectorAlarm(t, a) : undefined);
     ((0, tt.useEffect)(() => {
       if (!L) return;
@@ -22794,7 +22919,7 @@ Error generating stack: ` +
           il = (En) => {
             ((H += Math.min(0.25, (En - M) / 1e3) * f), (M = En));
             let Go = Math.floor((H + 1e-10) / 0.1);
-            for (let index=0; index<Go; index++) n.current.advance();
+            for (let index=0; index<Go; index++) advanceRecorded(n.current,exerciseLog.current,checkpoints.current);
             H -= Go * SIMULATION_STEP_SECONDS;
             if (En - xt > 100) {
               let Zi = n.current.snapshot();
@@ -22839,6 +22964,7 @@ Error generating stack: ` +
           if (error) return an(error, true);
         }
         if (It) et("");
+        branch();
         const previous = n.current.scenario;
         n.current.configure(y);
         recordExercise(exerciseLog.current,n.current.ticks,previous,n.current.scenario);
@@ -22861,6 +22987,9 @@ Error generating stack: ` +
       Xi = (y = t) => {
         o(!1);
         n.current = new ji(y);
+        checkpoints.current=[];
+        future.current=null;
+        prepare(y.exerciseStart ? 0 : null);
         exerciseLog.current = {initial:tn(y),actions:[]};
         const snapshot = n.current.snapshot();
         e(tn(y));
@@ -22875,7 +23004,7 @@ Error generating stack: ` +
       Qt = t.fires.find((y) => y.id === m.id) ?? t.fires[0] ?? Bi().fires[0],
       fireCoSource = t.coModel?.sources.find(source => source.fireId === Qt.id),
       expertMode = Boolean(t.thermalStudy),
-      currentMode = expertMode ? "expert" : "standard",
+      currentMode = expertMode ? "expert" : t.exerciseStart ? "exercise" : "standard",
       visiblePresets = presetsForMode(currentMode),
       startingPreset = startingPresetFor(t),
       parkingSection = startingPreset?.id.startsWith("parking-") ?? false,
@@ -22919,7 +23048,11 @@ Error generating stack: ` +
         setView(readView());
         setPlanViewRevision(revision => revision + 1);
       },
-      openScenario = (scenario, presetId, initial = scenario) => {
+      openScenario = (scenario, presetId, initial = scenario, mode = currentMode) => {
+        if (mode === "exercise" && !scenario.thermalStudy) {
+          scenario = {...scenario,exerciseStart:true};
+          initial = {...initial,exerciseStart:true};
+        }
         et("");
         planTarget.current=null;
         setPlanViewRevision(revision => revision + 1);
@@ -22943,9 +23076,12 @@ Error generating stack: ` +
       changeMode = (mode) => {
         rememberMode();
         const saved = modeSessions.current[mode];
-        if (saved) openScenario(saved.scenario, saved.presetId, saved.initial);
-        else lf(presetsForMode(mode)[0].id);
-        an("Mode changé. Simulation remise à zéro.");
+        if (saved) openScenario(saved.scenario, saved.presetId, saved.initial, mode);
+        else {
+          const preset = presetsForMode(mode)[0];
+          openScenario(preset.create(),preset.id,undefined,mode);
+        }
+        if (mode !== "exercise") an("Mode changé. Simulation remise à zéro.");
       },
       removeSelectedEquipment = () => {
         if (m.type === "duct" && W.id === m.id && W.duct) {
@@ -23009,11 +23145,12 @@ Error generating stack: ` +
         try {
           if (y.size > 1e6) throw new Error("Le fichier dépasse 1 Mo.");
           const scenario = loadScenarioForLibrary(await y.text());
-          if (Boolean(scenario.thermalStudy) !== expertMode) rememberMode();
+          const mode = scenario.thermalStudy ? "expert" : scenario.exerciseStart ? "exercise" : "standard";
+          if (mode !== currentMode) rememberMode();
           const id = startingPresetFor(scenario)?.id;
           const presetId = scenario.residentialPlan || hiddenPresets.has(id) ? "" : id ?? "";
-          openScenario(scenario, presetId);
-          an("Scénario chargé. Temps et fumées remis à zéro, ventilateurs à l’arrêt.");
+          openScenario(scenario, presetId,undefined,mode);
+          if (!scenario.exerciseStart) an("Scénario chargé. Temps et fumées remis à zéro, ventilateurs à l’arrêt.");
         } catch (M) {
           an(M.message, !0);
         }
@@ -23068,7 +23205,7 @@ Error generating stack: ` +
       };
     (0, tt.useEffect)(() => {
       const handleShortcuts = (event) => {
-        if (event.defaultPrevented || event.isComposing || comparison) return;
+        if (event.defaultPrevented || event.isComposing || busy || comparison) return;
         if (event.key === "Escape") {
           q(null);
           s("select");
@@ -23100,7 +23237,7 @@ Error generating stack: ` +
       };
       window.addEventListener("keydown", handleShortcuts);
       return () => window.removeEventListener("keydown", handleShortcuts);
-    }, [t, m, S, r, U, u, alarmSound.muted, comparison]);
+    }, [t, m, S, r, U, u, alarmSound.muted, comparison,busy]);
     const selectedRoomId = (m.type === "room" && Be?.id) || (m.type === "fire" && Qt.roomId) ||
       (selectedDetector && jt(t, selectedDetector.position, R(selectedDetector))?.id);
     (0, tt.useEffect)(() => {
@@ -23121,6 +23258,9 @@ Error generating stack: ` +
     return (0, d.jsxs)("div", {
       className: "app-shell",
       children: [
+        busy && el("div",{className:"exercise-preparing",role:"status"},
+          el("div",null,"Préparation de l’exercice · "+Bo(preparing)+" / 05:00",
+            el("progress",{value:preparing,max:300}))),
         (0, d.jsxs)("header", {
           className: "app-header",
           children: [
@@ -23243,6 +23383,7 @@ Error generating stack: ` +
         }),
         (0, d.jsxs)("div", {
           className: "workspace",
+          inert: busy,
           children: [
             (0, d.jsxs)("aside", {
               id: "left-panel",
@@ -23270,6 +23411,10 @@ Error generating stack: ` +
                             (0, d.jsx)("option", {
                               value: "standard",
                               children: "Standard · Flux et fumées",
+                            }),
+                            (0, d.jsx)("option", {
+                              value: "exercise",
+                              children: "Exercice Flux et fumée",
                             }),
                             (0, d.jsx)("option", {
                               value: "expert",
@@ -23754,6 +23899,8 @@ Error generating stack: ` +
                     el(PlanRoomKey,{plan:displayedPlan,snapshot:a,selected:m,onSelect:id=>g({type:"room",id}),onHover}),
                   ],
                 }),
+                el(TimeRail,{key:timelineHistory.revision,time:a.time,busy,pause:()=>{if(u)togglePlayback();},
+                  end:future.current?.end ?? a.time,seek}),
                 (0, d.jsxs)("div", {
                   className: "simulation-controls",
                   children: [
@@ -23775,7 +23922,7 @@ Error generating stack: ` +
                           className: "reset-button",
                           "aria-label": "Réinitialiser le temps et les fumées",
                           title:
-                            "Remettre le temps et les fumées à zéro et arrêter les ventilateurs",
+                            t.exerciseStart ? "Recalculer les cinq premières minutes avec les réglages actuels, ventilateurs arrêtés" : "Remettre le temps et les fumées à zéro et arrêter les ventilateurs",
                           onClick: () => Xi(withFansOff(t)),
                           children: (0, d.jsx)(G, { name: "reset", size: 19 }),
                         }),
