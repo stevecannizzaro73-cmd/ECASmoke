@@ -190,6 +190,10 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Une frise de 15 minutes sous la légende s’allonge automatiquement par tranches de 5 minutes. Elle permet de revenir sur les instants simulés dans les trois modes. Reprendre ou intervenir depuis un instant passé remplace la suite.
 - La jauge tient compte de la durée de combustion simulée lors de la préparation et des retours en arrière.
 
+## v0.32.1
+
+- Le menu des modes affiche désormais « Exercices · Flux et fumée ». Le départ reste en pause à 05:00.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

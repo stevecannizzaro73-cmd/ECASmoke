@@ -2,11 +2,11 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.32.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.32.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
-En **Exercice Flux et fumée**, choisis une situation et laisse le calcul se terminer. Le simulateur avance de 00:00 à **05:00** par pas de 0,1 s puis se met en pause. Le temps de préparation dépend du bâtiment et de l’ordinateur. Clique sur **Reprendre** pour intervenir. En Standard et en Expert, le départ reste à **00:00**.
+En **Exercices · Flux et fumée**, choisis une situation et laisse le calcul se terminer. Le simulateur avance de 00:00 à **05:00** par pas de 0,1 s puis se met en pause. Le temps de préparation dépend du bâtiment et de l’ordinateur. Clique sur **Reprendre** pour intervenir. En Standard et en Expert, le départ reste à **00:00**.
 
 La quantité de fumée, la température, le CO, l’oxygène et la réserve de combustible évoluent pendant les cinq minutes. Une situation sans foyer reste sans fumée. Un foyer peut déjà avoir épuisé sa réserve. Les ventilateurs restent arrêtés jusqu’à leur mise en marche manuelle.
 
@@ -14,11 +14,11 @@ Dans les trois modes, déplace le curseur entre la légende et les commandes pou
 
 Tu peux revenir à droite pour retrouver le dernier instant. **Reprendre** ou modifier la situation depuis un instant antérieur remplace la suite de l’exercice. Pour consulter uniquement les valeurs sans changer la simulation, utilise la chronologie dans l’inspecteur.
 
-La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l’arrêt. En mode Exercice, les cinq premières minutes sont recalculées avec ces réglages. Utilise **Restaurer le départ** pour retrouver la configuration de départ.
+La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l’arrêt. En mode Exercices, les cinq premières minutes sont recalculées avec ces réglages. Utilise **Restaurer le départ** pour retrouver la configuration de départ.
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 17 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercice Flux et fumée** reprend ces six scénarios et leurs seize situations. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 17 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercices · Flux et fumée** reprend ces six scénarios et leurs seize situations. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
@@ -189,7 +189,7 @@ Pour supprimer une manche, passe en sélection avec **S** et clique sur son trac
 ## Sauvegarder et comparer
 
 - **Mémoriser le départ** conserve les réglages de l’exercice. **Restaurer le départ** les recharge au temps de départ du mode choisi.
-- **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, le mode, la coupe et les calques sont conservés. Le journal des actions et les états de la frise ne sont pas enregistrés. Le mode Exercice recalcule les cinq minutes à chaque chargement.
+- **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, le mode, la coupe et les calques sont conservés. Le journal des actions et les états de la frise ne sont pas enregistrés. Le mode Exercices recalcule les cinq minutes à chaque chargement.
 - Dans **Effet de cheminée**, clique sur **Comparer l’effet de cheminée**. L’exercice se met en pause. Les deux relectures reprennent les mêmes changements aux mêmes instants. Au départ, le tableau présente une projection à 30 s sans nouvelle action. Compare pressions, débits, fumées, températures, retour du CO sous 20 ppm et retour au vert de la jauge. Les repères sont pédagogiques et ne suffisent jamais pour autoriser une réintégration.
 
 Les valeurs simulées servent à la formation et au débriefing. L’onglet **Aide → Limites du modèle** réunit l’avertissement pédagogique, les hypothèses du moteur et ses limites. Une décision de réintégration réelle repose sur les contrôles effectués sur place.

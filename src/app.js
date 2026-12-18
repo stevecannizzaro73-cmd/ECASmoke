@@ -15048,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.32.0",
+    version: "0.32.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -23414,7 +23414,7 @@ Error generating stack: ` +
                             }),
                             (0, d.jsx)("option", {
                               value: "exercise",
-                              children: "Exercice Flux et fumée",
+                              children: "Exercices · Flux et fumée",
                             }),
                             (0, d.jsx)("option", {
                               value: "expert",
