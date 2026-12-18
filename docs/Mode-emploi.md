@@ -2,13 +2,13 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.32.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.32.2.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
 En **Exercices · Flux et fumée**, choisis une situation et laisse le calcul se terminer. Le simulateur avance de 00:00 à **05:00** par pas de 0,1 s puis se met en pause. Le temps de préparation dépend du bâtiment et de l’ordinateur. Clique sur **Reprendre** pour intervenir. En Standard et en Expert, le départ reste à **00:00**.
 
-La quantité de fumée, la température, le CO, l’oxygène et la réserve de combustible évoluent pendant les cinq minutes. Une situation sans foyer reste sans fumée. Un foyer peut déjà avoir épuisé sa réserve. Les ventilateurs restent arrêtés jusqu’à leur mise en marche manuelle.
+La quantité de fumée, la température, le CO, l’oxygène et la réserve de combustible évoluent pendant les cinq minutes. Un foyer peut déjà avoir épuisé sa réserve. Les ventilateurs restent arrêtés jusqu’à leur mise en marche manuelle.
 
 Dans les trois modes, déplace le curseur entre la légende et les commandes pour revoir un instant déjà simulé. Relâche-le pour afficher le plan, la coupe et les mesures à cet instant. Les flèches du clavier permettent un réglage fin. La frise couvre **00:00 à 15:00**. À 05:00, le curseur se trouve au tiers du parcours. Quand le temps dépasse 15 minutes, la frise s’allonge par tranches de 5 minutes. Le curseur s’arrête au dernier instant calculé.
 
@@ -18,7 +18,7 @@ La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 17 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercices · Flux et fumée** reprend ces six scénarios et leurs seize situations. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 17 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercices · Flux et fumée** reprend ces six scénarios avec uniquement les dix situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Les scénarios 01 et 04 proposent uniquement A. Les scénarios 02, 03, 05 et 06 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.

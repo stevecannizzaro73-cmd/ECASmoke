@@ -25,9 +25,9 @@ L’export d’origine est conservé dans le premier commit du dépôt, avec ses
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
-## v0.32.1
+## v0.32.2
 
-[Exercices · Flux et fumée](docs/captures/v0.32.1/exercice.png) reprend les 16 situations du mode Standard avec une pause après cinq minutes de calcul simulé. La frise sous le plan permet de reprendre depuis un instant passé. Le test Playwright `node tests/exercise-browser.cjs` vérifie ces départs, la navigation et la réinitialisation.
+[Exercices · Flux et fumée](docs/captures/v0.32.2/exercice.png) reprend les 10 situations avec foyer du mode Standard avec une pause après cinq minutes de calcul simulé. La frise sous le plan permet de reprendre depuis un instant passé. Le test Playwright `node tests/exercise-browser.cjs` vérifie ces départs, la navigation et la réinitialisation.
 
 Le rendu des fumées reste continu à travers les sorties. Le test hors ligne `node tests/outlets-browser.cjs` vérifie les pixels du plan à deux échelles.
 
@@ -41,6 +41,6 @@ Le mode Standard propose 16 situations dans les scénarios 01 à 06. La situatio
 
 En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.32.0/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.32.0/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 
-[HTML autonome](ECASMOKE-v0.32.1.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](ECASMOKE-v0.32.2.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
 Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 23 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.

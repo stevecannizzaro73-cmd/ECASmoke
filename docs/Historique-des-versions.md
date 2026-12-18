@@ -194,6 +194,10 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 
 - Le menu des modes affiche désormais « Exercices · Flux et fumée ». Le départ reste en pause à 05:00.
 
+## v0.32.2
+
+- Le mode Exercices propose uniquement les dix situations avec foyer. Dans le menu et la fiche pédagogique, B devient A et C devient B. Les modes Standard et Expert conservent leur numérotation.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

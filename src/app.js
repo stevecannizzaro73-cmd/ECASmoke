@@ -15048,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.32.1",
+    version: "0.32.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16224,8 +16224,22 @@ Error generating stack: ` +
     return Yi.find(preset => preset.exerciseSituation &&
       hasOwnKey(preset.situations, scenario.situation));
   }
+  // Keep the original situation IDs for saved files, guides and simulation rules.
+  function exercisePreset(preset) {
+    const entries=Object.entries(preset.situations).filter(([key]) =>
+      key !== "empty" && key !== preset.id+"-start");
+    const situations=Object.fromEntries(entries.map(([key,item],index)=>[
+      key,{...item,label:item.label.replace(/^[A-Z] · /,String.fromCharCode(65+index)+" · ")}
+    ]));
+    return {...preset,situations,create:(key=entries[0][0])=>preset.create(key)};
+  }
+  function displayedPreset(scenario) {
+    const preset=startingPresetFor(scenario);
+    return preset && scenario.exerciseStart ? exercisePreset(preset) : preset;
+  }
   function presetsForMode(mode) {
-    return Yi.filter(({ id }) => !hiddenPresets.has(id) && (id === ramaPreset.id) === (mode === "expert"));
+    const presets=Yi.filter(({ id }) => !hiddenPresets.has(id) && (id === ramaPreset.id) === (mode === "expert"));
+    return mode==="exercise" ? presets.map(exercisePreset) : presets;
   }
   function buildingSectionLayout({ rooms, openings }) {
     const rama = openings.some(port=>port.id==="rama-straight");
@@ -21841,7 +21855,7 @@ Error generating stack: ` +
   };
 
   function ExerciseGuide({ initial, snapshot }) {
-    const preset = startingPresetFor(initial);
+    const preset = displayedPreset(initial);
     const guide = preset?.id==="rama" && !initial.building.rooms.some(room=>room.id==="f0-isolated")
       ? {description:"RAMA · Ancien plan d’exercice.",watch:"Les positions et les rejets sont ceux de la sauvegarde d’origine."}
       : exerciseGuides[preset?.id ?? initial.thermalStudy];
@@ -23006,7 +23020,7 @@ Error generating stack: ` +
       expertMode = Boolean(t.thermalStudy),
       currentMode = expertMode ? "expert" : t.exerciseStart ? "exercise" : "standard",
       visiblePresets = presetsForMode(currentMode),
-      startingPreset = startingPresetFor(t),
+      startingPreset = displayedPreset(t),
       parkingSection = startingPreset?.id.startsWith("parking-") ?? false,
       activeStudy = expertMode ? legacyThermalStudies[t.thermalStudy] : null,
       backdraftStudy = t.thermalStudy === "backdraft-nist",
@@ -23067,7 +23081,7 @@ Error generating stack: ` +
         s("select");
       },
       lf = (id) => {
-        const preset = presetById(id);
+        const preset = visiblePresets.find(item=>item.id===id);
         openScenario(preset.create(), id);
       },
       rememberMode = () => {
@@ -25215,6 +25229,8 @@ Error generating stack: ` +
                                   (0, d.jsx)("p", {
                                     children: expertMode
                                       ? "Dans la situation A du RAMA, seul le foyer isolé est activé, porte fermée, avec deux palettes EURO. Règle la charge avec − et + dans l’inspecteur. Dans Foyers du RAMA, sélectionne le foyer ouvert pour l’activer séparément. Le profil Manuel permet de régler la réserve, les fumées et le CO."
+                                      : currentMode==="exercise"
+                                      ? "En mode Exercices, chaque scénario commence par un foyer en situation A. Le moteur simule cinq minutes puis se met en pause. La situation B, lorsqu’elle existe, propose un autre départ avec foyer."
                                       : "En Standard, la situation A commence sans foyer, portes fermées. Les six scénarios visibles sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré. Le scénario 05 propose un feu en buanderie B ou sur la place P2.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
