@@ -15048,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.31.1",
+    version: "0.31.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16103,24 +16103,30 @@ Error generating stack: ` +
     startLabel: "A · Sans foyer, accès à la cage ouvert",
     configureStart: setGroundFloorAccess,
     exerciseLabel: "B · Cuisine B au R+1",
-    alternate: { id: failedVentSituation, label: "C · Canapé du séjour B au R+1" },
+    alternate: { id: failedVentSituation, label: "C · Canapé du séjour A au R+1" },
     configureExercise(scenario) {
       setGroundFloorAccess(scenario);
-      // The kitchen is at the north end of the shared kitchen and living area in apartment B.
-      const kitchen = scenario.building.openings.find(port => port.id === "window-kitchen-east-1");
+      const inLivingA = scenario.situation === failedVentSituation;
       const [fire] = scenario.fires;
-      fire.floor = R(kitchen);
-      fire.roomId = kitchen.a;
-      if (scenario.situation === failedVentSituation) {
-        const room = scenario.building.rooms.find(room => room.id === fire.roomId);
+      const room = scenario.building.rooms.find(room => room.id === (inLivingA ? "west-1-hall" : "east-1-hall"));
+      fire.floor = R(room);
+      fire.roomId = room.id;
+      if (inLivingA) {
         const sofa = apartmentFurnishings(scenario, room).find(piece => piece.kind === "sectional");
         fire.position = { x: sofa.x + sofa.width / 2, y: sofa.y + sofa.depth / 2 };
-      } else fire.position = { x: kitchen.center.x + .45, y: kitchen.center.y + 2 };
+      } else {
+        const kitchen = scenario.building.openings.find(port => port.id === "window-kitchen-east-1");
+        fire.position = { x: kitchen.center.x + .45, y: kitchen.center.y + 2 };
+      }
       for (const port of scenario.building.openings) {
         if (port.id === "inside-west-1-bed") port.fraction = 0;
-        if (port.id === "door-b-1" || port.id === "stair-door-1") port.fraction = 1;
+        if (port.id === "door-a-1") port.fraction = inLivingA ? 1 : 0;
+        if (port.id === "door-b-1") port.fraction = inLivingA ? 0 : 1;
+        if (port.id === "stair-door-1") port.fraction = 1;
       }
-      scenario.objective = "Suivre les fumées de l’appartement B au R+1 vers le palier et la cage d’escalier.";
+      scenario.objective = inLivingA
+        ? "Suivre les fumées du séjour A au R+1 vers le palier et la cage d’escalier."
+        : "Suivre les fumées de l’appartement B au R+1 vers le palier et la cage d’escalier.";
     },
   };
 
@@ -21750,8 +21756,8 @@ Error generating stack: ` +
           watch: "La porte de la chambre A est fermée au R+1. Vérifier le chemin de l’air au RDC. Sans entrée d’air, le débit de l’exutoire peut rester nul malgré son ouverture.",
         },
         [failedVentSituation]: {
-          objectives: ["Suivre les fumées depuis le canapé du séjour B au R+1.", "Commander l’exutoire au R+2 et vérifier son état et son débit dans la coupe."],
-          watch: "Vérifier l’effet de la commande sur les débits et comparer avec la situation B.",
+          objectives: ["Suivre les fumées depuis le canapé du séjour A au R+1.", "Commander l’exutoire au R+2 et vérifier son état et son débit dans la coupe."],
+          watch: "Au R+1, la porte du hall A vers le palier est ouverte et celle de l’appartement B est fermée. Vérifier le débit après la commande de l’exutoire.",
         },
       },
     },

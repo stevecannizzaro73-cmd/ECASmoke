@@ -492,19 +492,21 @@ test('02 B and C start in the kitchen and on the sofa on R+1, with roof failure 
   }
   const normal=load(save(preset.create(b)));
   const failed=load(save(preset.create(c)));
-  assert.deepEqual(normal.building,failed.building);
+  assert.deepEqual(normal.building.rooms,failed.building.rooms);
   const roof=s=>s.building.openings.find(o=>o.id==='roof');
   for(const scene of [normal,failed]){
     assert.equal(scene.fires.length,1);
     const [fire]=scene.fires;
-    assert.ok(fire.active && fire.roomId==='east-1-hall' && fire.floor===1);
+    assert.ok(fire.active && fire.floor===1);
+    assert.equal(fire.roomId,scene===failed?'west-1-hall':'east-1-hall');
     if(scene===normal) assert.ok(fire.position.x>16.2 && fire.position.x<19 && fire.position.y>2 && fire.position.y<6);
-    else assert.ok(fire.position.x>17.06 && fire.position.x<18.22 && fire.position.y>7.12 && fire.position.y<9.54);
-    for(const [id,fraction] of [['inside-west-1-bed',0],['door-b-1',1],['stair-door-1',1],['roof',0]])
+    else assert.ok(fire.position.x>4.78 && fire.position.x<7.05 && fire.position.y>7.15 && fire.position.y<8.33);
+    for(const [id,fraction] of [['inside-west-1-bed',0],['door-a-1',scene===failed?1:0],['door-b-1',scene===failed?0:1],['stair-door-1',1],['roof',0]])
       assert.equal(scene.building.openings.find(port=>port.id===id).fraction,fraction,id);
     const engine=new Engine(scene);
     const initial=engine.step(300);
     balanced(initial);
+    assert.equal(initial.rooms[scene===failed?'east-1-hall':'west-1-hall'].massG,0);
     for(const id of ['landing-1','stair-1','stair-2'])assert.ok(initial.rooms[id].massG>0,id);
     // Connect the stair to the entrance so an operational roof vent has make-up air.
     scene.building.openings.find(port=>port.id==='entry-0').fraction=1;

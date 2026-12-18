@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.31.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.31.2.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -34,14 +34,14 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 
 Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées sauf celle du palier vers la cage au RDC du scénario 02. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
 
-Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation B](captures/v0.31.1/02-cuisine.png) et sur le [canapé du séjour B en situation C](captures/v0.31.1/02-canape.png). La cuisine et le séjour forment un seul volume de calcul. La porte de la chambre A est fermée. La porte entre l’appartement B et le palier et celle entre le palier et la cage d’escalier sont ouvertes. Le ventilateur reste à l’arrêt au RDC.
+Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation B](captures/v0.31.2/02-cuisine.png) et sur le [canapé du séjour A en situation C](captures/v0.31.2/02-canape.png). En B, la porte de l’appartement B vers le palier est ouverte et celle de A est fermée. En C, la porte du hall A vers le palier est ouverte et celle de B est fermée. Dans les deux situations, la porte de la chambre A reste fermée et celle du palier vers la cage est ouverte au R+1. Le ventilateur reste à l’arrêt au RDC.
 
 Pour comparer les deux situations, ouvre dans chaque essai la porte d’entrée de l’immeuble au **RDC** pour permettre un apport d’air vers la cage. Lance la simulation et commande l’exutoire du **R+2** au même instant dans chaque essai. Sans entrée d’air, un exutoire ouvert peut avoir un débit nul dans ce modèle.
 
 - En **B**, l’exutoire s’ouvre. Observe son débit et la concentration de fumée dans la cage.
 - En **C**, la commande affiche « L’exutoire ne fonctionne pas. Il reste fermé. » Son débit reste nul. La simulation continue.
 
-Dans le **scénario 03**, la [situation C](captures/v0.31.1/03-local.png) démarre avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
+Dans le **scénario 03**, la [situation C](captures/v0.31.2/03-local.png) démarre avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
 
 Dans le **scénario 04**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux dans la coupe.
 
@@ -49,8 +49,8 @@ Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilat
 
 | Situation | Foyer unique | Seule porte ouverte |
 |---|---|---|
-| [B](captures/v0.31.1/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
-| [C](captures/v0.31.1/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
+| [B](captures/v0.31.2/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
+| [C](captures/v0.31.2/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
 
