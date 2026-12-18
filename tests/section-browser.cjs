@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.29.0.html';
-const captures='docs/captures/v0.29.0';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.30.0.html';
+const captures='docs/captures/v0.30.0';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -109,6 +109,32 @@ const captures='docs/captures/v0.29.0';
     await p.getByLabel('Orientation de la coupe').selectOption('auto');
     await checkClick('d-living','d-bedroom2',1);
     await mode('Plan 2D');
+    await scenario.selectOption('parking-1-false');
+    await situation.selectOption('parking-1-false-blind');
+    const sleeves=node('.equipment-list button').filter({hasText:'Manche à air'});
+    assert.equal(await sleeves.count(),3);
+    await capture('03-local');
+    const ductLine=await plan.evaluate(canvas=>{
+      const {width:w,height:h}=canvas, pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
+      for(let y=Math.floor(h*.64);y<h*.78;y++)for(let x=Math.floor(w*.35);x<w*.55;x++){
+        const i=4*(y*w+x);
+        if(pixels[i]===33 && pixels[i+1]===107 && pixels[i+2]===165)
+          return {x:x*canvas.clientWidth/w,y:y*canvas.clientHeight/h};
+      }
+    });
+    assert.ok(ductLine);
+    await plan.click({position:ductLine});
+    assert.equal(await node('.inspector-duct h2').innerText(),'Manche à air 3');
+    await p.keyboard.press('Delete');
+    assert.equal(await sleeves.count(),2);
+    await sleeves.last().click();
+    await p.getByRole('button',{name:'Supprimer cette manche à air'}).click();
+    assert.equal(await sleeves.count(),1);
+    await sleeves.first().click();
+    await p.keyboard.press('Backspace');
+    assert.equal(await sleeves.count(),0);
+    await node('.equipment-list button').filter({hasText:'V1'}).click();
+    assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await scenario.selectOption('housing-true-true');
     const kitchenSituation=p.getByLabel('Situation de départ');
     const roof=node('.cut-stage [data-element="roof"]');
@@ -139,6 +165,7 @@ const captures='docs/captures/v0.29.0';
     await failedOpening(()=>plan.click({position:{x:planSize.width/2,y:roofY-12}}));
     await kitchenSituation.selectOption('housing-true-true-fire');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
+    await p.locator('.left-panel').evaluate(panel=>panel.scrollTop=0);
     await capture('02-cuisine');
     await mode('Coupe verticale');
     await roof.click();
@@ -164,7 +191,7 @@ const captures='docs/captures/v0.29.0';
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await fanSwitch.click();
     await mode('Coupe verticale');
-    await node('.cut-stage [data-element="stair-door-0"]').click();
+    await node('.cut-stage [data-element="entry-0"]').click();
     await node('.cut-stage [data-element="stair-1"] rect').first().click({position:{x:20,y:26}});
     await mode('Plan 2D');
     await p.getByLabel('Vitesse du temps').selectOption('10');
@@ -318,20 +345,8 @@ const captures='docs/captures/v0.29.0';
     await node('.play-button').click();
     await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
     await node('.play-button').click();
-    const pendingMeasurements=p.waitForEvent('download');
-    await node('.export-measures').click();
-    const measurements=JSON.parse(readFileSync(await (await pendingMeasurements).path()));
-    assert.equal(measurements.euroPallet.massKg,25);
-    const {scenario:initialRama,snapshot:startedRama}=measurements;
-    assert.deepEqual(initialRama.fires.filter(f=>f.active).map(f=>f.roomId),['f0-isolated']);
-    for(const fire of initialRama.fires) {
-      const state=startedRama.combustion.fires[fire.id];
-      assert.ok(Math.abs(state.fuelInitialMJ-809.26)<1e-6);
-      assert.equal(state.fuelRemainingPct<100,fire.active);
-      assert.equal(state.coGPS>0,fire.active);
-      assert.equal(state.roomHeatKW>0,fire.active);
-      assert.equal(state.roomSmokeGPS>0,fire.active);
-    }
+    assert.equal(await node('.export-measures').count(),0);
+    assert.ok(Number(await node('.pallet-data progress').getAttribute('value'))<100);
     await expert.selectOption('rama');
     assert.equal(await node('.pallet-data progress').getAttribute('value'),'100');
     const minus=p.getByRole('button',{name:'Retirer une palette'});
@@ -447,6 +462,6 @@ const captures='docs/captures/v0.29.0';
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · 3 modes, 16 situations visibles, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · 3 modes, 17 situations visibles, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

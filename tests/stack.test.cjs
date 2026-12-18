@@ -101,7 +101,7 @@ test('changing outside temperature does not reset room heat, fire, oxygen or tim
   assert.ok(a.rooms['stair-0'].temperatureC>20);
   balanced(b);
 });
-test('all 22 situations survive projection, view changes, import and deterministic play',()=>{
+test('all 23 situations survive projection, view changes, import and deterministic play',()=>{
   let count=0;
   for(const preset of catalogue)for(const key in preset.situations){
     const s=preset.create(key);
@@ -121,7 +121,7 @@ test('all 22 situations survive projection, view changes, import and determinist
     assert.deepEqual(actual,other.step(6));
     balanced(actual); count++;
   }
-  assert.equal(count,22);
+  assert.equal(count,23);
 });
 test('old JSON keeps its heights and defaults to the old starting temperature',()=>{
   const s=demo('low');
@@ -159,6 +159,7 @@ test('replay applies the same timed actions to both cases, leaving the live snap
 });
 test('the automatic section associates an outdoor fan with its captured portal',()=>{
   const s=catalogue.find(p=>p.id==='housing-true-true').create('housing-true-true-fire');
+  s.building.openings.find(port=>port.id==='entry-0').fraction=1;
   const stopped=geometry(s,view());
   assert.equal(s.fans[0].active,false);
   s.fans[0].active=true;
@@ -475,7 +476,7 @@ test('Every standard A starts empty with closed doors and garage while fixed lin
     assert.equal(s.fires.length,0);
     assert.equal(s.fans.length,0);
     for(const o of s.building.openings) {
-      if(o.permanentlyOpen||['lightwell','partition','vertical'].includes(o.kind))assert.equal(o.fraction,1,o.id);
+      if((preset.id==='housing-true-true' && o.id==='stair-door-0')||o.permanentlyOpen||['lightwell','partition','vertical'].includes(o.kind))assert.equal(o.fraction,1,o.id);
       else assert.equal(o.fraction,0,o.id);
     }
   }
@@ -484,6 +485,11 @@ test('02 B and C start at the same kitchen on R+1, with roof failure confined to
   const preset=catalogue.find(p=>p.id==='housing-true-true');
   const [start,b,c]=Object.keys(preset.situations);
   assert.equal(preset.create(start).fires.length,0);
+  for (const key of [start,b,c]) {
+    const doors=preset.create(key).building.openings;
+    assert.equal(doors.find(o=>o.id==='entry-0').fraction,0);
+    assert.equal(doors.find(o=>o.id==='stair-door-0').fraction,1);
+  }
   const normal=load(save(preset.create(b)));
   const failed=load(save(preset.create(c)));
   assert.deepEqual({...normal,situation:c},{...failed});
@@ -500,7 +506,7 @@ test('02 B and C start at the same kitchen on R+1, with roof failure confined to
     balanced(initial);
     for(const id of ['landing-1','stair-1','stair-2'])assert.ok(initial.rooms[id].massG>0,id);
     // Connect the stair to the entrance so an operational roof vent has make-up air.
-    scene.building.openings.find(port=>port.id==='stair-door-0').fraction=1;
+    scene.building.openings.find(port=>port.id==='entry-0').fraction=1;
     for(const fraction of [.5,1]){
       roof(scene).fraction=fraction;
       const expected=scene===failed ? 0 : fraction;
@@ -513,6 +519,37 @@ test('02 B and C start at the same kitchen on R+1, with roof failure confined to
       assert.equal(flow.ab+flow.ba>0,scene===normal);
     }
   }
+});
+
+test('03 C passes smoke to the parking until the curtain blocks it, then extracts through the duct',()=>{
+  const preset=catalogue.find(p=>p.id==='parking-1-false');
+  const scene=load(save(preset.create(Object.keys(preset.situations)[2])));
+  const door=scene.building.openings.find(port=>port.id==='blind-door--1');
+  assert.equal(door.fraction,1);
+  const engine=new Engine(scene);
+  const open=engine.step(300);
+  balanced(open);
+  assert.ok(open.rooms['parking--1'].massG>0);
+  door.smokeStop=.75;
+  engine.configure(scene);
+  const stopped=engine.step(20);
+  balanced(stopped);
+  assert.equal(stopped.flows.find(f=>f.id===door.id).ba,0);
+  assert.ok(stopped.rooms['parking--1'].massG>0);
+  scene.fans[0].active=true;
+  engine.configure(scene);
+  const extracting=engine.step(100);
+  balanced(extracting);
+  const passage=extracting.flows.find(f=>f.id===door.id);
+  const duct=extracting.flows.find(f=>f.id==='duct-'+scene.fans[0].id);
+  assert.equal(passage.ba,0);
+  assert.equal(duct.b,null);
+  assert.ok(duct.ab>0);
+  close(passage.ab,duct.ab);
+  const clean=new Engine(scene).step(200);
+  balanced(clean);
+  assert.equal(clean.rooms['parking--1'].massG,0);
+  assert.ok(clean.exhaustedG>0);
 });
 
 test('05 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
@@ -562,6 +599,12 @@ test('fans require manual activation in every preset, demonstration and imported
     assert.ok(!off.flows.some(flow=>flow.mechanical));
     const manual=s.fans[0];
     manual.active=true;
+    const entry=s.building.openings.find(port=>port.id==='entry-0');
+    if(entry && s.situation?.startsWith('housing-true-true-')) {
+      engine.configure(s);
+      assert.equal(engine.step(1).captures[0].head,0);
+      entry.fraction=1;
+    }
     engine.configure(s);
     assert.ok(engine.step(1).captures[0].head>0);
     const restored=load(save(s));

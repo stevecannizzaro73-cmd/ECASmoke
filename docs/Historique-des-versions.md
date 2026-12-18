@@ -156,6 +156,15 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - La nouvelle situation C reprend le même départ. Une tentative d’ouverture de l’exutoire du R+2 signale sa panne. L’exutoire reste fermé et son débit reste nul, y compris après rechargement.
 - Les fiches pédagogiques proposent de comparer les effets de la commande. Le scénario 01 reste inchangé.
 
+## v0.30
+
+### v0.30.0
+
+- Les outils suivent directement le choix de la situation. Les indications sous les menus et les outils sont retirées, ainsi que l’export des mesures dans l’inspecteur.
+- Chaque manche à air peut être sélectionnée sur le plan ou dans les équipements et supprimée indépendamment du ventilateur.
+- Scénario 02. Au RDC, l’entrée est fermée et la porte entre le palier et la cage est ouverte dans les trois situations. Le cadrage est commun. Le foyer au R+1 apparaît entre la table et le plan de travail.
+- Scénario 03. La nouvelle situation C permet de comparer le passage de fumée par la porte du local borgne et l’extraction vers l’extérieur avec un stop-fumée.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

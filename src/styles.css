@@ -1655,10 +1655,6 @@ button.opening-state:hover {
   font-size: var(--type-small);
   font-weight: 400;
 }
-.export-measures {
-  font-size: var(--type-caption);
-  margin-top: 10px;
-}
 .binary-buttons {
   display: flex;
   border: 1px solid #dbdbdb;
@@ -2565,11 +2561,6 @@ button.opening-state:hover {
   font-size: var(--type-label);
   color: #545456;
   margin: 12px 0 18px;
-}
-.tool-instructions {
-  font-size: var(--type-caption);
-  line-height: 1.7;
-  color: #6d6d6e;
 }
 .floor-badge select {
   min-width: 0;
