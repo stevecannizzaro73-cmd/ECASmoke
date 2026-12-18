@@ -15048,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.31.0",
+    version: "0.31.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -20237,16 +20237,27 @@ Error generating stack: ` +
 
   function drawExteriorSmoke(context, plan, snapshot, { size, scale }, screenX, screenY, fans, floor) {
     const flows = new Map(snapshot.flows.map(flow => [flow.id, flow]));
+    const outlets = new Set();
     const plumes = plan.building.openings.flatMap(opening => {
       const plume = exteriorSmokePlume(opening, flows.get(opening.id), snapshot.rooms, plan.environment);
-      return plume ? [plume] : [];
+      if (!plume) return [];
+      outlets.add(opening.id);
+      // The lightwell grille sits half a metre outside the wall.
+      if (opening.kind === "lightwell" && opening.wallId) {
+        const first = plume.puffs[0];
+        plume.puffs.unshift({ ...first, ...opening.center, radius: Math.max(first.radius, .65) });
+      }
+      return [plume];
     });
     for (const fan of fans) {
       if (fan.duct?.floor !== floor) continue;
       const plume = ductPlume(fan, flows.get("duct-" + fan.id), snapshot.rooms, plan.environment);
-      if (plume) plumes.push(plume);
+      if (plume) {
+        outlets.add("duct-" + fan.id);
+        plumes.push(plume);
+      }
     }
-    const drawPlume = ({ puffs, rises }) => {
+    const drawPlume = ({ puffs }) => {
       for (const puff of puffs) {
         const x = screenX(puff.x);
         const y = screenY(puff.y);
@@ -20255,7 +20266,6 @@ Error generating stack: ` +
         const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
         gradient.addColorStop(0, `rgba(66,66,70,${puff.opacity})`);
         gradient.addColorStop(0.5, `rgba(66,66,70,${puff.opacity * 0.42})`);
-        if (rises) gradient.addColorStop(0.78, `rgba(255,255,255,${puff.opacity * 0.35})`);
         gradient.addColorStop(1, "rgba(66,66,70,0)");
         context.fillStyle = gradient;
         context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
@@ -20272,6 +20282,24 @@ Error generating stack: ` +
       context.restore();
     }
     plumes.filter(plume => plume.rises).forEach(drawPlume);
+    return outlets;
+  }
+
+  // Cut openings out of the wall paint so the room and plume remain visible underneath.
+  function clipSmokeOutlets(ctx, openings, outlets, size, scale, screenX, screenY) {
+    ctx.beginPath();
+    ctx.rect(0, 0, size.w, size.h);
+    const depth = Math.max(5, .16 * scale) + 2;
+    for (const port of openings) {
+      if (!outlets.has(port.id) || !port.wallId) continue;
+      const width = port.width * scale * (isPermanentlyOpen(port) ? 1 : port.fraction);
+      ctx.save();
+      ctx.translate(screenX(port.center.x), screenY(port.center.y));
+      ctx.rotate(Math.atan2(port.normal.y, port.normal.x));
+      ctx.rect(-depth / 2, -width / 2, depth, width);
+      ctx.restore();
+    }
+    ctx.clip("evenodd");
   }
 
   function $b(t, e, n) {
@@ -20332,11 +20360,7 @@ Error generating stack: ` +
       if (e.smoke && p && p.massG > 1e-6) {
         let U = smokeOpacity(p.concentration);
         r.save();
-        if (c.westRecess || c.outline) traceRoom(r, c, s, m, 4 / o);
-        else {
-          r.beginPath();
-          r.rect(s(c.x) + 4, m(c.y) + 4, c.width * o - 8, c.depth * o - 8);
-        }
+        traceRoom(r, c, s, m);
         (r.clip(),
           (r.fillStyle = `rgba(80,80,84,${U * 0.35})`),
           r.fillRect(s(c.x), m(c.y), c.width * o, c.depth * o));
@@ -20365,7 +20389,10 @@ Error generating stack: ` +
       }
       if (a.type === "room" && a.id === c.id && !c.outline) drawRoomSelection(r, c, o, s, m);
     }
-    if (e.smoke && o > 0) drawExteriorSmoke(r, i, l, n, s, m, e.scenario.fans, e.floor);
+    const outlets = e.smoke && o > 0
+      ? drawExteriorSmoke(r, i, l, n, s, m, e.scenario.fans, e.floor) : new Set();
+    r.save();
+    if (outlets.size) clipSmokeOutlets(r, i.building.openings, outlets, u, o, s, m);
     for (let c of i.building.walls)
       ((r.strokeStyle = "#545456"),
         (r.lineWidth = Math.max(5, 0.16 * o)),
@@ -20374,6 +20401,7 @@ Error generating stack: ` +
         r.moveTo(s(c.start.x), m(c.start.y)),
         r.lineTo(s(c.end.x), m(c.end.y)),
         r.stroke());
+    r.restore();
     const drawnParkingRamps = new Set();
     for (let c of i.building.openings) {
       if ((e.scenario.residentialPlan || e.scenario.thermalStudy==="rama") && c.route) continue;
@@ -20471,7 +20499,7 @@ Error generating stack: ` +
         r.beginPath();
         if (typeof r.roundRect === "function") r.roundRect(E - k, _ - L, k * 2, L * 2, X ? 1 : 5);
         else r.rect(E - k, _ - L, k * 2, L * 2);
-        r.fill();
+        if (!outlets.has(c.id)) r.fill();
         r.stroke();
         if (X) {
           ((r.strokeStyle = "#bdc9d2"), (r.lineWidth = 0.7));
@@ -20510,15 +20538,17 @@ Error generating stack: ` +
       const openingColour = isPartition ? "#8a5a36" : hasOpeningStateColour(c)
         ? openingStateColour(c)
         : c.fraction > 0 ? "#216ba5" : "#77777a";
-      ((r.lineCap = "butt"),
-        (r.lineWidth = Math.max(9, 0.26 * o)),
-        (r.strokeStyle = "#ffffff"),
-        r.beginPath(),
-        r.moveTo(b - p.x * w, z - p.y * w),
-        r.lineTo(b + p.x * w, z + p.y * w),
-        r.stroke(),
-        (r.lineWidth = c.kind === "window" ? 4 : 3),
-        (r.strokeStyle = openingColour));
+      r.lineCap = "butt";
+      if (!outlets.has(c.id)) {
+        r.lineWidth = Math.max(9, 0.26 * o);
+        r.strokeStyle = "#ffffff";
+        r.beginPath();
+        r.moveTo(b - p.x * w, z - p.y * w);
+        r.lineTo(b + p.x * w, z + p.y * w);
+        r.stroke();
+      }
+      r.lineWidth = c.kind === "window" ? 4 : 3;
+      r.strokeStyle = openingColour;
       if (c.permanentlyOpen) continue;
       if (isPartition) {
         r.setLineDash([4, 3]);
@@ -20749,7 +20779,7 @@ Error generating stack: ` +
         r.lineWidth = 5;
         r.beginPath();
         r.arc(x, y, 10, 0, Math.PI * 2);
-        r.fill();
+        if (!outlets.has("duct-" + fan.id)) r.fill();
         r.stroke();
         r.fillStyle = "#216ba5";
         r.font = PLAN_SYMBOL_FONT;

@@ -174,6 +174,12 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Le scénario 03 C démarre sans ventilateur ni manches, avec le garage fermé et la porte du local borgne ouverte.
 - Dans les deux situations du scénario 04, les rampes ouvertes peuvent transporter les fumées chaudes vers le haut et l’air plus frais vers le bas, même à débit net nul.
 
+### v0.31.1
+
+- Suppression de la bande blanche entre la fumée intérieure et le panache extérieur sur le plan. Les contours des ouvrants restent visibles.
+- Continuité de la fumée dans les sauts-de-loup et à la sortie des manches. Suppression du halo blanc sur les exutoires.
+- Les calculs des débits et concentrations restent inchangés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
