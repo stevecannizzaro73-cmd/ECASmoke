@@ -15048,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.30.0",
+    version: "0.31.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15205,9 +15205,10 @@ Error generating stack: ` +
       rise: 3,
     });
   }
+  const housingTitle = "Immeuble R+1 avec exutoire";
   function Vb(t, e, n = 3) {
     let l = R1(
-      `Immeuble · cage ${t ? "cloisonnée" : "ouverte"} · ${e ? "exutoire toiture" : "sans exutoire"}`,
+      t && e ? housingTitle : `Immeuble · cage ${t ? "cloisonnée" : "ouverte"} · ${e ? "exutoire toiture" : "sans exutoire"}`,
       n,
       t
         ? "Comparer le confinement des fumées portes étanches fermées puis ouvertes, et l’effet de la toiture."
@@ -16102,7 +16103,7 @@ Error generating stack: ` +
     startLabel: "A · Sans foyer, accès à la cage ouvert",
     configureStart: setGroundFloorAccess,
     exerciseLabel: "B · Cuisine B au R+1",
-    alternate: { id: failedVentSituation, label: "C · Cuisine B au R+1" },
+    alternate: { id: failedVentSituation, label: "C · Canapé du séjour B au R+1" },
     configureExercise(scenario) {
       setGroundFloorAccess(scenario);
       // The kitchen is at the north end of the shared kitchen and living area in apartment B.
@@ -16110,12 +16111,16 @@ Error generating stack: ` +
       const [fire] = scenario.fires;
       fire.floor = R(kitchen);
       fire.roomId = kitchen.a;
-      fire.position = { x: kitchen.center.x + .45, y: kitchen.center.y + 2 };
+      if (scenario.situation === failedVentSituation) {
+        const room = scenario.building.rooms.find(room => room.id === fire.roomId);
+        const sofa = apartmentFurnishings(scenario, room).find(piece => piece.kind === "sectional");
+        fire.position = { x: sofa.x + sofa.width / 2, y: sofa.y + sofa.depth / 2 };
+      } else fire.position = { x: kitchen.center.x + .45, y: kitchen.center.y + 2 };
       for (const port of scenario.building.openings) {
         if (port.id === "inside-west-1-bed") port.fraction = 0;
         if (port.id === "door-b-1" || port.id === "stair-door-1") port.fraction = 1;
       }
-      scenario.objective = "Suivre les fumées de la cuisine B au R+1 vers le palier et la cage d’escalier.";
+      scenario.objective = "Suivre les fumées de l’appartement B au R+1 vers le palier et la cage d’escalier.";
     },
   };
 
@@ -16124,15 +16129,10 @@ Error generating stack: ` +
   function configureBlindRoom(scenario) {
     closeStartingDoors(scenario);
     for (const port of scenario.building.openings)
-      if (isBlindDoor(port) || isGarageDoor(port)) port.fraction = 1;
+      if (isBlindDoor(port)) port.fraction = 1;
     Object.assign(scenario.fires[0], {roomId:"blind-room--1", position:{x:27,y:10}});
-    const fan = scenario.fans[0];
-    const sleeve = (x,y) => ({outlet:{x,y},floor:-1,length:DEFAULT_DUCT_LENGTH});
-    fan.position = {x:25,y:4};
-    fan.angle = 163;
-    fan.duct = {...sleeve(13,19), joints:[sleeve(20.5,5.4), sleeve(13,8.8)]};
-    zn(fan);
-    scenario.objective = "Comparer le passage des fumées vers le parking et leur extraction par la manche.";
+    scenario.fans = [];
+    scenario.objective = "Observer les fumées du local borgne dans le parking, porte de garage fermée.";
   }
 
   const numberedScenarioTitle = (number, title) => `${String(number).padStart(2, "0")} · ${title}`;
@@ -16168,7 +16168,7 @@ Error generating stack: ` +
     apartmentPreset,
     ...[
       [true, false, 3, "Cage cloisonnée · sans toiture"],
-      [true, true, 4, "Cage cloisonnée · avec exutoire"],
+      [true, true, 4, housingTitle],
       [false, false, 5, "Cage ouverte · sans exutoire"],
       [false, true, 6, "Cage ouverte · avec exutoire"],
     ].map(([partitioned, roof, difficulty, title]) => withStartingSituations({
@@ -16672,11 +16672,12 @@ Error generating stack: ` +
           const cp = (facing>=0?.6:-.3)*facing**2;
           wind = (from<0?1:-1)*.5*outdoor*t.environment.windMPS**2*cp;
         }
-        // An open stair can exchange hot and cold air even when its net mass flux vanishes.
+        // An open stair or parking ramp can exchange hot and cold air even when its net mass flux vanishes.
         // Two half-areas share the same pressure solve. A strong through-flow overrides the split.
-        const stair = !duct && port.kind==="vertical" && fraction>0 &&
-          l[from]?.role==="stair" && l[to]?.role==="stair";
-        const unstable = stair && t.environment.stack!==false ?
+        const openLink = !duct && port.kind==="vertical" && fraction>0 &&
+          ((l[from]?.role==="stair" && l[to]?.role==="stair") ||
+           (l[from]?.role==="parking" && l[to]?.role==="parking" && port.id.startsWith("parking-link-")));
+        const unstable = openLink && t.environment.stack!==false ?
           Math.max(0,(density[to]-density[from])*Math.sign(centre[to]-centre[from])) : 0;
         const exchangeHead = 2 * (0.10/G1)**2 * Ks * unstable * Math.sqrt(area);
         const count = exchangeHead>0 ? 2 : !nl(port) && port.height>=.6 && fraction>0 &&
@@ -21719,7 +21720,7 @@ Error generating stack: ` +
           watch: "La porte de la chambre A est fermée au R+1. Vérifier le chemin de l’air au RDC. Sans entrée d’air, le débit de l’exutoire peut rester nul malgré son ouverture.",
         },
         [failedVentSituation]: {
-          objectives: ["Suivre la montée des fumées depuis la cuisine B au R+1.", "Commander l’exutoire au R+2 et vérifier son état et son débit dans la coupe."],
+          objectives: ["Suivre les fumées depuis le canapé du séjour B au R+1.", "Commander l’exutoire au R+2 et vérifier son état et son débit dans la coupe."],
           watch: "Vérifier l’effet de la commande sur les débits et comparer avec la situation B.",
         },
       },
@@ -21743,7 +21744,7 @@ Error generating stack: ` +
       watch: "Les sauts-de-loup sont permanents. Un accès fermé change les communications avec la cage ou le local borgne.",
       situations: {
         [blindRoomSituation]: {
-          objectives: ["Observer la fumée qui entre dans le parking par la porte du local borgne.", "Poser le stop-fumée puis activer le ventilateur et contrôler la sortie de la manche."],
+          objectives: ["Observer la fumée qui entre dans le parking par la porte du local borgne.", "Comparer la propagation avant et après la pose du stop-fumée, porte de garage fermée."],
           watch: "Le stop-fumée bloque le passage vers le parking. La fumée déjà présente dans le parking reste à évacuer.",
         },
       },
@@ -23285,6 +23286,72 @@ Error generating stack: ` +
                   ],
                 }),
                 (0, d.jsxs)("section", {
+                  className: "building-section",
+                  children: [
+                    (0, d.jsxs)("div", {
+                      className: "building-card",
+                      children: [
+                        (0, d.jsx)("div", {
+                          className: "building-mini",
+                          children: (0, d.jsx)(G, {
+                            name: "building",
+                            size: 27,
+                          }),
+                        }),
+                        (0, d.jsxs)("div", {
+                          children: [
+                            (0, d.jsx)("strong", { children: planFloors.length + (planFloors.length === 1 ? " niveau" : " niveaux") }),
+                            (0, d.jsxs)("span", {
+                              children: [
+                                planVolumes(t.building).length,
+                                " volumes · ",
+                                yt(
+                                  t.building.rooms.reduce(
+                                    (y, M) => y + roomArea(M),
+                                    0,
+                                  ),
+                                  0,
+                                ),
+                                " m²",
+                              ],
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                    (0, d.jsxs)("label", {
+                      className: "floor-badge",
+                      children: [
+                        (0, d.jsx)(G, { name: "layers", size: 14 }),
+                        !preparationCollapsed && floorSelect,
+                      ],
+                    }),
+                    planGroups.length > 0 && (0, d.jsxs)("label", {
+                      className: "plan-building-picker",
+                      children: [
+                        "Bâtiment",
+                        (0, d.jsxs)("select", {
+                          "aria-label": "Bâtiment affiché",
+                          value: planGroup,
+                          onChange: event => {
+                            const group = event.target.value;
+                            setPlanBuilding(group);
+                            const room = t.building.rooms.find(room => R(room) === S &&
+                              (!group || room.planBuilding === group));
+                            if (!isDuctPlacementTool(r)) g({ type: "room", id: room.id });
+                          },
+                          children: [
+                            (0, d.jsx)("option", { value: "", children: "Vue d’ensemble" }),
+                            ...planGroups.map(group => (0, d.jsx)("option", {
+                              value: group, children: `Bâtiment ${group}`,
+                            }, group)),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                (0, d.jsxs)("section", {
                   className: "tools-section",
                   children: [
                     (0, d.jsx)("h2", { children: "OUTILS DU PLAN" }),
@@ -23339,75 +23406,6 @@ Error generating stack: ` +
                               y.id,
                             ),
                           ),
-                        }),
-                      ],
-                    }),
-                  ],
-                }),
-                (0, d.jsxs)("section", {
-                  className: "building-section",
-                  children: [
-                    (0, d.jsxs)("div", {
-                      className: "building-card",
-                      children: [
-                        (0, d.jsx)("div", {
-                          className: "building-mini",
-                          children: (0, d.jsx)(G, {
-                            name: "building",
-                            size: 27,
-                          }),
-                        }),
-                        (0, d.jsxs)("div", {
-                          children: [
-                            (0, d.jsx)("strong", { children: t.building.name }),
-                            (0, d.jsxs)("span", {
-                              children: [
-                                t.building.rooms.length,
-                                " volumes · ",
-                                yt(
-                                  t.building.rooms.reduce(
-                                    (y, M) => y + roomArea(M),
-                                    0,
-                                  ),
-                                  0,
-                                ),
-                                " m²",
-                              ],
-                            }),
-                          ],
-                        }),
-                      ],
-                    }),
-                    (0, d.jsxs)("label", {
-                      className: "floor-badge",
-                      children: [
-                        (0, d.jsx)(G, { name: "layers", size: 14 }),
-                        !preparationCollapsed && floorSelect,
-                        (0, d.jsxs)("small", {
-                          children: [planFloors.length, " niveau(x)"],
-                        }),
-                      ],
-                    }),
-                    planGroups.length > 0 && (0, d.jsxs)("label", {
-                      className: "plan-building-picker",
-                      children: [
-                        "Bâtiment",
-                        (0, d.jsxs)("select", {
-                          "aria-label": "Bâtiment affiché",
-                          value: planGroup,
-                          onChange: event => {
-                            const group = event.target.value;
-                            setPlanBuilding(group);
-                            const room = t.building.rooms.find(room => R(room) === S &&
-                              (!group || room.planBuilding === group));
-                            if (!isDuctPlacementTool(r)) g({ type: "room", id: room.id });
-                          },
-                          children: [
-                            (0, d.jsx)("option", { value: "", children: "Vue d’ensemble" }),
-                            ...planGroups.map(group => (0, d.jsx)("option", {
-                              value: group, children: `Bâtiment ${group}`,
-                            }, group)),
-                          ],
                         }),
                       ],
                     }),

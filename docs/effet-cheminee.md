@@ -1,4 +1,4 @@
-# Effet de cheminée dans ECASmoke v0.30.0
+# Effet de cheminée dans ECASmoke v0.31.0
 
 ECASmoke sert à expliquer des tendances en formation. Les valeurs ne constituent ni une expertise d’ingénierie incendie, ni une validation réglementaire, ni une aide à la décision en intervention.
 
@@ -39,9 +39,11 @@ Q [m³/h] = 3600 Q [m³/s]
 
 Cette forme simple vaut pour un orifice sans perte supplémentaire. Le facteur de perte spécifique d’un ouvrant multiplie sa résistance. Cd vaut 0,62 par défaut, réglable de 0,10 à 1. Ces coefficients sont pédagogiques. Le signe positif suit le sens A vers B. Pour les liaisons interétages du catalogue, A est le niveau inférieur.
 
-À partir de 0,60 m de hauteur, un ouvrant en paroi avec deux gradients différents est divisé en huit bandes horizontales. Deux courants opposés sont alors possibles. Le modèle n’ajoute plus d’échange thermique forfaitaire. Les surfaces nulles sont écartées. Une fuite résiduelle seule est concentrée à mi-hauteur. Les rampes et gaines restent des liaisons ponctuelles.
+À partir de 0,60 m de hauteur, un ouvrant en paroi avec deux gradients différents est divisé en huit bandes horizontales. Deux courants opposés sont alors possibles. Le modèle n’ajoute plus d’échange thermique forfaitaire. Les surfaces nulles sont écartées. Une fuite résiduelle seule est concentrée à mi-hauteur. Les gaines restent des liaisons ponctuelles.
 
-### Courants opposés en cage d’escalier
+### Courants opposés dans les cages d’escalier et les rampes du scénario 04
+
+Les deux rampes du parking à trois niveaux utilisent la même approximation que les escaliers ouverts. Le modèle utilise la section de passage définie pour chaque rampe. Il ne résout ni son inclinaison ni la distribution locale des fumées. Le coefficient d’échange n’a pas été calibré pour ces rampes.
 
 Lorsque l’air du volume inférieur est moins dense que celui du dessus et que le tirage est activé, la trémie ouverte est représentée par deux passages de demi-surface, au même niveau. Le réseau résout les deux passages ensemble, avec des écarts de pression opposés autour de la pression commune. La correction de pression de chaque branche a pour amplitude
 

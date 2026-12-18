@@ -165,6 +165,15 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Scénario 02. Au RDC, l’entrée est fermée et la porte entre le palier et la cage est ouverte dans les trois situations. Le cadrage est commun. Le foyer au R+1 apparaît entre la table et le plan de travail.
 - Scénario 03. La nouvelle situation C permet de comparer le passage de fumée par la porte du local borgne et l’extraction vers l’extérieur avec un stop-fumée.
 
+## v0.31
+
+### v0.31.0
+
+- Le sélecteur d’étage passe au-dessus des outils. La carte indique le nombre de niveaux, le nombre de volumes et la surface totale.
+- Le scénario 02 devient « Immeuble R+1 avec exutoire ». En C, le foyer se situe sur le canapé du séjour B au R+1. L’exutoire du R+2 reste en panne.
+- Le scénario 03 C démarre sans ventilateur ni manches, avec le garage fermé et la porte du local borgne ouverte.
+- Dans les deux situations du scénario 04, les rampes ouvertes peuvent transporter les fumées chaudes vers le haut et l’air plus frais vers le bas, même à débit net nul.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

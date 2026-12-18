@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.30.0.html';
-const captures='docs/captures/v0.30.0';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.31.0.html';
+const captures='docs/captures/v0.31.0';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
   try {
@@ -112,8 +112,24 @@ const captures='docs/captures/v0.30.0';
     await scenario.selectOption('parking-1-false');
     await situation.selectOption('parking-1-false-blind');
     const sleeves=node('.equipment-list button').filter({hasText:'Manche à air'});
-    assert.equal(await sleeves.count(),3);
+    assert.equal(await sleeves.count(),0);
+    assert.equal(await node('.equipment-list button').filter({hasText:'V1'}).count(),0);
     await capture('03-local');
+    // A previously equipped exercise must still load and allow individual sleeve removal.
+    const pendingParking=p.waitForEvent('download');
+    await p.getByRole('button',{name:'Enregistrer',exact:true}).click();
+    const parking=JSON.parse(readFileSync(await (await pendingParking).path()));
+    const garage=parking.building.openings.find(port=>port.id==='entry--1');
+    assert.equal(garage.fraction,0);
+    garage.fraction=1;
+    const sleeve=(x,y)=>({outlet:{x,y},floor:-1,length:10});
+    parking.fans=[{id:'fan-1',position:{x:25,y:4},floor:-1,model:'mt236',nominalM3H:43000,
+      speed:.8,angle:163,cone:40,pressurePa:80,active:false,
+      duct:{...sleeve(13,19),joints:[sleeve(20.5,5.4),sleeve(13,8.8)]}}];
+    await node('input[type=file]').setInputFiles({name:'parking.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(parking))});
+    await sleeves.first().waitFor();
+    assert.equal(await sleeves.count(),3);
+    await p.waitForTimeout(200);
     const ductLine=await plan.evaluate(canvas=>{
       const {width:w,height:h}=canvas, pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
       for(let y=Math.floor(h*.64);y<h*.78;y++)for(let x=Math.floor(w*.35);x<w*.55;x++){
@@ -145,7 +161,11 @@ const captures='docs/captures/v0.30.0';
       await warning.getByLabel('Fermer le message').click();
       assert.equal((await saveOpenings()).get('roof'),0);
     };
+    assert.equal(await scenario.locator('option:checked').innerText(),'02 · Immeuble R+1 avec exutoire');
+    assert.ok(await node('.building-section').evaluate(el=>el.nextElementSibling.classList.contains('tools-section')));
     await kitchenSituation.selectOption('housing-true-true-vent-failure');
+    await p.locator('.left-panel').evaluate(panel=>panel.scrollTop=0);
+    await capture('02-canape');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
     await mode('Coupe verticale');
     await failedOpening(()=>roof.click());

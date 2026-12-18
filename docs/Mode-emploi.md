@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.30.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.31.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Préparer l’exercice
 
@@ -11,7 +11,7 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
 - Les bandeaux, la barre de simulation et la légende s’affinent sur les fenêtres peu hautes pour laisser davantage de place au plan. Le plan s’ouvre à **100 %**, son cadrage de référence agrandi. Utilise **+** et **−** pour régler le zoom ou **Recentrer le plan** pour revenir à ce cadrage.
-- Le menu **Niveau affiché** suit l’ordre des étages du haut vers le bas. Les niveaux positifs sont au-dessus du RDC, et les sous-sols sont en dessous. Les flèches **↑** et **↓** permettent de monter et de descendre dans le menu.
+- Au-dessus des outils, la carte du bâtiment indique le nombre de niveaux, le nombre de volumes et la surface totale. Le menu **Niveau affiché** suit l’ordre des étages du haut vers le bas. Les niveaux positifs sont au-dessus du RDC, et les sous-sols sont en dessous. Les flèches **↑** et **↓** permettent de monter et de descendre dans le menu.
 - Le plan affiche le nom et la surface en m² à la même taille. L’étiquette se place à l’intérieur de la pièce et tient compte des murs, des ouvrants et des équipements. Dans les petites pièces, le nom peut être abrégé ou remplacé par un repère numéroté. Quand la place le permet, le détail figure en marge.
 - Ouvre **Locaux** sous le plan pour retrouver tous les noms complets et les surfaces du niveau et du bâtiment affichés, même en double vue. Clique sur une ligne, un repère ou son texte en marge pour sélectionner la pièce. Utilise **Échap** pour fermer la liste. Les locaux absents de l’image du plan sont repris sous le plan lors de l’export PNG.
 - Pour les caves communicantes, le plan indique la surface totale du groupe. L’inspecteur distingue cette surface de celle de la partie sélectionnée.
@@ -26,7 +26,7 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 | Numéro | Scénario | Ancien numéro en v0.27.0 |
 |---|---|---|
 | 01 | Appartement | 01 |
-| 02 | Cage cloisonnée avec exutoire | 03 |
+| 02 | Immeuble R+1 avec exutoire | 03 |
 | 03 | Parking sur un niveau | 06 |
 | 04 | Parking sur trois niveaux | 07 |
 | 05 | Résidence du R-1 au R+2 | 08 |
@@ -34,25 +34,23 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 
 Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées sauf celle du palier vers la cage au RDC du scénario 02. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
 
-Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au [**R+1**](captures/v0.30.0/02-cuisine.png). Un seul foyer de 1 200 kW se trouve dans la cuisine ouverte de l’appartement B. La porte de la chambre A est fermée. La porte entre l’appartement B et le palier et celle entre le palier et la cage d’escalier sont ouvertes. Le ventilateur reste à l’arrêt au RDC.
+Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation B](captures/v0.31.0/02-cuisine.png) et sur le [canapé du séjour B en situation C](captures/v0.31.0/02-canape.png). La cuisine et le séjour forment un seul volume de calcul. La porte de la chambre A est fermée. La porte entre l’appartement B et le palier et celle entre le palier et la cage d’escalier sont ouvertes. Le ventilateur reste à l’arrêt au RDC.
 
 Pour comparer les deux situations, ouvre dans chaque essai la porte d’entrée de l’immeuble au **RDC** pour permettre un apport d’air vers la cage. Lance la simulation et commande l’exutoire du **R+2** au même instant dans chaque essai. Sans entrée d’air, un exutoire ouvert peut avoir un débit nul dans ce modèle.
 
 - En **B**, l’exutoire s’ouvre. Observe son débit et la concentration de fumée dans la cage.
 - En **C**, la commande affiche « L’exutoire ne fonctionne pas. Il reste fermé. » Son débit reste nul. La simulation continue.
 
-Dans le **scénario 03**, la [situation C](captures/v0.30.0/03-local.png) démarre avec un feu dans le local borgne. Sa porte et la porte de garage sont ouvertes. Trois manches relient le ventilateur à l’extérieur.
+Dans le **scénario 03**, la [situation C](captures/v0.31.0/03-local.png) démarre avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
 
-1. Lance la simulation en laissant le ventilateur à l’arrêt. Observe la fumée qui entre dans le parking.
-2. Appuie sur **T** et clique sur la porte du local borgne. Le stop-fumée bloque la sortie directe vers le parking. La fumée déjà présente dans le parking continue d’évoluer.
-3. Sélectionne **V1** et active-le. Observe le panache au-delà du garage et le débit de fumée extraite dans l’inspecteur. Dans ce modèle, l’air du parking peut entrer sous le stop-fumée pour alimenter l’extraction.
+Dans le **scénario 04**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux dans la coupe.
 
 Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilateur.
 
 | Situation | Foyer unique | Seule porte ouverte |
 |---|---|---|
-| [B](captures/v0.30.0/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
-| [C](captures/v0.30.0/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
+| [B](captures/v0.31.0/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
+| [C](captures/v0.31.0/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
 
@@ -85,7 +83,7 @@ Les symboles au pied des locaux représentent des ouvrants projetés, parfois en
 
 Dans la coupe, les flèches bleues représentent l’air frais et les orange les fumées ou gaz chauds. Les volumes sans fumée restent blancs. Le contour bleu repère l’étage actif. Un voile gris clair apparaît sous le plafond et s’étend vers le bas en fonçant quand la concentration augmente. Il s’éclaircit lors de l’évacuation. Ce dégradé donne une indication visuelle, sans mesure de la hauteur libre de fumée.
 
-Pour observer la montée, ouvre **02 · Cage cloisonnée · avec exutoire**, situation B. Active le ventilateur dans l’inspecteur puis choisis **Coupe verticale**. Ouvre au RDC la porte de l’appartement A puis celle de la cage d’escalier. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
+Pour observer la montée, ouvre **02 · Immeuble R+1 avec exutoire**, situation B. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Coupe verticale**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
 
 Dans le scénario 05, chaque bâtiment possède un séjour de chaque côté de son noyau central aux niveaux de logements. Dans le scénario 06, l’accès au monte-voitures est dégagé aux deux niveaux de parking. Les places P7 et P17 sont retirées et les autres numéros sont conservés.
 

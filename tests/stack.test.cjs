@@ -481,7 +481,7 @@ test('Every standard A starts empty with closed doors and garage while fixed lin
     }
   }
 });
-test('02 B and C start at the same kitchen on R+1, with roof failure confined to C',()=>{
+test('02 B and C start in the kitchen and on the sofa on R+1, with roof failure confined to C',()=>{
   const preset=catalogue.find(p=>p.id==='housing-true-true');
   const [start,b,c]=Object.keys(preset.situations);
   assert.equal(preset.create(start).fires.length,0);
@@ -492,13 +492,14 @@ test('02 B and C start at the same kitchen on R+1, with roof failure confined to
   }
   const normal=load(save(preset.create(b)));
   const failed=load(save(preset.create(c)));
-  assert.deepEqual({...normal,situation:c},{...failed});
+  assert.deepEqual(normal.building,failed.building);
   const roof=s=>s.building.openings.find(o=>o.id==='roof');
   for(const scene of [normal,failed]){
     assert.equal(scene.fires.length,1);
     const [fire]=scene.fires;
     assert.ok(fire.active && fire.roomId==='east-1-hall' && fire.floor===1);
-    assert.ok(fire.position.x>16.2 && fire.position.x<19 && fire.position.y>2 && fire.position.y<6);
+    if(scene===normal) assert.ok(fire.position.x>16.2 && fire.position.x<19 && fire.position.y>2 && fire.position.y<6);
+    else assert.ok(fire.position.x>17.06 && fire.position.x<18.22 && fire.position.y>7.12 && fire.position.y<9.54);
     for(const [id,fraction] of [['inside-west-1-bed',0],['door-b-1',1],['stair-door-1',1],['roof',0]])
       assert.equal(scene.building.openings.find(port=>port.id===id).fraction,fraction,id);
     const engine=new Engine(scene);
@@ -524,6 +525,8 @@ test('02 B and C start at the same kitchen on R+1, with roof failure confined to
 test('03 C passes smoke to the parking until the curtain blocks it, then extracts through the duct',()=>{
   const preset=catalogue.find(p=>p.id==='parking-1-false');
   const scene=load(save(preset.create(Object.keys(preset.situations)[2])));
+  assert.equal(scene.fans.length,0);
+  assert.equal(scene.building.openings.find(o=>o.id==='entry--1').fraction,0);
   const door=scene.building.openings.find(port=>port.id==='blind-door--1');
   assert.equal(door.fraction,1);
   const engine=new Engine(scene);
@@ -536,7 +539,10 @@ test('03 C passes smoke to the parking until the curtain blocks it, then extract
   balanced(stopped);
   assert.equal(stopped.flows.find(f=>f.id===door.id).ba,0);
   assert.ok(stopped.rooms['parking--1'].massG>0);
-  scene.fans[0].active=true;
+  scene.building.openings.find(o=>o.id==='entry--1').fraction=1;
+  const sleeve=(x,y)=>({outlet:{x,y},floor:-1,length:10});
+  scene.fans=[{id:'fan-1',model:'mt236',floor:-1,position:{x:25,y:4},angle:163,active:true,
+    nominalM3H:43000,speed:.8,pressurePa:80,cone:40,duct:{...sleeve(13,19),joints:[sleeve(20.5,5.4),sleeve(13,8.8)]}}];
   engine.configure(scene);
   const extracting=engine.step(100);
   balanced(extracting);
@@ -550,6 +556,28 @@ test('03 C passes smoke to the parking until the curtain blocks it, then extract
   balanced(clean);
   assert.equal(clean.rooms['parking--1'].massG,0);
   assert.ok(clean.exhaustedG>0);
+});
+
+test('04 both situations transfer products through ramps alone and stop at a closed ramp',()=>{
+  const preset=catalogue.find(p=>p.id==='parking-3-false');
+  for(const key of Object.keys(preset.situations)){
+    const scene=load(save(preset.create(key)));
+    if(!scene.fires.length)scene.fires=preset.create('parking-3-false-fire').fires;
+    for(const port of scene.building.openings)if(port.kind==='door')port.fraction=0;
+    const state=new Engine(scene).step(600);
+    balanced(state);
+    for(const floor of [-2,-1]){
+      const room=state.rooms['parking-'+floor];
+      assert.ok(room.massG>.001 && room.coPPM>0);
+      const flow=state.flows.find(f=>f.id==='parking-link-'+(floor-1));
+      assert.ok(flow.ab>0 && flow.ba>0);
+    }
+    scene.building.openings.find(o=>o.id==='parking-link--2').fraction=0;
+    const closed=new Engine(scene).step(600);
+    balanced(closed);
+    assert.ok(closed.rooms['parking--2'].massG>.001);
+    assert.equal(closed.rooms['parking--1'].massG,0);
+  }
 });
 
 test('05 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
