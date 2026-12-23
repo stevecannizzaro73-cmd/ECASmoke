@@ -20,7 +20,7 @@ test('only doors leading into an elevator shaft use binary opening states', () =
       const scenario = preset.create(situation);
       const { rooms, openings } = scenario.building;
       const doors = openings.filter(opening => opening.kind === 'door' && opening.id.includes('lift'));
-      assert.equal(doors.length, preset.id === 'ferrajo' ? 8 : preset.id === 'moliere' ? 10 : 0);
+      assert.equal(doors.length, preset.id === 'ferrajo' ? 8 : preset.id === 'moliere' ? 10 : preset.id === 'levels' ? 12 : 0);
       assert.deepEqual(openings.filter(opening => isLiftDoor(opening, rooms)), doors);
       assert.ok(doors.every(opening => opening.fraction === 0 || opening.fraction === 1));
     }

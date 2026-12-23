@@ -14554,6 +14554,13 @@ Error generating stack: ` +
     return points.map((point, index) => [point, points[(index + 1) % points.length]]);
   }
 
+  // A room that surrounds other volumes reaches them through two facing edges a
+  // few millimetres apart. These edges belong to one space and carry no wall.
+  function isOutlineSlit(outline, start, end) {
+    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.005;
+    return polygonEdges(outline).some(([from, to]) => near(start, to) && near(end, from));
+  }
+
   function polygonSpansAt(edges, y) {
     const crossings = edges.flatMap(([[x1, y1], [x2, y2]]) =>
       (y1 > y) !== (y2 > y) ? [x1 + (x2 - x1) * (y - y1) / (y2 - y1)] : [],
@@ -15756,6 +15763,7 @@ Error generating stack: ` +
       stair: previousResidentialSituations.stair,
       ventilation: previousResidentialSituations.ventilation,
     },
+    levels: { empty: emptySituation },
   };
   function closeStartingDoors(scenario) {
     for (const opening of scenario.building.openings)
@@ -15780,6 +15788,7 @@ Error generating stack: ` +
     const lines = new Map();
     for (const room of rooms) {
       for (let [start, end] of polygonEdges(room.outline)) {
+        if (isOutlineSlit(room.outline, start, end)) continue;
         if (start[0] > end[0] || (start[0] === end[0] && start[1] > end[1]))
           [start, end] = [end, start];
         const frame = segmentFrame(start, end);
@@ -15975,11 +15984,12 @@ Error generating stack: ` +
     if (referenceId === "ferrajo") addFerrajoRoofVent(scenario);
     addCellarPartitions(scenario);
     const rooms = new Map(scenario.building.rooms.map(room => [room.id, room]));
-    const routeFloorLabel = floor => referenceId === "moliere" ? planFloorLabel(scenario, floor) : Xt(floor);
+    const routeFloorLabel = floor => referenceId === "moliere" ? planFloorLabel(scenario, floor)
+      : reference.floorLabels?.[floor] ?? Xt(floor);
     for (const route of reference.routes) {
       const stops = route.stops.map(([floor, key, group = ""]) => rooms.get(planId(floor, group, key)));
       const clearance = route.type === "stair" ? [1.2, 2]
-        : route.type === "car-lift" ? [2.25, 2.1] : [1.2, 1.4];
+        : route.type === "car-lift" ? [2.25, 2.1] : route.type === "ramp" ? [5, 2.1] : [1.2, 1.4];
       const stopCenter = room => {
         const [x, y] = room.routeAnchor ?? [room.x + room.width / 2, room.y + room.depth / 2];
         return {x, y};
@@ -15992,7 +16002,7 @@ Error generating stack: ` +
         const rise = upper.elevation - lower.elevation;
         const runM = Math.hypot(
           center.x - upperCenter.x, center.y - upperCenter.y,
-          rise * (route.type === "stair" ? 1.25 : 1),
+          rise * (route.type === "stair" ? 1.25 : route.type === "ramp" ? 7 : 1),
         );
         const width = clearance[0];
         const height = clearance[1];
@@ -16239,7 +16249,7 @@ Error generating stack: ` +
   }
   function presetsForMode(mode) {
     const presets=Yi.filter(({ id }) => !hiddenPresets.has(id) && (id === ramaPreset.id) === (mode === "expert"));
-    return mode==="exercise" ? presets.map(exercisePreset) : presets;
+    return mode==="exercise" ? presets.map(exercisePreset).filter(({situations}) => Object.keys(situations).length) : presets;
   }
   function buildingSectionLayout({ rooms, openings }) {
     const rama = openings.some(port=>port.id==="rama-straight");
@@ -16381,7 +16391,8 @@ Error generating stack: ` +
                     onClick: () => onFloor(level),
                     "aria-pressed": level === floor,
                     "aria-label": `Afficher ${planFloorLabel(scenario, level)}`,
-                    children: scenario.residentialPlan === "moliere" && level === 6 ? "Att." : Xt(level),
+                    children: scenario.residentialPlan === "moliere" && level === 6 ? "Att."
+                      : residentialPlans[scenario.residentialPlan]?.floorLabels?.[level] ?? Xt(level),
                   }),
                   (0, d.jsx)("div", {
                     className: "section-columns",
@@ -16696,7 +16707,8 @@ Error generating stack: ` +
         // Two half-areas share the same pressure solve. A strong through-flow overrides the split.
         const openLink = !duct && port.kind==="vertical" && fraction>0 &&
           ((l[from]?.role==="stair" && l[to]?.role==="stair") ||
-           (l[from]?.role==="parking" && l[to]?.role==="parking" && port.id.startsWith("parking-link-")));
+           (l[from]?.role==="parking" && l[to]?.role==="parking" &&
+            (port.route==="ramp" || port.id.startsWith("parking-link-"))));
         const unstable = openLink && t.environment.stack!==false ?
           Math.max(0,(density[to]-density[from])*Math.sign(centre[to]-centre[from])) : 0;
         const exchangeHead = 2 * (0.10/G1)**2 * Ks * unstable * Math.sqrt(area);
@@ -17580,6 +17592,7 @@ Error generating stack: ` +
     for (let s of f.rooms) {
       const walls = f.walls.filter(wall => R(wall) === R(s));
       for (const [start, end] of polygonEdges(roomOutline(s))) {
+        if (isOutlineSlit(roomOutline(s), start, end)) continue;
         const frame = segmentFrame(start, end);
         const intervals = walls.flatMap(wall => {
           const a = frame.locate([wall.start.x, wall.start.y]);
@@ -17602,7 +17615,7 @@ Error generating stack: ` +
         ["door", "ramp", "window", "vertical", "roof", "lightwell", "partition"].includes(
           s.kind,
         ) || n("type d’ouvrant"),
-        i(s.width, 0.1, s.kind === "partition" ? 150 : 10, "largeur d’ouvrant"),
+        i(s.width, 0.1, s.kind === "partition" ? 150 : s.sliding ? 16 : 10, "largeur d’ouvrant"),
         i(s.height, 0.1, 5, "hauteur d’ouvrant"),
         i(s.sill, 0, 4, "allège"),
         i(s.fraction, 0, 1, "fraction d’ouverture"),
@@ -17622,7 +17635,7 @@ Error generating stack: ` +
               (e.thermalStudy==="rama" && s.kind==="door" && s.a!==null && s.b!==null && s.sliding))
           ) && n("ouverture permanente"),
           s.route !== void 0 &&
-          (s.kind !== "vertical" || !["stair", "lift", "car-lift"].includes(s.route)) &&
+          (s.kind !== "vertical" || !["stair", "lift", "car-lift", "ramp"].includes(s.route)) &&
           n("type de trajet vertical"),
         nl(s))
       ) {
@@ -18727,7 +18740,8 @@ Error generating stack: ` +
     };
   }
   function planFloorLabel(scenario, floor) {
-    const label = Xt(floor);
+    const label = residentialPlans[scenario.residentialPlan]?.floorLabels?.[floor] ?? Xt(floor);
+    if (scenario.residentialPlan === "levels" && floor < 0) return `${label} · Parking`;
     if (scenario.residentialPlan === "moliere") {
       if (floor === 6) return "Attique";
       if (floor === -3) return `${label} · Caves`;
@@ -19322,6 +19336,8 @@ Error generating stack: ` +
     // Keep the same space for the ground-floor fan on all three levels, even before placement.
     if (t.scenario.situation === "housing-true-true-start" || isKitchenExercise(t.scenario))
       equipment.push({x:11.5, y:11.7});
+    // A plan with a shared frame keeps the same scale and position on every level.
+    for (const [x, y] of residentialPlans[t.scenario.residentialPlan]?.frame ?? []) equipment.push({x, y});
     for (const fan of t.scenario.fans) {
       if (fan.duct?.floor !== t.floor || jt(t.scenario, fan.duct.outlet, t.floor)) continue;
       if (t.planBuilding && !fansOnFloor.includes(fan) && R(fan) === t.floor) continue;
@@ -20323,6 +20339,50 @@ Error generating stack: ` +
     ctx.clip("evenodd");
   }
 
+  // Drawing only: oblique stalls, ramp curves and outlines that carry no air flow.
+  function drawPlanMarks(context, marks, screenX, screenY, scale) {
+    context.save();
+    context.lineJoin = "round";
+    for (const { kind, points, label } of marks) {
+      const closed = kind === "green" || kind === "blue";
+      const path = points.map(([x, y]) => [screenX(x), screenY(y)]);
+      context.beginPath();
+      path.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+      if (closed) context.closePath();
+      context.setLineDash(kind === "footprint" ? [2, 5] : []);
+      context.lineCap = kind === "footprint" ? "round" : "butt";
+      context.strokeStyle = kind === "footprint" ? "#545456" : kind === "green" ? "#4b9a68"
+        : kind === "blue" ? "#2457b8" : kind === "ramp" || kind === "arrow" ? "#6d6d6e" : "#bfc1c4";
+      context.lineWidth = kind === "footprint" ? 3 : kind === "blue" ? 2 : kind === "ramp" ? 1.5
+        : Math.max(0.8, 0.025 * scale);
+      if (kind === "green") {
+        context.fillStyle = "rgba(75,154,104,.16)";
+        context.fill();
+      }
+      context.stroke();
+      if (kind === "blue") {
+        context.fillStyle = "#2457b8";
+        context.beginPath();
+        for (const [x, y] of [path[0], path[1], path[3]]) context.lineTo(x, y);
+        context.fill();
+      }
+      if (kind === "arrow") {
+        const [[x0, y0], [x, y]] = path.slice(-2);
+        const angle = Math.atan2(y - y0, x - x0);
+        context.beginPath();
+        context.moveTo(x - 8 * Math.cos(angle - .5), y - 8 * Math.sin(angle - .5));
+        context.lineTo(x, y);
+        context.lineTo(x - 8 * Math.cos(angle + .5), y - 8 * Math.sin(angle + .5));
+        context.stroke();
+        context.fillStyle = "#4d4d50";
+        context.font = PLAN_SYMBOL_FONT;
+        context.textAlign = "center";
+        context.fillText(label, path[0][0], path[0][1] - 8);
+      }
+    }
+    context.restore();
+  }
+
   function $b(t, e, n) {
     let { state: l, selected: a } = e,
       i = J1(e.scenario, e.floor, e.planBuilding),
@@ -20372,6 +20432,8 @@ Error generating stack: ` +
       r.stroke();
     }
     if(e.scenario.thermalStudy==="rama")ramaLandings(r,e.floor,s,m,o);
+    const planMarks = residentialPlans[e.scenario.residentialPlan]?.floors
+      .find(level => level.floor === e.floor)?.plan.marks;
     const furnishingsByRoom = new Map();
     for (let c of i.building.rooms) {
       const pieces = Z1(e.scenario, c);
@@ -20410,6 +20472,7 @@ Error generating stack: ` +
       }
       if (a.type === "room" && a.id === c.id && !c.outline) drawRoomSelection(r, c, o, s, m);
     }
+    if (planMarks) drawPlanMarks(r, planMarks, s, m, o);
     const outlets = e.smoke && o > 0
       ? drawExteriorSmoke(r, i, l, n, s, m, e.scenario.fans, e.floor) : new Set();
     r.save();
@@ -21805,6 +21868,11 @@ Error generating stack: ` +
       prepare: "Suivre sur la coupe les rampes et les liaisons des deux cages entre R-3 et R-1.",
       objectives: ["Observer la propagation depuis le R-3 dans la cage A ouverte aux trois niveaux.", "Comparer les mesures aux trois niveaux et contrôler les échanges avec la cage B."],
       watch: "Distinguer une hausse de fumée dans un autre niveau d’un changement de sens du débit. La réserve de combustible limite la durée du foyer.",
+    },
+    levels: {
+      description: residentialPlans.levels.description,
+      prepare: "Repérer les deux portes coupe-feu, les cages et les rampes sur les trois niveaux.",
+      watch: "Les portes sont fermées. Les deux ailes est et le parking ouest forment trois volumes à chaque sous-sol.",
     },
     ferrajo: {
       description: residentialPlans.ferrajo.description,

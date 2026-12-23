@@ -331,8 +331,8 @@ const captures='docs/captures/v0.32.2';
         assert.equal(await start.locator('option').count(),1);
         assert.equal(await start.inputValue(),'rama-start');
       } else {
-        assert.deepEqual((await select.locator('option').allTextContents()).filter(label=>/^\d/.test(label)).map(label=>label.slice(0,2)),['01','02','03','04','05','06']);
-        assert.deepEqual(ids,['apartment','housing-true-true','parking-1-false','parking-3-false','ferrajo','moliere']);
+        assert.deepEqual((await select.locator('option').allTextContents()).filter(label=>/^\d/.test(label)).map(label=>label.slice(0,2)),['01','02','03','04','05','06','07']);
+        assert.deepEqual(ids,['apartment','housing-true-true','parking-1-false','parking-3-false','ferrajo','moliere','levels']);
       }
       for(const id of ids){
         await select.selectOption(id);
@@ -482,6 +482,6 @@ const captures='docs/captures/v0.32.2';
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · 3 modes, 17 situations visibles, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · 3 modes, 18 situations visibles, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

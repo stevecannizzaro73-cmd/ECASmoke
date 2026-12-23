@@ -103,7 +103,7 @@ async function matrix() {
     await page.goto('https://ecasmoke.test/');
     await page.evaluate(()=>document.fonts.ready);
     const results=await page.evaluate(matrix);
-    assert.equal(results.situations,23);
+    assert.equal(results.situations,24);
     assert.ok(results.external>0 && results.markers>0 && results.labels>results.external);
     console.log(results);
     page.setDefaultTimeout(4000);
