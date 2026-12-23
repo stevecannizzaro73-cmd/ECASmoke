@@ -198,6 +198,13 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 
 - Le mode Exercices propose uniquement les dix situations avec foyer. Dans le menu et la fiche pédagogique, B devient A et C devient B. Les modes Standard et Expert conservent leur numérotation.
 
+## v0.32.3
+
+- La jauge affiche « Repères de l’exercice atteints » à la place de « Repères de relogement atteints », avec la mention « Ne vaut pas une autorisation de réintégrer les lieux ».
+- L’onglet **Aide → Prise en main** indique les bons raccourcis : **S** pour la sélection et **V** pour le ventilateur. Il mentionne aussi **A**, **T** et **M**.
+- Un message propose d’enregistrer les réglages modifiés avant d’ouvrir une autre situation, un autre scénario, une démonstration ou un fichier. Le navigateur demande aussi une confirmation avant de fermer ou de recharger la page.
+- Les calculs restent inchangés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

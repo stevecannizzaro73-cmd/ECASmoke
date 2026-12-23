@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.32.2.html';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.32.3.html';
 const captures='docs/captures/v0.32.2';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
@@ -15,6 +15,11 @@ const captures='docs/captures/v0.32.2';
     // Serve the bytes directly inside the browser context. There is no HTTP server.
     const url='https://ecasmoke.test/';
     await p.route(url,route=>route.fulfill({body:readFileSync(file),contentType:'text/html'}));
+    // This suite changes exercises on purpose. unsaved-browser.cjs covers the warning itself.
+    await p.addInitScript(()=>new MutationObserver(()=>
+      Array.from(document.querySelectorAll('.unsaved-dialog button'))
+        .find(button=>button.textContent==='Continuer sans enregistrer')?.click()
+    ).observe(document,{childList:true,subtree:true}));
     await p.goto(url);
     const node=css=>p.locator(css);
     const byTitle=title=>node('[title="'+title+'"]');
