@@ -15048,7 +15048,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.32.2",
+    version: "0.32.3",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -19005,7 +19005,7 @@ Error generating stack: ` +
       needleMassG = Math.max(needleMassG, combustionMass);
     }
     let clearance;
-    if (green && snapshot.emittedG > 0) clearance = "Repères de relogement atteints";
+    if (green && snapshot.emittedG > 0) clearance = "Repères de l’exercice atteints";
     else if (!fire.heating && snapshot.massG <= SMOKE_GAUGE_GREEN_GRAMS && !coBelow)
       clearance = coAvailable ? `CO simulé ≥ ${CO_RESIDENT_CRITERION_PPM} ppm` : "CO indisponible";
     return { fire, green, needleMassG, clearance };
@@ -19082,11 +19082,11 @@ Error generating stack: ` +
           className: `smoke-gauge-fire${fire.active ? " is-active" : ""}`,
           children: [(0, Et.jsx)(G, { name: "fire", size: 13 }), (0, Et.jsx)("span", { children: fire.label })],
         }),
-        clearance && (0, Et.jsx)("div", {
+        clearance && (0, Et.jsxs)("div", {
           className: "smoke-gauge-clearance",
           role: "status",
           title: `Repères d’exercice. Au plus ${SMOKE_GAUGE_GREEN_GRAMS} g de fumée et CO sous ${CO_RESIDENT_CRITERION_PPM} ppm dans chaque volume. Une réintégration réelle dépend de l’ensemble des contrôles.`,
-          children: clearance,
+          children: [clearance, green && (0, Et.jsx)("small", { children: "Ne vaut pas une autorisation de réintégrer les lieux." })],
         }),
       ],
     });
@@ -22730,6 +22730,25 @@ Error generating stack: ` +
       el("p",null,"Moyennes par étage pondérées par le volume. Débit positif vers le haut. Un tiret indique un repère non franchi. Résultats pédagogiques."));
   }
 
+  // Settings only. Elapsed time, smoke and display options are not part of the comparison.
+  const settingsSignature = scenario => {
+    const { view, ...settings } = scenario;
+    return JSON.stringify(normalizeOpeningStates(tn(settings)));
+  };
+  const hasUnsavedSettings = session => settingsSignature(session.scenario) !== session.savedSettings;
+
+  function UnsavedDialog({save,discard,close}) {
+    const ref=tt.useRef(null);
+    tt.useEffect(()=>ref.current.showModal(),[]);
+    return el("dialog",{ref,className:"compare-dialog unsaved-dialog",onCancel:close,"aria-labelledby":"unsaved-title"},
+      el("h2",{id:"unsaved-title"},"Réglages non enregistrés"),
+      el("p",null,"Tes réglages seront perdus si tu ouvres un autre exercice."),
+      el("div",{className:"unsaved-actions"},
+        el("button",{className:"button",onClick:close,autoFocus:true},"Annuler"),
+        el("button",{className:"button",onClick:discard},"Continuer sans enregistrer"),
+        save && el("button",{className:"button save-button",onClick:save},"Enregistrer et continuer")));
+  }
+
   const planTools = [
     ["select", "cursor", "Sélection", "S"],
     ["fire", "fire", "+ Foyer", "F"],
@@ -22815,6 +22834,8 @@ Error generating stack: ` +
       modeSessions = (0, tt.useRef)({}),
       exerciseLog = tt.useRef({initial:t,actions:[]}),
       [comparison,setComparison] = tt.useState(null),
+      savedSettings = tt.useRef(null),
+      [pendingOpen,setPendingOpen] = tt.useState(null),
       [a, i] = (0, tt.useState)(() => n.current.snapshot()),
       [u, o] = (0, tt.useState)(!1),
       [f, h] = (0, tt.useState)(1),
@@ -22888,6 +22909,7 @@ Error generating stack: ` +
       an = (y, M = !1) => {
         (et(y), nh(M));
       };
+    savedSettings.current ??= settingsSignature(t);
     const busy=preparing!==null;
     tt.useEffect(()=>{
       if(!busy)return;
@@ -23062,7 +23084,13 @@ Error generating stack: ` +
         setView(readView());
         setPlanViewRevision(revision => revision + 1);
       },
-      openScenario = (scenario, presetId, initial = scenario, mode = currentMode) => {
+      currentSession = () => ({ scenario: t, presetId: C, initial: l.current, savedSettings: savedSettings.current }),
+      // Ask before running an action that would replace a session with unsaved settings.
+      confirmReplace = (open, session = currentSession(), canSave = true) => {
+        if (session && hasUnsavedSettings(session)) setPendingOpen({ open, canSave });
+        else open();
+      },
+      openScenario = (scenario, presetId, initial = scenario, mode = currentMode, saved) => {
         if (mode === "exercise" && !scenario.thermalStudy) {
           scenario = {...scenario,exerciseStart:true};
           initial = {...initial,exerciseStart:true};
@@ -23074,6 +23102,7 @@ Error generating stack: ` +
         v(presetId);
         l.current = tn(withFansOff(initial));
         Xi(withFansOff(scenario));
+        savedSettings.current = saved ?? settingsSignature(withFansOff(scenario));
         setTrackedRoomId(null);
         T(initialPlanFloor(scenario));
         setPlanBuilding("");
@@ -23082,15 +23111,15 @@ Error generating stack: ` +
       },
       lf = (id) => {
         const preset = visiblePresets.find(item=>item.id===id);
-        openScenario(preset.create(), id);
+        confirmReplace(() => openScenario(preset.create(), id));
       },
       rememberMode = () => {
-        modeSessions.current[currentMode] = { scenario: t, presetId: C, initial: l.current };
+        modeSessions.current[currentMode] = currentSession();
       },
       changeMode = (mode) => {
         rememberMode();
         const saved = modeSessions.current[mode];
-        if (saved) openScenario(saved.scenario, saved.presetId, saved.initial, mode);
+        if (saved) openScenario(saved.scenario, saved.presetId, saved.initial, mode, saved.savedSettings);
         else {
           const preset = presetsForMode(mode)[0];
           openScenario(preset.create(),preset.id,undefined,mode);
@@ -23143,6 +23172,7 @@ Error generating stack: ` +
         try {
           let y = X1({ ...t, view });
           F1(`ECASMOKE-v${en}-scenario.json`, y);
+          savedSettings.current = settingsSignature(t);
           try {
             (localStorage.setItem(I1, y),
               an("Scénario exporté et conservé sur cet appareil."));
@@ -23151,8 +23181,10 @@ Error generating stack: ` +
               "Scénario exporté en JSON. Le stockage du navigateur est indisponible.",
             );
           }
+          return true;
         } catch (y) {
           an(y.message, !0);
+          return false;
         }
       },
       oh = async (y) => {
@@ -23160,11 +23192,14 @@ Error generating stack: ` +
           if (y.size > 1e6) throw new Error("Le fichier dépasse 1 Mo.");
           const scenario = loadScenarioForLibrary(await y.text());
           const mode = scenario.thermalStudy ? "expert" : scenario.exerciseStart ? "exercise" : "standard";
-          if (mode !== currentMode) rememberMode();
           const id = startingPresetFor(scenario)?.id;
           const presetId = scenario.residentialPlan || hiddenPresets.has(id) ? "" : id ?? "";
-          openScenario(scenario, presetId,undefined,mode);
-          if (!scenario.exerciseStart) an("Scénario chargé. Temps et fumées remis à zéro, ventilateurs à l’arrêt.");
+          const sameMode = mode === currentMode;
+          confirmReplace(() => {
+            if (!sameMode) rememberMode();
+            openScenario(scenario, presetId,undefined,mode);
+            if (!scenario.exerciseStart) an("Scénario chargé. Temps et fumées remis à zéro, ventilateurs à l’arrêt.");
+          }, sameMode ? currentSession() : modeSessions.current[mode] ?? null, sameMode);
         } catch (M) {
           an(M.message, !0);
         }
@@ -23217,9 +23252,18 @@ Error generating stack: ` +
           }, "image/png"),
           an("Image du plan exportée avec le temps et les limites du modèle."));
       };
+    // The browser shows its own warning when the page is closed or reloaded.
+    tt.useEffect(() => {
+      const warnBeforeLeaving = event => {
+        const sessions = { ...modeSessions.current, [currentMode]: currentSession() };
+        if (Object.values(sessions).some(hasUnsavedSettings)) event.preventDefault();
+      };
+      window.addEventListener("beforeunload", warnBeforeLeaving);
+      return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+    }, [t, currentMode]);
     (0, tt.useEffect)(() => {
       const handleShortcuts = (event) => {
-        if (event.defaultPrevented || event.isComposing || busy || comparison) return;
+        if (event.defaultPrevented || event.isComposing || busy || comparison || pendingOpen) return;
         if (event.key === "Escape") {
           q(null);
           s("select");
@@ -23251,7 +23295,7 @@ Error generating stack: ` +
       };
       window.addEventListener("keydown", handleShortcuts);
       return () => window.removeEventListener("keydown", handleShortcuts);
-    }, [t, m, S, r, U, u, alarmSound.muted, comparison,busy]);
+    }, [t, m, S, r, U, u, alarmSound.muted, comparison,busy,pendingOpen]);
     const selectedRoomId = (m.type === "room" && Be?.id) || (m.type === "fire" && Qt.roomId) ||
       (selectedDetector && jt(t, selectedDetector.position, R(selectedDetector))?.id);
     (0, tt.useEffect)(() => {
@@ -23272,6 +23316,11 @@ Error generating stack: ` +
     return (0, d.jsxs)("div", {
       className: "app-shell",
       children: [
+        pendingOpen && el(UnsavedDialog,{
+          close:()=>setPendingOpen(null),
+          discard:()=>{setPendingOpen(null);pendingOpen.open();},
+          save:pendingOpen.canSave ? ()=>{const saved=uh();setPendingOpen(null);if(saved)pendingOpen.open();} : undefined,
+        }),
         busy && el("div",{className:"exercise-preparing",role:"status"},
           el("div",null,"Préparation de l’exercice · "+Bo(preparing)+" / 05:00",
             el("progress",{value:preparing,max:300}))),
@@ -23468,7 +23517,10 @@ Error generating stack: ` +
                         (0, d.jsx)("select", {
                           "aria-label": "Situation de départ",
                           value: t.situation,
-                          onChange: event => openScenario(startingPreset.create(event.target.value), startingPreset.id),
+                          onChange: event => {
+                            const situation = event.target.value;
+                            confirmReplace(() => openScenario(startingPreset.create(situation), startingPreset.id));
+                          },
                           children: [
                             !hasOwnKey(startingPreset.situations,t.situation) &&
                               el("option",{value:t.situation,disabled:true,key:"legacy"},"Exercice importé"),
@@ -23607,7 +23659,7 @@ Error generating stack: ` +
                   ],
                 }),
                 el(ThermalSettings,{scenario:t,floor:S,started:a.time>0 || u,edit:updateEnvironment,
-                  load:key=>openScenario(stackDemo(key),""),
+                  load:key=>confirmReplace(()=>openScenario(stackDemo(key),"")),
                   resize:height=>{
                     if (n.current.ticks || u) return;
                     const next=tn(t);
@@ -25125,12 +25177,18 @@ Error generating stack: ` +
                                     children: [
                                       (0, d.jsx)("b", { children: "Espace" }),
                                       " : démarrer/pause · ",
-                                      (0, d.jsx)("b", { children: "V" }),
+                                      (0, d.jsx)("b", { children: "S" }),
                                       " : sélection · ",
                                       (0, d.jsx)("b", { children: "F" }),
                                       " : foyer · ",
-                                      (0, d.jsx)("b", { children: "G" }),
+                                      (0, d.jsx)("b", { children: "V" }),
                                       " : ventilateur · ",
+                                      (0, d.jsx)("b", { children: "A" }),
+                                      " : manche à air · ",
+                                      (0, d.jsx)("b", { children: "T" }),
+                                      " : stop-fumée · ",
+                                      (0, d.jsx)("b", { children: "M" }),
+                                      " : multigaz · ",
                                       (0, d.jsx)("b", { children: "H" }),
                                       " : déplacer.",
                                     ],

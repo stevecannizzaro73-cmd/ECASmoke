@@ -661,6 +661,12 @@ button.opening-state:hover {
   font-size: var(--type-caption);
   font-weight: 600;
 }
+.smoke-gauge-clearance small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--type-caption);
+  font-weight: 400;
+}
 .plan-smoke-gauge[data-green="true"] .smoke-gauge-clearance {
   color: var(--gauge-ink);
 }
@@ -2919,6 +2925,8 @@ button:disabled {
 .compare-dialog thead { position:sticky; top:-20px; background:var(--surface); }
 .compare-dialog tbody th { font-weight:500; }
 .compare-dialog td { white-space:nowrap; }
+.unsaved-dialog { margin:auto; width:min(520px,94vw); }
+.unsaved-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .neutral-key:before { content:""; display:inline-block; width:20px; margin:0 5px 3px 0; border-top:2px dashed; }
 .neutral-key { margin-right:8px; }
 
