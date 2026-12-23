@@ -447,6 +447,18 @@ const residentialPlans = (() => {
       opening("stair-core","Porte de l’escalier du noyau","lobby","stair-core",373,668),
     ];
 
+    // The blue square of the sketch holds two separate smoke shafts. Its diagonal
+    // splits them from S1 upwards. At S2 the whole square belongs to the S2 shaft.
+    const ventShaft = [outer(503), outer(548),
+      [outer(548)[0] + 3.4, outer(548)[1] - 1], [outer(503)[0] + 3.4, outer(503)[1] - 1]];
+    const [wallNorth, wallSouth, farSouth, farNorth] = ventShaft;
+    const ventRooms = floor => floor === -2
+      ? [area("vent-s2","Conduit d’exutoire S2",ventShaft,"room",{anchor:mix(farSouth,wallNorth,0.25)})]
+      : [
+        area("vent-s1","Conduit d’exutoire S1",[wallNorth,wallSouth,farNorth],"room",{anchor:mix(wallNorth,farSouth,0.2)}),
+        area("vent-s2","Conduit d’exutoire S2",[wallSouth,farSouth,farNorth],"room",{anchor:mix(farSouth,wallNorth,0.25)}),
+      ];
+
     function parkingLevel(floor) {
       let number = 0;
       const stalls = (left, right, from, to, count, back) => Array.from({length:count}, (_, i) => {
@@ -504,6 +516,7 @@ const residentialPlans = (() => {
         block("lobby","Palier des ascenseurs",373,650,448,766,"room"),
         block("duct-north","Gaine nord",303,687,330,766,"shaft"),
         block("duct-south","Gaine sud",487,687,510,766,"shaft"),
+        ...ventRooms(floor),
         block("west-1","Local ouest 1",168,1138,280,1200,"room"),
         block("west-2","Local ouest 2",280,1138,333,1200,"room"),
         block("west-lock-north","Sas nord-ouest",333,1138,372,1200,"room"),
@@ -515,6 +528,8 @@ const residentialPlans = (() => {
         // The two red lines of the sketch span the full width of each wing.
         opening("fire-door-north","Porte coupe-feu nord","park-ne","park-west",201,632,Y(297) - 0.4,{sliding:true,height:2.4}),
         opening("fire-door-south","Porte coupe-feu sud","park-se","park-west",617.5,632,width - Y(527) - 0.4,{sliding:true,height:2.4}),
+        door("vent",`Prise de l’exutoire S${-floor}`,"park-se",`vent-s${-floor}`,...mix(wallNorth,wallSouth,0.5),2,
+          {sliding:true,height:1.5}),
         ...lobbyDoors(),
         opening("lobby-west","Porte du palier vers le parking","park-west","lobby",410,766,1.8),
         opening("lobby-hall","Porte double du dégagement","lobby","hall",410,650,1.8),
@@ -550,8 +565,7 @@ const residentialPlans = (() => {
         {kind:"ramp",points:[outer(240),at(212,345),at(190,372),at(182,410)]},
         {kind:"ramp",points:[at(278,398),at(258,420),at(247,445),at(240,472)]},
         {kind:"arrow",points:[at(205,395),at(215,370),at(238,345)],label:"Rampe S1 ↔ S2"},
-        {kind:"blue",points:[outer(503),outer(548),
-          [outer(548)[0] + 3.4,outer(548)[1] - 1],[outer(503)[0] + 3.4,outer(503)[1] - 1]]},
+        {kind:"vent",points:ventShaft,label:floor === -2 ? "Exutoire S2" : "Exutoires"},
       ];
       if (floor === -1) marks.push({kind:"arrow",points:[at(530,268),at(556,330),at(566,400)],label:"Depuis le Rez"});
       return {rooms, openings, marks};
@@ -579,7 +593,7 @@ const residentialPlans = (() => {
           [X(1138),width],at(650,1138),at(650,1200),at(432,1200),at(432,1138),at(372,1138),at(372,1200),
           ...around,at(168,1200),at(168,1138),
         ],"room"),
-        area("patio","Surface verte du plan",patio,"room"),
+        ...ventRooms(0),
         area("core-north","Noyau nord",[
           [west,coreNorth],[west,Y(330)],at(330,687),at(303,687),at(303,660),at(297,660),[east,Y(297)],[east,coreNorth],
         ],"room"),
@@ -603,6 +617,7 @@ const residentialPlans = (() => {
         opening("stair-north-west","Porte de l’escalier nord-ouest","hall","stair-north-west",150,1138),
         opening("stair-west","Porte de l’escalier ouest","hall","stair-west",402,1138),
         opening("stair-south-west","Porte de l’escalier sud-ouest","hall","stair-south-west",664,1138),
+        door("patio","Porte du patio","hall",null,patio[1][0],26,1.8),
         door("gallery","Porte de la galerie","hall","gallery",face,21,1.8),
         door("canopy","Porte de l’avancée","gallery","canopy",63.1,30,1.8),
         door("gallery-out","Entrée du bâtiment","gallery",null,63.1,38.6,1.8),
@@ -612,7 +627,8 @@ const residentialPlans = (() => {
       const line = points => points.map(point => rez(...point));
       const marks = [
         {kind:"footprint",points:[[face,0],northEast,apex,bend,[face,width]]},
-        {kind:"green",points:patio},
+        {kind:"green",points:patio,label:"Patio · à l’air libre"},
+        {kind:"vent",points:ventShaft,label:"Exutoires"},
         {points:line([[1015,709],[1023,467],[1160,441],[1239,658],[1138,723]])},
         {points:line([[1061,770],[1068,507],[1137,494],[1193,585]])},
       ];
@@ -711,13 +727,18 @@ const residentialPlans = (() => {
           stops:[-2,-1,0].map(floor => [floor,`lift-${n}`])})),
         {name:"Rampe intérieure",key:"ramp-inner",type:"ramp",stops:[[-2,"park-ne"],[-1,"park-ne"]]},
         {name:"Rampe P",key:"ramp-p",type:"ramp",stops:[[-1,"park-se"],[0,"ramp-p"]]},
+        {name:"Conduit d’exutoire S1",key:"vent-s1",type:"vent",stops:[[-1,"vent-s1"],[0,"vent-s1"]]},
+        {name:"Conduit d’exutoire S2",key:"vent-s2",type:"vent",stops:[-2,-1,0].map(floor => [floor,"vent-s2"])},
       ],
+      roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire S${n} · sortie extérieure`,width:2})),
+      openAtStart:[[-1,"vent"],[-2,"vent"]],
       objectives:["Préparer un exercice sur trois niveaux avec deux portes coupe-feu par sous-sol."],
-      description:"Rez posé sur deux niveaux de parking identiques, S1 et S2. Deux portes coupe-feu séparent les deux ailes est du parking ouest à chaque sous-sol.",
+      description:"Rez posé sur deux niveaux de parking identiques, S1 et S2. Chaque sous-sol a son exutoire vers l’extérieur. Deux portes coupe-feu séparent les deux ailes est du parking ouest à chaque sous-sol.",
       assumptions:[
         "Échelle du Rez supposée à 1:500 sur A3. L’esquisse du parking, hors échelle, est calée sur le contour souterrain en pointillé du Rez, avec un facteur propre à chaque axe.",
         "S1 et S2 reprennent la même esquisse. Hauteur libre de 2,60 m et dénivelé de 3 m estimés. Au Rez, la position des escaliers et des ascenseurs est reportée depuis les sous-sols.",
-        "La rampe intérieure relie S1 à S2 et la rampe P relie le Rez à S1. Cette répartition est supposée. Le repère bleu de l’esquisse est dessiné sans liaison d’air.",
+        "La rampe intérieure relie S1 à S2 et la rampe P relie le Rez à S1. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
+        "Deux exutoires séparés débouchent dehors au niveau du Rez, l’un depuis S2, l’autre depuis S1. La section de 2 m² à la sortie et celle des prises, de 2 × 1,50 m, sont estimées.",
       ],
     },
   };

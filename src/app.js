@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.32.3",
+    version: "0.33.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15989,7 +15989,8 @@ Error generating stack: ` +
     for (const route of reference.routes) {
       const stops = route.stops.map(([floor, key, group = ""]) => rooms.get(planId(floor, group, key)));
       const clearance = route.type === "stair" ? [1.2, 2]
-        : route.type === "car-lift" ? [2.25, 2.1] : route.type === "ramp" ? [5, 2.1] : [1.2, 1.4];
+        : route.type === "car-lift" ? [2.25, 2.1] : route.type === "ramp" ? [5, 2.1]
+        : route.type === "vent" ? [2, 1.5] : [1.2, 1.4];
       const stopCenter = room => {
         const [x, y] = room.routeAnchor ?? [room.x + room.width / 2, room.y + room.depth / 2];
         return {x, y};
@@ -16018,8 +16019,19 @@ Error generating stack: ` +
         });
       }
     }
+    for (const {floor, key, name, width} of reference.roofVents ?? []) {
+      const shaft = rooms.get(planId(floor, "", key));
+      const [x, y] = shaft.routeAnchor;
+      scenario.building.openings.push({
+        id:planId(floor, "", `opening-roof-${key}`), name, kind:"roof", floor, planBuilding:"", wallId:"",
+        center:{x,y}, width, height:1, sill:shaft.height - 1, a:shaft.id, b:null,
+        normal:{x:0,y:-1}, fraction:0, leakageArea:0, rise:shaft.height / 2,
+      });
+    }
     if (situation==="empty") {
       closeStartingDoors(scenario);
+      for (const [floor, key] of reference.openAtStart ?? [])
+        scenario.building.openings.find(item => item.id === planId(floor, "", `opening-${key}`)).fraction = 1;
       scenario.objective="Repérer les accès et préparer un exercice sans foyer, portes fermées.";
       return scenario;
     }
@@ -16345,7 +16357,8 @@ Error generating stack: ` +
       if (row.top < bounds.top || row.bottom > bounds.bottom) view.scrollTop += row.top - bounds.top - 4;
     }, [floor]);
 
-    const roof = building.openings.find(opening => opening.kind === "roof");
+    const roofs = building.openings.filter(opening => opening.kind === "roof");
+    const roof = roofs[0];
     const lightwells = building.openings.filter(opening => opening.kind === "lightwell");
     const lightwellLevels = levels.filter(({ level }) =>
       lightwells.some(opening => R(opening) === level)).map(({ level }) => Xt(level));
@@ -16368,8 +16381,10 @@ Error generating stack: ` +
             }),
             (0, d.jsx)("div", {
               className: "section-roof",
-              style: roof ? { color: openingStateColour(roof) } : undefined,
-              children: roof
+              style: roofs.length === 1 ? { color: openingStateColour(roof) } : undefined,
+              children: roofs.length > 1
+                ? roofs.map(vent => `${vent.name.split(" · ")[0]} ${vent.fraction > 0 ? "ouvert" : "fermé"}`).join(" · ")
+                : roof
                 ? `Exutoire ${roof.fraction > 0 ? "ouvert" : "fermé"}${roof.planBuilding ? ` · Bâtiment ${roof.planBuilding} · ${Xt(R(roof))}` : ""}`
                 : lightwells.length
                   ? `${lightwells.length} sauts-de-loup sur ${lightwellLevels.join(", ")}`
@@ -16703,10 +16718,10 @@ Error generating stack: ` +
           const cp = (facing>=0?.6:-.3)*facing**2;
           wind = (from<0?1:-1)*.5*outdoor*t.environment.windMPS**2*cp;
         }
-        // An open stair or parking ramp can exchange hot and cold air even when its net mass flux vanishes.
+        // An open stair, parking ramp or smoke shaft can exchange hot and cold air even when its net mass flux vanishes.
         // Two half-areas share the same pressure solve. A strong through-flow overrides the split.
         const openLink = !duct && port.kind==="vertical" && fraction>0 &&
-          ((l[from]?.role==="stair" && l[to]?.role==="stair") ||
+          (port.route==="vent" || (l[from]?.role==="stair" && l[to]?.role==="stair") ||
            (l[from]?.role==="parking" && l[to]?.role==="parking" &&
             (port.route==="ramp" || port.id.startsWith("parking-link-"))));
         const unstable = openLink && t.environment.stack!==false ?
@@ -17635,7 +17650,7 @@ Error generating stack: ` +
               (e.thermalStudy==="rama" && s.kind==="door" && s.a!==null && s.b!==null && s.sliding))
           ) && n("ouverture permanente"),
           s.route !== void 0 &&
-          (s.kind !== "vertical" || !["stair", "lift", "car-lift", "ramp"].includes(s.route)) &&
+          (s.kind !== "vertical" || !["stair", "lift", "car-lift", "ramp", "vent"].includes(s.route)) &&
           n("type de trajet vertical"),
         nl(s))
       ) {
@@ -20344,7 +20359,7 @@ Error generating stack: ` +
     context.save();
     context.lineJoin = "round";
     for (const { kind, points, label } of marks) {
-      const closed = kind === "green" || kind === "blue";
+      const closed = kind === "green" || kind === "vent";
       const path = points.map(([x, y]) => [screenX(x), screenY(y)]);
       context.beginPath();
       path.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
@@ -20352,19 +20367,28 @@ Error generating stack: ` +
       context.setLineDash(kind === "footprint" ? [2, 5] : []);
       context.lineCap = kind === "footprint" ? "round" : "butt";
       context.strokeStyle = kind === "footprint" ? "#545456" : kind === "green" ? "#4b9a68"
-        : kind === "blue" ? "#2457b8" : kind === "ramp" || kind === "arrow" ? "#6d6d6e" : "#bfc1c4";
-      context.lineWidth = kind === "footprint" ? 3 : kind === "blue" ? 2 : kind === "ramp" ? 1.5
+        : kind === "vent" ? "#2457b8" : kind === "ramp" || kind === "arrow" ? "#6d6d6e" : "#bfc1c4";
+      context.lineWidth = kind === "footprint" ? 3 : kind === "vent" ? 2 : kind === "ramp" ? 1.5
         : Math.max(0.8, 0.025 * scale);
       if (kind === "green") {
         context.fillStyle = "rgba(75,154,104,.16)";
         context.fill();
       }
       context.stroke();
-      if (kind === "blue") {
-        context.fillStyle = "#2457b8";
-        context.beginPath();
-        for (const [x, y] of [path[0], path[1], path[3]]) context.lineTo(x, y);
+      if (kind === "vent") {
+        context.fillStyle = "rgba(36,87,184,.14)";
         context.fill();
+        context.fillStyle = "#2457b8";
+        context.font = PLAN_SYMBOL_FONT;
+        context.textAlign = "center";
+        context.fillText(label, path.reduce((sum, [x]) => sum + x, 0) / path.length,
+          Math.min(...path.map(([, y]) => y)) - 9);
+      }
+      if (kind === "green" && label) {
+        context.fillStyle = "#2f6b47";
+        context.font = PLAN_NAME_FONT;
+        context.textAlign = "center";
+        context.fillText(label, (path[0][0] + path[2][0]) / 2, (path[0][1] + path[2][1]) / 2);
       }
       if (kind === "arrow") {
         const [[x0, y0], [x, y]] = path.slice(-2);
@@ -20573,8 +20597,10 @@ Error generating stack: ` +
           continue;
         }
         let X = c.kind === "lightwell" && c.wallId,
-          k = X ? (c.width * o) / 2 : 25,
-          L = X ? o / 2 : 15;
+          // Neighbouring shafts leave no room for the full symbol.
+          shaftLabel = c.kind === "roof" && /^Exutoire (S\d)/.exec(c.name)?.[1],
+          k = X ? (c.width * o) / 2 : shaftLabel ? 11 : 25,
+          L = X ? o / 2 : shaftLabel ? 9 : 15;
         const roof = c.kind === "roof";
         const symbolColour = roof ? openingStateColour(c) : "#216ba5";
         r.fillStyle = roof || c.fraction > 0 ? "#ffffff" : "#ededed";
@@ -20598,7 +20624,7 @@ Error generating stack: ` +
           (r.font = PLAN_SYMBOL_FONT),
           r.fillText(
             c.kind === "roof"
-              ? "EXUTOIRE"
+              ? shaftLabel || "EXUTOIRE"
               : c.kind === "lightwell"
                 ? "SDL"
                 : "LIAISON",
@@ -21872,7 +21898,7 @@ Error generating stack: ` +
     levels: {
       description: residentialPlans.levels.description,
       prepare: "Repérer les deux portes coupe-feu, les cages et les rampes sur les trois niveaux.",
-      watch: "Les portes sont fermées. Les deux ailes est et le parking ouest forment trois volumes à chaque sous-sol.",
+      watch: "Les portes et les deux exutoires sont fermés. Les prises des exutoires sont ouvertes aux sous-sols. Les deux ailes est et le parking ouest forment trois volumes à chaque sous-sol.",
     },
     ferrajo: {
       description: residentialPlans.ferrajo.description,

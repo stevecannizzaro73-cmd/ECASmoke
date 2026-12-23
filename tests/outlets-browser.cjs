@@ -2,7 +2,7 @@
 const {chromium}=require('playwright/test');
 const assert=require('node:assert/strict');
 const {readFileSync,writeFileSync}=require('node:fs');
-const file=process.argv[2]||'dist/ECASMOKE-v0.32.3.html';
+const file=process.argv[2]||'dist/ECASMOKE-v0.33.0.html';
 const html=readFileSync(file,'utf8').replace('  var Is = Pt(He(), 1);',
   'window.renderTest={paint:$b,presets:Yi,Engine:ji}; var Is = Pt(He(), 1);');
 (async()=>{

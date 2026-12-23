@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.32.3.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.33.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -18,7 +18,7 @@ La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 17 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercices · Flux et fumée** reprend ces six scénarios avec uniquement les dix situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Les scénarios 01 et 04 proposent uniquement A. Les scénarios 02, 03, 05 et 06 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 18 situations dans 8 scénarios. Le mode Standard regroupe les scénarios 01 à 07. **Exercices · Flux et fumée** reprend les scénarios 01 à 06 avec uniquement les dix situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Les scénarios 01 et 04 proposent uniquement A. Les scénarios 02, 03, 05 et 06 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.

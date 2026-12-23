@@ -205,6 +205,12 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Un message propose d’enregistrer les réglages modifiés avant d’ouvrir une autre situation, un autre scénario, une démonstration ou un fichier. Le navigateur demande aussi une confirmation avant de fermer ou de recharger la page.
 - Les calculs restent inchangés.
 
+## v0.33.0
+
+- Nouveau scénario **07 · Bâtiment sur parking · Rez, S1, S2**, sans foyer. Les trois niveaux partagent le même repère et gardent la même échelle à l’écran. L’échelle du Rez est supposée à 1:500 et l’esquisse du parking est calée sur le contour souterrain du Rez.
+- Chaque sous-sol a deux portes coupe-feu et un conduit d’exutoire séparé qui débouche dehors au niveau du Rez. Les exutoires sont fermés au départ.
+- Les rampes relient le Rez à S1 et S1 à S2. Le patio est à l’air libre.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

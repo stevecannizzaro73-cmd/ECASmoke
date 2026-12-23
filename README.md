@@ -19,13 +19,15 @@ Le fichier [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) conserve l’export au
 
 Après une modification, mets à jour la propriété `version` dans `src/app.js` et l’historique, puis relance la génération. Vérifie dans le navigateur que le scénario s’affiche et que le bouton **Démarrer** fait avancer le temps simulé. Le dernier chiffre correspond à une correction, le chiffre du milieu à une évolution compatible et le premier à une évolution qui rompt la compatibilité. Les fichiers générés dans `dist/` sont ignorés par Git.
 
-La commande `node --test tests/aspiration.test.cjs` vérifie la captation et les bilans de flux, en particulier dans les exercices d’aspiration des 23 situations.
+La commande `node --test tests/aspiration.test.cjs` vérifie la captation et les bilans de flux, en particulier dans les exercices d’aspiration des 24 situations.
 
 L’export d’origine est conservé dans le premier commit du dépôt, avec ses notices de licence.
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
-## v0.32.3
+## v0.33.0
+
+Le scénario **07 · Bâtiment sur parking · Rez, S1, S2** ajoute trois niveaux superposés dans un repère commun, avec deux portes coupe-feu et un exutoire par sous-sol. Il démarre sans foyer.
 
 Un message propose d’enregistrer les réglages modifiés avant d’ouvrir un autre exercice. Le test `node tests/unsaved-browser.cjs` vérifie cette protection.
 
@@ -39,10 +41,10 @@ La situation C du scénario 03 démarre sans ventilateur ni manches, porte de ga
 
 Pour extraire la fumée, ouvre la porte avec **S**, place le ventilateur avec **V** puis prolonge la manche dehors avec **A**. Mets le ventilateur en marche dans l’inspecteur. **T** pose un stop-fumée autour de la manche. Les raccourcis acceptent les deux casses.
 
-Le mode Standard propose 16 situations dans les scénarios 01 à 06. La situation A est sans foyer. La porte du palier vers la cage au RDC du scénario 02 reste ouverte au départ. Le scénario 05 propose aussi un feu en buanderie B et un feu sur la place P2. Les trois scénarios masqués restent importables. Chaque ventilateur doit être mis en marche dans l’inspecteur, même si un exercice a été enregistré avec le ventilateur actif. Les tests couvrent les 17 situations affichées, RAMA compris, et les six situations masquées.
+Le mode Standard propose 17 situations dans les scénarios 01 à 07. La situation A est sans foyer. La porte du palier vers la cage au RDC du scénario 02 reste ouverte au départ. Le scénario 05 propose aussi un feu en buanderie B et un feu sur la place P2. Les trois scénarios masqués restent importables. Chaque ventilateur doit être mis en marche dans l’inspecteur, même si un exercice a été enregistré avec le ventilateur actif. Les tests couvrent les 18 situations affichées, RAMA compris, et les six situations masquées.
 
 En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.32.0/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.32.0/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 
-[HTML autonome](ECASMOKE-v0.32.3.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](ECASMOKE-v0.33.0.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
-Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 23 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.
+Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 24 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.
