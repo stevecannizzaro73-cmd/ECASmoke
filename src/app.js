@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.33.0",
+    version: "0.33.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15990,7 +15990,7 @@ Error generating stack: ` +
       const stops = route.stops.map(([floor, key, group = ""]) => rooms.get(planId(floor, group, key)));
       const clearance = route.type === "stair" ? [1.2, 2]
         : route.type === "car-lift" ? [2.25, 2.1] : route.type === "ramp" ? [5, 2.1]
-        : route.type === "vent" ? [2, 1.5] : [1.2, 1.4];
+        : route.type === "vent" ? [1, 1] : [1.2, 1.4];
       const stopCenter = room => {
         const [x, y] = room.routeAnchor ?? [room.x + room.width / 2, room.y + room.depth / 2];
         return {x, y};

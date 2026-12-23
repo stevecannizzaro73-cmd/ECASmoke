@@ -7,7 +7,7 @@ const {mkdirSync}=require('node:fs');
   try{
     const page=await browser.newPage({viewport:{width:1366,height:768}});
     page.on('pageerror',err=>{console.error(err);process.exitCode=1});
-    await page.route("https://ecasmoke.test/",route=>route.fulfill({body:readFileSync(process.argv[2]||"dist/ECASMOKE-v0.33.0.html"),contentType:"text/html"}));
+    await page.route("https://ecasmoke.test/",route=>route.fulfill({body:readFileSync(process.argv[2]||"dist/ECASMOKE-v0.33.1.html"),contentType:"text/html"}));
     await page.goto("https://ecasmoke.test/");
     const mode=page.getByLabel('Mode de simulation'), scenario=page.getByLabel('Scénario',{exact:true});
     const situation=page.getByLabel('Situation de départ'), clock=page.locator('.time-display span');

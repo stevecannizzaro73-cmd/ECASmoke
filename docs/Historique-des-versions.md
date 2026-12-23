@@ -211,6 +211,8 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 - Chaque sous-sol a deux portes coupe-feu et un conduit d’exutoire séparé qui débouche dehors au niveau du Rez. Les exutoires sont fermés au départ.
 - Les rampes relient le Rez à S1 et S1 à S2. Le patio est à l’air libre.
 
+- **v0.33.1** — Les exutoires S1 et S2 du scénario 07 mesurent 1 × 1 m, prise et conduit compris.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

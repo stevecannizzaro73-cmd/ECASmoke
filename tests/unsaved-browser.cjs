@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const file=resolve(process.argv[2]||'dist/ECASMOKE-v0.33.0.html');
+const file=resolve(process.argv[2]||'dist/ECASMOKE-v0.33.1.html');
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});

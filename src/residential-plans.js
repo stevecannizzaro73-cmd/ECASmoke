@@ -528,8 +528,8 @@ const residentialPlans = (() => {
         // The two red lines of the sketch span the full width of each wing.
         opening("fire-door-north","Porte coupe-feu nord","park-ne","park-west",201,632,Y(297) - 0.4,{sliding:true,height:2.4}),
         opening("fire-door-south","Porte coupe-feu sud","park-se","park-west",617.5,632,width - Y(527) - 0.4,{sliding:true,height:2.4}),
-        door("vent",`Prise de l’exutoire S${-floor}`,"park-se",`vent-s${-floor}`,...mix(wallNorth,wallSouth,0.5),2,
-          {sliding:true,height:1.5}),
+        door("vent",`Prise de l’exutoire S${-floor}`,"park-se",`vent-s${-floor}`,...mix(wallNorth,wallSouth,0.5),1,
+          {sliding:true,height:1}),
         ...lobbyDoors(),
         opening("lobby-west","Porte du palier vers le parking","park-west","lobby",410,766,1.8),
         opening("lobby-hall","Porte double du dégagement","lobby","hall",410,650,1.8),
@@ -730,7 +730,7 @@ const residentialPlans = (() => {
         {name:"Conduit d’exutoire S1",key:"vent-s1",type:"vent",stops:[[-1,"vent-s1"],[0,"vent-s1"]]},
         {name:"Conduit d’exutoire S2",key:"vent-s2",type:"vent",stops:[-2,-1,0].map(floor => [floor,"vent-s2"])},
       ],
-      roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire S${n} · sortie extérieure`,width:2})),
+      roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire S${n} · sortie extérieure`,width:1})),
       openAtStart:[[-1,"vent"],[-2,"vent"]],
       objectives:["Préparer un exercice sur trois niveaux avec deux portes coupe-feu par sous-sol."],
       description:"Rez posé sur deux niveaux de parking identiques, S1 et S2. Chaque sous-sol a son exutoire vers l’extérieur. Deux portes coupe-feu séparent les deux ailes est du parking ouest à chaque sous-sol.",
@@ -738,7 +738,7 @@ const residentialPlans = (() => {
         "Échelle du Rez supposée à 1:500 sur A3. L’esquisse du parking, hors échelle, est calée sur le contour souterrain en pointillé du Rez, avec un facteur propre à chaque axe.",
         "S1 et S2 reprennent la même esquisse. Hauteur libre de 2,60 m et dénivelé de 3 m estimés. Au Rez, la position des escaliers et des ascenseurs est reportée depuis les sous-sols.",
         "La rampe intérieure relie S1 à S2 et la rampe P relie le Rez à S1. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
-        "Deux exutoires séparés débouchent dehors au niveau du Rez, l’un depuis S2, l’autre depuis S1. La section de 2 m² à la sortie et celle des prises, de 2 × 1,50 m, sont estimées.",
+        "Deux exutoires séparés débouchent dehors au niveau du Rez, l’un depuis S2, l’autre depuis S1. Chaque exutoire mesure 1 × 1 m. La même section est appliquée à la prise et au conduit.",
       ],
     },
   };
