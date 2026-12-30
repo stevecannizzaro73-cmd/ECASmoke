@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.33.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.34.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -137,7 +137,9 @@ Les coefficients sont extrapolés des [essais NIST/NRC sur les combustibles mobi
 - Le nombre de palettes modifie la réserve. La puissance nominale reste un réglage indépendant de **800 kW** par défaut. L’oxygène et la réserve limitent la puissance effective. La part de chaleur transmise à l’air est réglée à 20 % et peut être modifiée.
 - À chaque pas, l’énergie dégagée détermine la masse consommée. Chaque kilogramme consommé produit dans le modèle 3,3 g de suies et 31 g de CO. Les suies représentent les particules de fumée. Les deux masses sont calculées séparément et circulent avec les flux d’air.
 
-Ces rendements moyens restent fixes même lorsque l’oxygène se raréfie. Le modèle ne reproduit pas les variations de production de CO dues au confinement ou à l’humidité. Il ne calcule ni la conduction à travers les parois ni le rayonnement détaillé. Les températures et concentrations sont des estimations pédagogiques sans étalonnage au RAMA.
+Entre 18 et 12 % vol. d’oxygène, le rendement en CO passe progressivement de sa valeur à l’air libre à 0,24 g par gramme de combustible, moyenne d’essais après embrasement généralisé. La plage d’oxygène est un choix d’exercice, sans étalonnage. Un débit de CO fixé à la main ne suit pas cette loi. Le rendement en suies reste fixe et l’humidité n’est pas prise en compte.
+
+Sous 12 % vol. d’oxygène, les flammes s’arrêtent. Des braises subsistent à 2 % de la puissance au plus et produisent encore du CO. Si de l’air revient, le feu reprend. Le réglage **Extinction sous O₂** se trouve dans **Conditions thermiques**. À 0 %, l’extinction est désactivée. Il ne calcule ni la conduction à travers les parois ni le rayonnement détaillé. Les températures et concentrations sont des estimations pédagogiques sans étalonnage au RAMA.
 
 ### Cotes et hypothèses
 
@@ -163,7 +165,7 @@ Quand **Fumées** est activé, un panache apparaît aux ouvrants par lesquels so
 
 Pour tester l’aspiration, place un ventilateur dans le volume et oriente-le vers un ouvrant extérieur ouvert. Active le ventilateur puis consulte **Captation du jet** dans l’inspecteur du ventilateur. Les flèches aux sauts-de-loup et aux exutoires suivent le débit net calculé. Clique sur un autre ouvrant pour lire son sens net et son contre-courant thermique. Le sens dépend des pressions, du vent, de la température et des voies d’air disponibles.
 
-La puissance effective du foyer dépend de l’oxygène disponible et du combustible restant. Le réglage de puissance nominale sert de référence. La jauge en haut à gauche affiche la masse de fumée du bâtiment en grammes. Au départ, elle monte progressivement avec la combustion. Après l’arrêt, elle suit la fumée résiduelle et le repère de CO.
+La puissance effective du foyer dépend de l’oxygène disponible et du combustible restant. Le réglage de puissance nominale sert de référence. La jauge en haut à gauche affiche la concentration du volume le plus enfumé en mg/m³ et une visibilité estimée. La visibilité est la distance à laquelle un repère réfléchissant reste visible, calculée à partir des suies. La jauge est verte à partir de 20 m de visibilité dans chaque volume, foyer éteint et CO sous 20 ppm partout. La masse totale de fumée reste affichée dans l’inspecteur.
 
 Ouvre **Chronologie des mesures** dans l’inspecteur pour suivre la puissance effective, la température, l’O₂, le CO et la fumée du volume sélectionné. La température est celle du volume en Standard et de la couche haute en Expert. Déplace le curseur pour relire les mesures. **Direct** ramène à l’instant simulé. Les traits pointillés marquent les changements d’ouverture et d’état des équipements.
 
@@ -189,6 +191,9 @@ Pour supprimer une manche, passe en sélection avec **S** et clique sur son trac
 ## Sauvegarder et comparer
 
 - **Mémoriser le départ** conserve les réglages de l’exercice. **Restaurer le départ** les recharge au temps de départ du mode choisi.
+- **Annuler** et **Rétablir** reviennent sur les derniers réglages, avec les boutons du bandeau ou **Ctrl+Z** et **Ctrl+Maj+Z**. Le temps simulé et les fumées ne reculent pas. Utilise la frise pour revenir dans le temps.
+- Les réglages non enregistrés sont copiés dans le navigateur de l’appareil. Après une fermeture accidentelle, un bandeau propose de les reprendre. L’exercice repart alors de son début. Cette copie peut manquer en navigation privée ou si le navigateur refuse le stockage. **Enregistrer** reste la sauvegarde à conserver.
+- **Rapport** réunit le plan, les réglages, les actions, les valeurs extrêmes par volume, les courbes et les mesures du multigaz. Ajoute tes observations, puis imprime ou enregistre en PDF. Les observations s’effacent à la réinitialisation ou au changement d’exercice.
 - **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, le mode, la coupe et les calques sont conservés. Le journal des actions et les états de la frise ne sont pas enregistrés. Le mode Exercices recalcule les cinq minutes à chaque chargement.
 - Si des réglages ne sont pas enregistrés, un message s’affiche avant l’ouverture d’un autre exercice. Tu peux annuler, continuer sans enregistrer ou enregistrer puis continuer. Changer de mode conserve les réglages tant que la page reste ouverte.
 - Dans **Effet de cheminée**, clique sur **Comparer l’effet de cheminée**. L’exercice se met en pause. Les deux relectures reprennent les mêmes changements aux mêmes instants. Au départ, le tableau présente une projection à 30 s sans nouvelle action. Compare pressions, débits, fumées, températures, retour du CO sous 20 ppm et retour au vert de la jauge. Les repères sont pédagogiques et ne suffisent jamais pour autoriser une réintégration.

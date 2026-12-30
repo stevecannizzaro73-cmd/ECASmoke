@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [numeric, exercise, labels, outlets, section, unsaved, workflow]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 scripts/build.py
+      - if: matrix.suite == 'numeric'
+        run: node --test tests/*.test.cjs
+      - if: matrix.suite != 'numeric'
+        run: |
+          npm install --global --ignore-scripts playwright@1.63.0
+          export NODE_PATH="$(npm root -g)"
+          playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node -p "require('playwright').chromium.executablePath()")"
+          node tests/${{ matrix.suite }}-browser.cjs

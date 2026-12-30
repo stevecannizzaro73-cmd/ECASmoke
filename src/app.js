@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.33.1",
+    version: "0.34.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16942,6 +16942,38 @@ Error generating stack: ` +
     const theoreticalMJ = massKg * euroPallet.heatMJPerKg;
     return { massKg, theoreticalMJ, usableMJ:theoreticalMJ * (1 - euroPallet.residue) };
   }
+  // Below the limit the flames stop and only embers remain. They flare up again when air returns.
+  // 12 % vol. is close to the extinction limit of published simulations. It is an exercise setting.
+  const DEFAULT_EXTINCTION_OXYGEN = 12;
+  const FLAME_RECOVERY_OXYGEN = 2;
+  const EMBER_POWER_FRACTION = 0.02;
+  const extinctionOxygen = environment => environment.extinctionOxygen ?? DEFAULT_EXTINCTION_OXYGEN;
+  function oxygenResponse(oxygenPercent, oxygenRatio, limit) {
+    const flame = Li((oxygenPercent - limit) / FLAME_RECOVERY_OXYGEN, 0, 1);
+    const embers = limit > 0 ? EMBER_POWER_FRACTION * oxygenRatio : 0;
+    return { factor: Math.max(oxygenRatio ** 2 * flame, embers), embers: flame === 0 };
+  }
+  // CO yields rise when air runs short. Purser et al. report a post-flashover average
+  // of 0.24 g/g. The oxygen range is an illustrative choice, not a calibration.
+  const UNDERVENTILATED_CO_G_PER_KG = 240;
+  const PROPANE_CO_G_PER_KG = 20;
+  const CO_RISE_START_OXYGEN = 18;
+  const CO_RISE_END_OXYGEN = 12;
+  function coYieldFactor(oxygenPercent, wellVentilatedGPerKg) {
+    const shortage = Li((CO_RISE_START_OXYGEN - oxygenPercent) / (CO_RISE_START_OXYGEN - CO_RISE_END_OXYGEN), 0, 1);
+    const rise = shortage * shortage * (3 - 2 * shortage);
+    return 1 + rise * (UNDERVENTILATED_CO_G_PER_KG / wellVentilatedGPerKg - 1);
+  }
+  // Distance at which a reflecting sign is still seen through soot: S = 3 / (8.7 m²/g × g/m³),
+  // the default FDS relation. Beyond 30 m the estimate has no use indoors.
+  const MAX_VISIBILITY_M = 30;
+  const visibilityMetres = concentration =>
+    concentration > 0 ? Math.min(MAX_VISIBILITY_M, 3 / (8.7 * concentration)) : MAX_VISIBILITY_M;
+  function visibilityLabel(concentration) {
+    const metres = visibilityMetres(concentration);
+    if (metres >= MAX_VISIBILITY_M) return "≥ 30 m";
+    return metres < 0.5 ? "< 0,5 m" : `${yt(metres, metres < 10 ? 1 : 0)} m`;
+  }
   // With no pallet count, keep manual values, including in older exercises.
   const fuelBudgetKJ = fire => 1000 * (usesPallets(fire)
     ? palletLoad(fire.rama.pallets).usableMJ : (fire.fuelMJ ?? DEFAULT_FUEL_MJ));
@@ -17011,7 +17043,7 @@ Error generating stack: ` +
   }
 
   function burnFires(
-    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, sourceRates, emitProducts,
+    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, sourceRates, emitProducts, extinctionLimit,
   ) {
     // Allocate the same fraction of the remaining oxygen to each competing fire.
     const oxygenRatios = state.oxygen.map((mass, index) =>
@@ -17034,32 +17066,35 @@ Error generating stack: ` +
           state.burningSeconds.set(fire.id,elapsed + activeSeconds);
       }
       const oxygenRatio = oxygenRatios[room];
-      // Illustrative response with no universal extinction threshold.
+      const oxygenPercent = oxygenVolumePercent(state.oxygen[room], volumes[room]);
+      const { factor: oxygenFactor, embers } = oxygenResponse(oxygenPercent, oxygenRatio, extinctionLimit);
       const requestedEnergy = Math.min(
         remainingEnergy,
-        fire.powerKW * activeSeconds * factor * oxygenRatio ** 2,
+        fire.powerKW * activeSeconds * factor * oxygenFactor,
       );
       oxygenDemand[room] += requestedEnergy / HEAT_KJ_PER_KG_OXYGEN;
-      requests.push({ fire, room, oxygenRatio, usedEnergy, requestedEnergy });
+      requests.push({ fire, room, oxygenRatio, oxygenPercent, embers, usedEnergy, requestedEnergy });
     }
     let emitted = 0;
     for (const request of requests) {
-      const { fire, room, oxygenRatio, usedEnergy, requestedEnergy } = request;
+      const { fire, room, oxygenRatio, oxygenPercent, embers, usedEnergy, requestedEnergy } = request;
       const demand = oxygenDemand[room];
       if (!demand || !requestedEnergy) continue;
       const energy = requestedEnergy * Math.min(1, state.oxygen[room] / demand);
       const oxygenUsed = energy / HEAT_KJ_PER_KG_OXYGEN;
-      // Both wood yields follow actual fuel consumption after oxygen and fuel limits.
+      // Yields follow actual fuel consumption after oxygen and fuel limits.
+      // A CO rate fixed by the user keeps its own value whatever the oxygen level.
       // Only manual fires use the illustrative low-oxygen smoke multiplier.
       let smokeMass, coMass;
       if (usesPallets(fire)) {
         const woodKg = energy / (1000 * euroPallet.heatMJPerKg);
         smokeMass = woodKg * euroPallet.sootGPerKg;
-        coMass = woodKg * euroPallet.coGPerKg;
+        coMass = woodKg * euroPallet.coGPerKg * coYieldFactor(oxygenPercent, euroPallet.coGPerKg);
       } else {
         const burningSeconds = energy / fire.powerKW;
         smokeMass = fire.smokeGPS * burningSeconds * (2 - oxygenRatio);
-        coMass = (sourceRates.get(fire.id) ?? fire.powerKW * propaneCoGPerKJ) * burningSeconds;
+        coMass = (sourceRates.get(fire.id) ??
+          fire.powerKW * propaneCoGPerKJ * coYieldFactor(oxygenPercent, PROPANE_CO_G_PER_KG)) * burningSeconds;
       }
       emitted += smokeMass;
       state.fuelUsedKJ.set(fire.id, usedEnergy + energy);
@@ -17075,6 +17110,7 @@ Error generating stack: ` +
       upperHeat[room]+=roomHeat;
       const previous = state.lastStep.get(fire.id);
       state.lastStep.set(fire.id, {
+        embers,
         energyKJ: (previous?.energyKJ ?? 0) + energy,
         smokeG: (previous?.smokeG ?? 0) + smokeMass,
         coG: (previous?.coG ?? 0) + coMass,
@@ -17343,6 +17379,7 @@ Error generating stack: ` +
           });
           this.emitted += burnFires(
             combustion, e.fires, o, l, this.time + m * s, s, g, S, upperHeatChanges, sourceRates, emitProducts,
+            extinctionOxygen(e.environment),
           );
           const heatLoss = Math.exp(-s / 180);
           const layerMixing = Math.exp(-s / LAYER_MIXING_SECONDS);
@@ -17355,9 +17392,6 @@ Error generating stack: ` +
             combustion.upperHeatKJ[C] = mixedHeat + (upperHeat - mixedHeat) * layerMixing;
           }
         }
-        // Measure continuous combustion in simulated time, including fast-forward and replay.
-        const active = Array.from(combustion.lastStep.values()).some(step=>step.roomSmokeG>0 && step.roomHeatKJ>0);
-        this.burningSince=active ? this.burningSince ?? this.time : null;
         this.ticks++;
         this.detectorHistory.sample(this.time, index => this.gasReadings(index));
       }
@@ -17375,7 +17409,6 @@ Error generating stack: ` +
         const coMassG = co.masses.reduce((total, mass) => total + mass, 0);
         return {
           time: this.time,
-          burningSince: this.burningSince,
           rooms: Object.fromEntries(
             e.building.rooms.map((i, u) => [
               i.id,
@@ -17417,6 +17450,7 @@ Error generating stack: ` +
               const initialKJ = fuelBudgetKJ(fire);
               const remainingKJ = Math.max(0, initialKJ - (combustion.fuelUsedKJ.get(fire.id) ?? 0));
               return [fire.id, {
+                embers: last?.embers ?? false,
                 powerKW: (last?.energyKJ ?? 0) / SIMULATION_STEP_SECONDS,
                 smokeGPS: (last?.smokeG ?? 0) / SIMULATION_STEP_SECONDS,
                 ...(fire.rama ? {coGPS:(last?.coG ?? 0) / SIMULATION_STEP_SECONDS} : {}),
@@ -17871,6 +17905,8 @@ Error generating stack: ` +
     return (
       i(e.environment.indoorC, 0, 40, "température intérieure initiale"),
       i(e.environment.discharge, 0.1, 1, "coefficient de décharge"),
+      e.environment.extinctionOxygen !== undefined &&
+        i(e.environment.extinctionOxygen, 0, 18, "limite d’extinction"),
       typeof e.environment.stack !== "boolean" && n("effet de cheminée"),
       i(e.environment.temperatureC, -20, 45, "température extérieure"),
       i(e.environment.windMPS, 0, 20, "vitesse du vent"),
@@ -17904,6 +17940,9 @@ Error generating stack: ` +
         ],
       }),
       sound: (0, D.jsx)("path", { d: "M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" }),
+      undo: (0, D.jsx)("path", { d: "M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12h-3" }),
+      redo: (0, D.jsx)("path", { d: "m16 5 5 5-5 5M21 10H10a6 6 0 0 0 0 12h3" }),
+      report: (0, D.jsx)("path", { d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" }),
       muted: (0, D.jsx)("path", { d: "M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5" }),
       fire: (0, D.jsx)("path", {
         d: "M13 3c1 5-3 5-2 9 2-1 3-3 3-5 5 4 7 9 3 12-3 3-10 2-11-2-2-5 4-7 7-14Z",
@@ -18977,16 +19016,16 @@ Error generating stack: ` +
     });
   }
 
-  const SMOKE_GAUGE_MAX_GRAMS = 1000;
-  const SMOKE_GAUGE_RISE_SECONDS = 20;
-  const SMOKE_GAUGE_GREEN_GRAMS = 1;
-  const SMOKE_GAUGE_WARNING_GRAMS = 3;
+  // The gauge follows the smokiest volume in mg/m³. Its marks match 20 m and 10 m of visibility.
+  const SMOKE_GAUGE_MAX = 1000;
+  const SMOKE_GAUGE_GREEN = 3000 / (8.7 * 20);
+  const SMOKE_GAUGE_WARNING = 3000 / (8.7 * 10);
   const SMOKE_GAUGE_CENTER = { x: 72, y: 63 };
-  const SMOKE_GAUGE_GRADUATIONS = [0, SMOKE_GAUGE_GREEN_GRAMS, SMOKE_GAUGE_WARNING_GRAMS, 10, 30, 100, 300, SMOKE_GAUGE_MAX_GRAMS];
-  const SMOKE_GAUGE_MAJOR_GRADUATIONS = [0, SMOKE_GAUGE_GREEN_GRAMS, 10, 100, SMOKE_GAUGE_MAX_GRAMS];
+  const SMOKE_GAUGE_GRADUATIONS = [0, 5, SMOKE_GAUGE_GREEN, SMOKE_GAUGE_WARNING, 100, 300, SMOKE_GAUGE_MAX];
+  const SMOKE_GAUGE_MAJOR_GRADUATIONS = [0, SMOKE_GAUGE_GREEN, SMOKE_GAUGE_WARNING, SMOKE_GAUGE_MAX];
 
-  function smokeGaugePoint(mass, radius) {
-    const progress = Math.log1p(Li(mass, 0, SMOKE_GAUGE_MAX_GRAMS)) / Math.log1p(SMOKE_GAUGE_MAX_GRAMS);
+  function smokeGaugePoint(level, radius) {
+    const progress = Math.log1p(Li(level, 0, SMOKE_GAUGE_MAX)) / Math.log1p(SMOKE_GAUGE_MAX);
     const direction = Ra(180 + 180 * progress);
     return {
       x: SMOKE_GAUGE_CENTER.x + radius * direction.x,
@@ -19015,37 +19054,34 @@ Error generating stack: ` +
         : smokeOnly ? "Fumée sans chaleur" : burning ? "Sans apport au local" : "Combustion nulle";
       return { label, active: false, heating: heating.length > 0, burning };
     }
+    if (smoking.every(fire => snapshot.combustion.fires[fire.id].embers))
+      return { label: "Braises, air insuffisant", active: true, heating: true };
     return { label: smoking.length === 1 ? "Foyer actif" : `${smoking.length} foyers actifs`, active: true, heating: true };
   }
 
-  function smokeGaugeState(fires, snapshot, burningSince = snapshot.time) {
+  const peakSmoke = snapshot => Math.max(0, ...Object.values(snapshot.rooms).map(room => room.concentration * 1000));
+
+  function smokeGaugeState(fires, snapshot) {
     const fire = planFireStatus(fires, snapshot);
     const rooms = Object.values(snapshot.rooms);
     const coAvailable = rooms.length > 0 && rooms.every(room => Number.isFinite(room.coPPM) && room.coPPM >= 0);
     const coBelow = coAvailable && rooms.every(room => room.coPPM < CO_RESIDENT_CRITERION_PPM);
-    const green = !fire.burning && !fire.heating && snapshot.massG <= SMOKE_GAUGE_GREEN_GRAMS && coBelow;
-    // The needle is a clearance indicator. The numeric reading is always the actual smoke mass.
-    let needleMassG = snapshot.massG;
-    if (!coBelow || (!fire.active && !green)) needleMassG = Math.max(needleMassG, SMOKE_GAUGE_WARNING_GRAMS);
-    if (fire.active) {
-      const progress = Li((snapshot.time - burningSince) / SMOKE_GAUGE_RISE_SECONDS, 0, 1);
-      const combustionMass = progress === 1 ? SMOKE_GAUGE_MAX_GRAMS
-        : Math.expm1(progress * Math.log1p(SMOKE_GAUGE_MAX_GRAMS));
-      needleMassG = Math.max(needleMassG, combustionMass);
-    }
+    const smoke = peakSmoke(snapshot);
+    const clear = smoke <= SMOKE_GAUGE_GREEN;
+    const green = !fire.burning && !fire.heating && clear && coBelow;
     let clearance;
     if (green && snapshot.emittedG > 0) clearance = "Repères de l’exercice atteints";
-    else if (!fire.heating && snapshot.massG <= SMOKE_GAUGE_GREEN_GRAMS && !coBelow)
+    else if (!fire.heating && clear && !coBelow)
       clearance = coAvailable ? `CO simulé ≥ ${CO_RESIDENT_CRITERION_PPM} ppm` : "CO indisponible";
-    return { fire, green, needleMassG, clearance };
+    return { fire, green, smoke, clearance };
   }
 
   function PlanSmokeGauge({ snapshot, fires, compact }) {
     const gradientId = (0, Wt.useId)();
-    const { fire, green, needleMassG, clearance } = smokeGaugeState(fires, snapshot, snapshot.burningSince ?? snapshot.time);
-    const tip = smokeGaugePoint(needleMassG, 39);
-    const greenEnd = (smokeGaugePoint(SMOKE_GAUGE_GREEN_GRAMS, 50).x - 22) / 100;
-    const warning = (smokeGaugePoint(SMOKE_GAUGE_WARNING_GRAMS, 50).x - 22) / 100;
+    const { fire, green, smoke, clearance } = smokeGaugeState(fires, snapshot);
+    const tip = smokeGaugePoint(smoke, 39);
+    const greenEnd = (smokeGaugePoint(SMOKE_GAUGE_GREEN, 50).x - 22) / 100;
+    const warning = (smokeGaugePoint(SMOKE_GAUGE_WARNING, 50).x - 22) / 100;
     return (0, Et.jsxs)("div", {
       className: `plan-smoke-gauge${compact ? " is-compact" : ""}`,
       "data-green": green,
@@ -19055,10 +19091,10 @@ Error generating stack: ` +
         (0, Et.jsxs)("div", {
           className: "smoke-gauge-reading",
           children: [
-            (0, Et.jsx)("span", { children: compact ? "Fumée" : "Fumée présente" }),
+            (0, Et.jsx)("span", { children: compact ? "Fumée max." : "Fumée maximale" }),
             (0, Et.jsxs)("strong", {
               className: "smoke-gauge-value",
-              children: [yt(snapshot.massG, 1), " ", (0, Et.jsx)("small", { children: "g" })],
+              children: [formatSmokeConcentration(smoke / 1000), " ", (0, Et.jsx)("small", { children: SMOKE_CONCENTRATION_UNIT })],
             }),
           ],
         }),
@@ -19091,10 +19127,10 @@ Error generating stack: ` +
             }),
             (0, Et.jsx)("g", {
               className: "smoke-gauge-ticks",
-              children: SMOKE_GAUGE_GRADUATIONS.map(mass => {
-                const start = smokeGaugePoint(mass, SMOKE_GAUGE_MAJOR_GRADUATIONS.includes(mass) ? 40 : 43);
-                const end = smokeGaugePoint(mass, 45);
-                return (0, Et.jsx)("line", { x1: start.x, y1: start.y, x2: end.x, y2: end.y }, mass);
+              children: SMOKE_GAUGE_GRADUATIONS.map(level => {
+                const start = smokeGaugePoint(level, SMOKE_GAUGE_MAJOR_GRADUATIONS.includes(level) ? 40 : 43);
+                const end = smokeGaugePoint(level, 45);
+                return (0, Et.jsx)("line", { x1: start.x, y1: start.y, x2: end.x, y2: end.y }, level);
               }),
             }),
             (0, Et.jsx)("line", {
@@ -19107,6 +19143,11 @@ Error generating stack: ` +
             }),
           ],
         }),
+        (0, Et.jsx)("div", {
+          className: "smoke-gauge-visibility",
+          title: "Volume le plus enfumé. Distance estimée pour un repère réfléchissant.",
+          children: `Visibilité ${visibilityLabel(smoke / 1000)}`,
+        }),
         (0, Et.jsxs)("div", {
           className: `smoke-gauge-fire${fire.active ? " is-active" : ""}`,
           children: [(0, Et.jsx)(G, { name: "fire", size: 13 }), (0, Et.jsx)("span", { children: fire.label })],
@@ -19114,7 +19155,7 @@ Error generating stack: ` +
         clearance && (0, Et.jsxs)("div", {
           className: "smoke-gauge-clearance",
           role: "status",
-          title: `Repères d’exercice. Au plus ${SMOKE_GAUGE_GREEN_GRAMS} g de fumée et CO sous ${CO_RESIDENT_CRITERION_PPM} ppm dans chaque volume. Une réintégration réelle dépend de l’ensemble des contrôles.`,
+          title: `Repères d’exercice. Visibilité d’au moins 20 m et CO sous ${CO_RESIDENT_CRITERION_PPM} ppm dans chaque volume, foyer éteint. Une réintégration réelle dépend de l’ensemble des contrôles.`,
           children: [clearance, green && (0, Et.jsx)("small", { children: "Ne vaut pas une autorisation de réintégrer les lieux." })],
         }),
       ],
@@ -19343,7 +19384,7 @@ Error generating stack: ` +
       ?? displayed.detectors[0];
     const readingRoom = dockedDetector && jt(displayed,
       detectorPreview?.id === dockedDetector.id ? detectorPreview.position : dockedDetector.position, t.floor);
-    const compactReadouts = a.h < 220 || a.w < 420 || (Boolean(dockedDetector) && a.h < 320);
+    const compactReadouts = a.h < 560 || a.w < 640 || (Boolean(dockedDetector) && a.h < 320);
     const shortDock = Boolean(dockedDetector) && a.h < 220;
     const zoomAtRight = shortDock && a.w >= 300;
     const fansOnFloor = displayed.fans;
@@ -21658,6 +21699,12 @@ Error generating stack: ` +
       const label = opening.fraction === 0 ? "fermé" : opening.fraction === 1 ? "ouvert" : `${yt(opening.fraction * 100)} %`;
       actions.push({ time, id: opening.id, label: `${opening.name} · ${label}` });
     }
+    const stops = new Map(before.building.openings.map(opening => [opening.id, opening.smokeStop]));
+    for (const opening of after.building.openings) {
+      if ((stops.get(opening.id) === undefined) === (opening.smokeStop === undefined)) continue;
+      actions.push({ time, id: opening.id,
+        label: `${opening.name} · stop-fumée ${opening.smokeStop === undefined ? "retiré" : "posé"}` });
+    }
     for (const [kind, name] of [["fires", "Foyer"], ["fans", "Ventilateur"]]) {
       const previous = new Map(before[kind].map(item => [item.id, item.active]));
       for (const [index, item] of after[kind].entries()) {
@@ -22681,6 +22728,8 @@ Error generating stack: ` +
         slider("Intérieur initial",env.indoorC,0,40,1," °C",indoorC=>edit({indoorC})),
         scenario.thermalStudy!=="rama" && slider("HSP · "+Xt(floor),height,range.min,range.max,.01," m",resize,started||range.min>=range.max),
         slider("Coefficient Cd",env.discharge,.1,1,.01,"",discharge=>edit({discharge})),
+        slider("Extinction sous O₂",extinctionOxygen(env),0,18,.5," %",limit=>edit({extinctionOxygen:limit})),
+        el("small",null,"Sous cette limite, il ne reste que des braises. À 0 %, l’extinction est désactivée."),
         started && el("small",null,scenario.thermalStudy==="rama"?"Réinitialiser pour appliquer l’intérieur initial.":"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
         el("label",null,"Démonstrations",el("select",{"aria-label":"Démonstrations",value:"",
           onChange:event=>load(event.target.value)},el("option",{value:"",disabled:true},"Choisir un exercice…"),
@@ -22772,7 +22821,7 @@ Error generating stack: ` +
       if(!coBelow)crossed=true;
       if(coBelow && crossed)goals.co??=engine.time;
       if(coBelow && engine.emitted>0 && !Array.from(engine.combustion.lastStep.values()).some(f=>f.energyKJ>0)
-        && engine.masses.reduce((a,b)=>a+b,0)<=SMOKE_GAUGE_GREEN_GRAMS)goals.green??=engine.time;
+        && engine.masses.every((mass,i)=>1000*mass/roomVolume(scenario.building.rooms[i])<=SMOKE_GAUGE_GREEN))goals.green??=engine.time;
       if(engine.ticks===ticks)break;
       if(engine.ticks%20===0 && !await progress(engine.ticks))return null;
       engine.advance();
@@ -22843,6 +22892,143 @@ Error generating stack: ` +
         save && el("button",{className:"button save-button",onClick:save},"Enregistrer et continuer")));
   }
 
+  // Name what an edit touches, so that dragging a slider or an item counts as one step.
+  function editTarget(before, after, path = []) {
+    if (before === after || path.length === 3) return JSON.stringify(before) === JSON.stringify(after) ? [] : [path.join(".")];
+    if (!before || !after || typeof before !== "object" || typeof after !== "object") return [path.join(".")];
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+      .flatMap(key => editTarget(before[key], after[key], [...path, key]));
+  }
+  const UNDO_LIMIT = 100;
+  const UNDO_GROUP_MS = 800;
+
+  const AUTOSAVE_KEY = "ecasmoke-autosave-v1";
+  function writeAutosave(session) {
+    try {
+      if (!session) localStorage.removeItem(AUTOSAVE_KEY);
+      else localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({
+        scenario: X1(session.scenario), initial: X1(session.initial), presetId: session.presetId,
+        savedSettings: session.savedSettings, savedAt: new Date().toISOString(),
+      }));
+    } catch {
+      // The browser may refuse storage. The warning before leaving still applies.
+    }
+  }
+  function readAutosave() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(AUTOSAVE_KEY));
+      if (!saved || typeof saved.savedSettings !== "string") return null;
+      return {
+        scenario: loadScenarioForLibrary(saved.scenario), initial: loadScenarioForLibrary(saved.initial),
+        presetId: presetById(saved.presetId) ? saved.presetId : "",
+        savedSettings: saved.savedSettings, savedAt: new Date(saved.savedAt),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  const REPORT_ROOMS = 12;
+  function reportPeaks(frames, rooms) {
+    return rooms.map(room => {
+      const values = frames.map(frame => frame.rooms[room.id]);
+      const last = values[values.length - 1];
+      const max = key => Math.max(...values.map(value => value[key]));
+      return { room, smoke: max("smoke"), co: max("co"), temperature: max("meanTemperature"),
+        oxygen: Math.min(...values.map(value => value.oxygen)), last };
+    }).filter(row => row.smoke >= 1 || row.co >= 1).sort((a, b) => b.smoke - a.smoke);
+  }
+  function ReportChart({ frames, actions, roomId, measure, title, unit }) {
+    const values = frames.map(frame => frame.rooms[roomId][measure]);
+    const start = frames[0].time, end = frames[frames.length - 1].time;
+    const top = Math.max(1, ...values), bottom = Math.min(0, ...values);
+    const x = time => 40 + 270 * (time - start) / Math.max(.1, end - start);
+    const y = value => 74 - 66 * (value - bottom) / (top - bottom);
+    return el("figure", null,
+      el("figcaption", null, title + " (" + unit + ")"),
+      el("svg", { viewBox: "0 0 316 90", role: "img", "aria-label": title + ", maximum " + yt(Math.max(...values), 1) + " " + unit },
+        el("path", { d: "M40 8H310M40 74H310", stroke: "#ddd" }),
+        el("text", { x: 36, y: 12, textAnchor: "end" }, yt(top, top < 100 ? 1 : 0)),
+        el("text", { x: 36, y: 77, textAnchor: "end" }, yt(bottom)),
+        el("text", { x: 40, y: 88 }, Bo(start)), el("text", { x: 310, y: 88, textAnchor: "end" }, Bo(end)),
+        ...actions.filter(action => action.time >= start).map((action, index) =>
+          el("path", { key: index, d: "M" + x(action.time) + " 8V74", stroke: "#8a8c90", strokeDasharray: "2 3" })),
+        el("polyline", { fill: "none", stroke: "#da1b28", strokeWidth: 1.6,
+          points: values.map((value, index) => x(frames[index].time) + "," + y(value)).join(" ") })));
+  }
+  function ExerciseReport({ scenario, snapshot, history, detectors, notes, image, close }) {
+    const heading = tt.useRef(null);
+    const [initialNotes] = tt.useState(notes.current);
+    tt.useEffect(() => {
+      const previous = document.activeElement;
+      const closeOnEscape = event => { if (event.key === "Escape") close(); };
+      heading.current.focus();
+      document.addEventListener("keydown", closeOnEscape);
+      return () => {
+        document.removeEventListener("keydown", closeOnEscape);
+        previous?.focus?.();
+      };
+    }, []);
+    const live = timelineFrame(scenario, snapshot);
+    const recorded = history.frames;
+    const frames = recorded[recorded.length - 1].time === live.time ? [...recorded.slice(0, -1), live] : [...recorded, live];
+    const rooms = scenario.building.rooms;
+    const situation = displayedPreset(scenario)?.situations[scenario.situation]?.label;
+    const rows = reportPeaks(frames, rooms);
+    const room = rows[0]?.room;
+    const env = scenario.environment;
+    const level = item => planFloorLabel(scenario, R(item)).split(" · ")[0];
+    const print = () => {
+      const title = document.title;
+      document.title = "ECASMOKE · Débriefing · " + scenario.building.name;
+      window.print();
+      document.title = title;
+    };
+    return el("section", { className: "exercise-report", role: "dialog", "aria-modal": true, "aria-labelledby": "report-title" },
+      el("div", { className: "report-actions" },
+        el("button", { className: "button", onClick: close }, "Fermer"),
+        el("button", { className: "button save-button", onClick: print }, "Imprimer ou enregistrer en PDF")),
+      el("article", null,
+        el("h1", { id: "report-title", tabIndex: -1, ref: heading }, "Rapport de débriefing"),
+        el("p", { className: "report-lead" }, [scenario.building.name, situation].filter(Boolean).join(" · ")),
+        el("p", null, new Date().toLocaleDateString("fr-CH", { dateStyle: "long" }) + " · Temps simulé " + Bo(snapshot.time) + " · ECASMOKE v" + en),
+        el("p", { className: "report-warning" }, "Estimations pédagogiques. Ce rapport ne sert ni à décider d’une intervention, ni à autoriser une réintégration."),
+        image && el("img", { src: image, alt: "Plan à " + Bo(snapshot.time) }),
+        el("h2", null, "Conditions"),
+        el("ul", null,
+          ...scenario.fires.map((fire, index) => el("li", { key: fire.id }, "Foyer " + (index + 1) + " · " +
+            rooms.find(item => item.id === fire.roomId)?.name + " · " + yt(fire.powerKW) + " kW nominaux · " + (fire.active ? "activé" : "arrêté"))),
+          ...scenario.fans.map((fan, index) => el("li", { key: fan.id }, "Ventilateur " + (index + 1) + " · " +
+            (Dl.find(model => model.id === fan.model)?.name ?? "Personnalisé") + " · " + (fan.active ? "en marche à " + yt(fan.speed * 100) + " %" : "à l’arrêt"))),
+          el("li", null, "Vent " + yt(env.windMPS, 1) + " m/s · extérieur " + yt(env.temperatureC, 1) + " °C · extinction sous " + yt(extinctionOxygen(env), 1) + " % d’O₂")),
+        el("h2", null, "Actions"),
+        history.actions.length ? el("table", null,
+          el("thead", null, el("tr", null, el("th", null, "Temps"), el("th", null, "Action"))),
+          el("tbody", null, ...history.actions.map((action, index) => el("tr", { key: index }, el("td", null, Bo(action.time)), el("td", null, action.label))))) :
+          el("p", null, "Aucune action enregistrée depuis le départ."),
+        el("h2", null, "Valeurs extrêmes par volume"),
+        rows.length ? el("table", { className: "report-values" },
+          el("thead", null, el("tr", null, ...["Volume", "Fumée max. mg/m³", "Visibilité min.", "CO max. ppm", "O₂ min. %", "Temp. max. °C", "CO à la fin ppm"].map(name => el("th", { key: name }, name)))),
+          el("tbody", null, ...rows.slice(0, REPORT_ROOMS).map(row => el("tr", { key: row.room.id },
+            el("th", { scope: "row" }, row.room.name + " · " + level(row.room)), el("td", null, yt(row.smoke, 1)), el("td", null, visibilityLabel(row.smoke / 1000)),
+            el("td", null, yt(row.co)), el("td", null, yt(row.oxygen, 1)), el("td", null, yt(row.temperature)), el("td", null, yt(row.last.co)))))) :
+          el("p", null, "Aucun volume enfumé."),
+        rows.length > REPORT_ROOMS && el("p", null, "Les " + REPORT_ROOMS + " volumes les plus enfumés sur " + rows.length + "."),
+        frames[0].time > 0 && el("p", null, "Mesures conservées depuis " + Bo(frames[0].time) + "."),
+        detectors.sessions.length > 0 && el(tt.Fragment, null, el("h2", null, "Multigaz"),
+          el("ul", null, ...detectors.sessions.flatMap(session => session.segments.map((segment, index) =>
+            el("li", { key: session.exerciseId + "-" + index }, session.detectorId.replace(/^detector-/, "D") + " · " + (segment.roomName ?? "Hors volume") + " · " +
+              Bo(segment.startS) + " à " + Bo(segment.endS) + " · CO max. " + (segment.peakCOPPM === null ? "—" : yt(segment.peakCOPPM) + " ppm") +
+              (segment.firstCrossing ? " · retour sous 20 ppm à " + Bo(segment.firstCrossing.reachedS) : "")))))),
+        room && frames.length > 1 && el(tt.Fragment, null, el("h2", null, "Évolution dans le volume le plus enfumé · " + room.name),
+          el("div", { className: "report-charts" }, ...[["power", "Puissance effective", "kW"], ["meanTemperature", "Température moyenne", "°C"],
+            ["oxygen", "Oxygène", "% vol."], ["co", "CO", "ppm"], ["smoke", "Fumée", "mg/m³"]].map(([measure, title, unit]) =>
+            el(ReportChart, { key: measure, frames, actions: history.actions, roomId: room.id, measure, title, unit })))),
+        el("h2", null, "Observations"),
+        el("div", { className: "report-notes", contentEditable: true, suppressContentEditableWarning: true, role: "textbox", "aria-multiline": true, "aria-label": "Observations",
+          onInput: event => { notes.current = event.currentTarget.innerText; } }, initialNotes)));
+  }
+
   const planTools = [
     ["select", "cursor", "Sélection", "S"],
     ["fire", "fire", "+ Foyer", "F"],
@@ -22856,17 +23042,33 @@ Error generating stack: ` +
 
   const EXERCISE_TICKS = Math.round(300 / SIMULATION_STEP_SECONDS);
   // Keep physical state, including the detector Maps. Geometry is immutable between configurations.
+  // Samples and crossings are never modified once recorded, so every checkpoint can share them.
+  function copyDetectorHistory(history) {
+    const copy=new DetectorExerciseHistory(), segments=new Map(), sessions=new Map();
+    copy.sessions=history.sessions.map(session=>{
+      const next={...session,segments:session.segments.map(segment=>{
+        const twin={...segment,samples:segment.samples.slice(),crossings:segment.crossings.slice()};
+        segments.set(segment,twin);
+        return twin;
+      })};
+      sessions.set(session,next);
+      return next;
+    });
+    copy.active=new Map(Array.from(history.active,([id,item])=>
+      [id,{...item,session:sessions.get(item.session),segment:segments.get(item.segment)}]));
+    return copy;
+  }
+  function copyState({detectorHistory,...state}) {
+    return {...structuredClone(state),detectorHistory:copyDetectorHistory(detectorHistory)};
+  }
   function checkpoint(engine,log) {
     const {scenario,...state}=engine;
-    return {scenario,state:structuredClone(state),next:log.actions.length};
+    return {scenario,state:copyState(state),next:log.actions.length};
   }
   function restoreTick(log,points,tick) {
     const point=points.slice().reverse().find(p=>p.state.ticks<=tick);
     const engine=new ji(point?.scenario ?? log.initial);
-    if(point) {
-      Object.assign(engine,structuredClone(point.state));
-      Object.setPrototypeOf(engine.detectorHistory,DetectorExerciseHistory.prototype);
-    }
+    if(point) Object.assign(engine,copyState(point.state));
     let next=point?.next ?? 0;
     for (;;) {
       while (log.actions[next]?.tick===engine.ticks) {
@@ -22930,6 +23132,11 @@ Error generating stack: ` +
       [comparison,setComparison] = tt.useState(null),
       savedSettings = tt.useRef(null),
       [pendingOpen,setPendingOpen] = tt.useState(null),
+      [recovered,setRecovered] = tt.useState(readAutosave),
+      [report,setReport] = tt.useState(null),
+      reportNotes = tt.useRef(""),
+      edits = tt.useRef({undo:[],redo:[],target:"",at:0}),
+      clearEdits = () => { edits.current={undo:[],redo:[],target:"",at:0}; },
       [a, i] = (0, tt.useState)(() => n.current.snapshot()),
       [u, o] = (0, tt.useState)(!1),
       [f, h] = (0, tt.useState)(1),
@@ -22981,6 +23188,7 @@ Error generating stack: ` +
         const {history,curve}=future.current;
         const engine=restoreTick(exerciseLog.current,checkpoints.current,tick);
         n.current=engine;
+        clearEdits();
         e(tn(engine.scenario));
         i(engine.snapshot());
         if(m.type!=="room" && m.type!=="opening")
@@ -23082,7 +23290,7 @@ Error generating stack: ` +
           };
         return ((y = requestAnimationFrame(il)), () => cancelAnimationFrame(y));
       }, [u, f]));
-    let ef = (y) => {
+    let ef = (y, record = true) => {
         if (y.situation === failedVentSituation && y.building.openings.some(port =>
           isFailedRoofVent(y, port) && port.fraction > 0))
           return an("L’exutoire ne fonctionne pas. Il reste fermé.", true);
@@ -23104,9 +23312,29 @@ Error generating stack: ` +
             ...history, actions: [...history.actions, ...actions].slice(-TIMELINE_HISTORY_LIMIT),
           }));
         }
+        if (record) {
+          const target=editTarget(t,y).join(), now=performance.now(), {undo,at}=edits.current;
+          if (target) {
+            const grouped=undo.length>0 && target===edits.current.target && now-at<UNDO_GROUP_MS;
+            edits.current={undo:grouped?undo:[...undo,t].slice(-UNDO_LIMIT),redo:[],target,at:now};
+          }
+        }
         e(y);
         i(n.current.snapshot());
+        return true;
       },
+      // Settings go back one step. The simulated time and the smoke are kept.
+      stepEdit = (from,to) => {
+        const target=edits.current[from].at(-1);
+        if(!target || !ef(target,false))return;
+        edits.current={...edits.current,[from]:edits.current[from].slice(0,-1),[to]:[...edits.current[to],t],target:"",at:0};
+        const kept=[...target.fires,...target.fans,...(target.detectors??[]),...target.building.openings,...target.building.rooms];
+        const duct=m.type!=="duct" || target.fans.some(fan=>fan.id===m.id && fan.duct && m.index<=(fan.duct.joints?.length??0));
+        if(!duct || !kept.some(item=>item.id===m.id))
+          g({type:"room",id:target.building.rooms.find(room=>R(room)===S).id});
+      },
+      undoEdit = () => stepEdit("undo","redo"),
+      redoEdit = () => stepEdit("redo","undo"),
       ht = (y) => {
         let M = tn(t);
         (y(M), ef(M));
@@ -23116,6 +23344,8 @@ Error generating stack: ` +
       }),
       Xi = (y = t) => {
         o(!1);
+        clearEdits();
+        reportNotes.current = "";
         n.current = new ji(y);
         checkpoints.current=[];
         future.current=null;
@@ -23267,6 +23497,7 @@ Error generating stack: ` +
           let y = X1({ ...t, view });
           F1(`ECASMOKE-v${en}-scenario.json`, y);
           savedSettings.current = settingsSignature(t);
+          if (!recovered) writeAutosave(null);
           try {
             (localStorage.setItem(I1, y),
               an("Scénario exporté et conservé sur cet appareil."));
@@ -23346,6 +23577,15 @@ Error generating stack: ` +
           }, "image/png"),
           an("Image du plan exportée avec le temps et les limites du modèle."));
       };
+    // Keep a copy on this device in case the page closes. An unanswered recovery offer is not erased.
+    tt.useEffect(() => {
+      const timer = setTimeout(() => {
+        const session = currentSession();
+        if (hasUnsavedSettings(session)) writeAutosave(session);
+        else if (!recovered) writeAutosave(null);
+      }, 400);
+      return () => clearTimeout(timer);
+    }, [t, recovered]);
     // The browser shows its own warning when the page is closed or reloaded.
     tt.useEffect(() => {
       const warnBeforeLeaving = event => {
@@ -23357,13 +23597,21 @@ Error generating stack: ` +
     }, [t, currentMode]);
     (0, tt.useEffect)(() => {
       const handleShortcuts = (event) => {
-        if (event.defaultPrevented || event.isComposing || busy || comparison || pendingOpen) return;
+        if (event.defaultPrevented || event.isComposing || busy || comparison || pendingOpen || report) return;
         if (event.key === "Escape") {
           q(null);
           s("select");
           return;
         }
         const target = event.target;
+        const typing = target?.isContentEditable ||
+          target?.closest?.('textarea, input:not([type="range"]):not([type="checkbox"])');
+        if (!U && !typing && !event.altKey && (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)) {
+          event.preventDefault();
+          if (event.shiftKey || event.key.toLowerCase() === "y") redoEdit();
+          else undoEdit();
+          return;
+        }
         if (U || target?.isContentEditable || event.ctrlKey || event.metaKey || event.altKey ||
           target?.closest?.('textarea, input:not([type="range"]):not([type="checkbox"])')) return;
         const key = event.key.toLowerCase();
@@ -23389,7 +23637,7 @@ Error generating stack: ` +
       };
       window.addEventListener("keydown", handleShortcuts);
       return () => window.removeEventListener("keydown", handleShortcuts);
-    }, [t, m, S, r, U, u, alarmSound.muted, comparison,busy,pendingOpen]);
+    }, [t, m, S, r, U, u, alarmSound.muted, comparison,busy,pendingOpen,report]);
     const selectedRoomId = (m.type === "room" && Be?.id) || (m.type === "fire" && Qt.roomId) ||
       (selectedDetector && jt(t, selectedDetector.position, R(selectedDetector))?.id);
     (0, tt.useEffect)(() => {
@@ -23415,6 +23663,16 @@ Error generating stack: ` +
           discard:()=>{setPendingOpen(null);pendingOpen.open();},
           save:pendingOpen.canSave ? ()=>{const saved=uh();setPendingOpen(null);if(saved)pendingOpen.open();} : undefined,
         }),
+        report && el(ExerciseReport,{...report,close:()=>setReport(null)}),
+        recovered && el("div",{className:"recovery",role:"status"},
+          el("span",null,"Des réglages non enregistrés ont été retrouvés"+
+            (Number.isNaN(+recovered.savedAt)?"":" ("+recovered.savedAt.toLocaleString("fr-CH",{dateStyle:"short",timeStyle:"short"})+")")+"."),
+          el("button",{className:"button save-button",onClick:()=>confirmReplace(()=>{
+            const {scenario,presetId,initial,savedSettings:saved}=recovered;
+            setRecovered(null);
+            openScenario(scenario,presetId,initial,scenario.thermalStudy?"expert":scenario.exerciseStart?"exercise":"standard",saved);
+          })},"Reprendre"),
+          el("button",{className:"button",onClick:()=>setRecovered(null)},"Ignorer")),
         busy && el("div",{className:"exercise-preparing",role:"status"},
           el("div",null,"Préparation de l’exercice · "+Bo(preparing)+" / 05:00",
             el("progress",{value:preparing,max:300}))),
@@ -23446,61 +23704,14 @@ Error generating stack: ` +
                 }),
               ],
             }),
-            (0, d.jsxs)("div", {
-              className: "header-center",
-              children: [
-                (0, d.jsx)("span", { className: "prototype-dot" }),
-                " v",
-                en,
-                " ",
-                (0, d.jsx)("span", {
-                  className: "header-separator",
-                  children: "/",
-                }),
-                " FORMATION",
-              ],
-            }),
-            (0, d.jsxs)("div", {
-              className: "header-actions",
-              children: [
-                (0, d.jsxs)("span", {
-                  className: "offline",
-                  children: [(0, d.jsx)("span", {}), "100 % local"],
-                }),
-                (0, d.jsxs)("button", {
-                  onClick: () => {
-                    (k("use"), q("help"));
-                  },
-                  title: "Aide et limites du modèle",
-                  children: [(0, d.jsx)(G, { name: "help" }), "Aide"],
-                }),
-              ],
-            }),
-          ],
-        }),
-        (0, d.jsxs)("div", {
-          className: "project-bar",
-          children: [
-            (0, d.jsxs)("div", {
-              className: "project-name",
-              children: [
-                (0, d.jsx)(G, { name: "building", size: 20 }),
-                (0, d.jsxs)("div", {
-                  children: [
-                    (0, d.jsx)("h1", {
-                      children: "Ventilation opérationnelle",
-                    }),
-                    (0, d.jsx)("span", {
-                      children:
-                        "Simulation pédagogique pour les sapeurs-pompiers",
-                    }),
-                  ],
-                }),
-              ],
-            }),
+            el("h1",{className:"sr-only"},"ECASMOKE, simulateur de ventilation pour les sapeurs-pompiers"),
             (0, d.jsxs)("div", {
               className: "project-actions",
               children: [
+                el("button",{className:"button icon-only","aria-label":"Annuler la dernière modification",title:"Annuler (Ctrl+Z)",
+                  disabled:busy||!edits.current.undo.length,onClick:undoEdit},el(G,{name:"undo"})),
+                el("button",{className:"button icon-only","aria-label":"Rétablir la modification",title:"Rétablir (Ctrl+Maj+Z)",
+                  disabled:busy||!edits.current.redo.length,onClick:redoEdit},el(G,{name:"redo"})),
                 (0, d.jsxs)("button", {
                   className: "button",
                   onClick: () => tf.current?.click(),
@@ -23524,6 +23735,15 @@ Error generating stack: ` +
                   onClick: ch,
                   children: (0, d.jsx)(G, { name: "image" }),
                 }),
+                el("button",{className:"button",disabled:busy,title:"Préparer le rapport de débriefing",onClick:()=>{
+                  o(false);
+                  const live=n.current.snapshot();
+                  i(live);
+                  setReport({scenario:t,snapshot:live,history:timelineHistory,detectors:n.current.detectorHistory,
+                    notes:reportNotes,image:Yo.current?.toDataURL("image/png")});
+                }},el(G,{name:"report",size:16}),"Rapport"),
+                el("button",{className:"button",title:"Aide et limites du modèle",
+                  onClick:()=>{k("use");q("help");}},el(G,{name:"help",size:16}),"Aide"),
                 (0, d.jsx)("input", {
                   ref: tf,
                   type: "file",
@@ -23540,7 +23760,7 @@ Error generating stack: ` +
         }),
         (0, d.jsxs)("div", {
           className: "workspace",
-          inert: busy,
+          inert: busy || Boolean(report),
           children: [
             (0, d.jsxs)("aside", {
               id: "left-panel",
@@ -24559,7 +24779,7 @@ Error generating stack: ` +
                                 title: fireCoSource?.reference,
                                 children: fireCoSource
                                   ? `Débit fixe du profil · ${yt(fireCoSource.emissionGPerS, 4)} g/s`
-                                  : `Profil d’exercice automatique · ${yt(Qt.powerKW * propaneCoGPerKJ, 4)} g/s à la puissance réglée (exemple propane du guide NIST FDS).`,
+                                  : `Profil d’exercice automatique · ${yt(Qt.powerKW * propaneCoGPerKJ, 4)} g/s à la puissance réglée et à l’air libre (exemple propane du guide NIST FDS). Le rendement augmente quand l’oxygène baisse.`,
                               }),
                               (0, d.jsx)("button", {
                                 className: "button",
@@ -24620,6 +24840,8 @@ Error generating stack: ` +
                                     ? `Foyer en attente jusqu’à ${Bo(Qt.delay)}.`
                                     : fireReading?.fuelRemainingMJ === 0
                                       ? "Réserve de combustible épuisée."
+                                      : fireReading?.embers
+                                      ? "Flammes éteintes par manque d’air. Les braises produisent encore du CO. Une arrivée d’air peut relancer le feu."
                                       : "Foyer activé. Les paramètres peuvent être modifiés en cours d’exercice."
                                   : "Foyer éteint. La fumée présente continue de circuler.",
                               }),
@@ -24932,6 +25154,9 @@ Error generating stack: ` +
                                   (0, d.jsx)("b", { children: smokeConcentrationLabel(a.rooms[Be.id].concentration) }),
                                 ],
                               }),
+                              el("div",{title:"Distance estimée pour un repère réfléchissant, à partir des suies"},
+                                el("span",null,"Visibilité estimée"),
+                                el("b",null,visibilityLabel(a.rooms[Be.id].concentration))),
                               !expertMode && (0, d.jsxs)("div", {
                                 children: [
                                   (0, d.jsx)("span", {
@@ -25124,9 +25349,7 @@ Error generating stack: ` +
             }),
             (0, d.jsxs)("div", {
               children: [
-                "ECASMOKE v",
-                en,
-                (0, d.jsx)("span", { children: "Sans connexion ni compte" }),
+                (0, d.jsx)("span", { children: "100 % local, sans connexion ni compte" }),
               ],
             }),
           ],
@@ -25284,7 +25507,9 @@ Error generating stack: ` +
                                       (0, d.jsx)("b", { children: "M" }),
                                       " : multigaz · ",
                                       (0, d.jsx)("b", { children: "H" }),
-                                      " : déplacer.",
+                                      " : déplacer · ",
+                                      (0, d.jsx)("b", { children: "Ctrl+Z" }),
+                                      " : annuler un réglage.",
                                     ],
                                   }),
                                   (0, d.jsx)("h3", {
@@ -25334,10 +25559,10 @@ Error generating stack: ` +
                                     children: "Limites à retenir",
                                   }),
                                   (0, d.jsx)("p", {
-                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
+                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. Sous 12 % vol. d’oxygène, réglables dans Conditions thermiques, les flammes s’arrêtent et des braises subsistent à 2 % de la puissance au plus. Entre 18 et 12 % vol., le rendement en CO passe progressivement de sa valeur à l’air libre à 0,24 g par gramme de combustible, moyenne d’essais après embrasement généralisé. Un débit de CO fixé à la main ne suit pas cette loi. La visibilité est estimée pour un repère réfléchissant à partir des suies. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
                                   }),
                                   expertMode && (0, d.jsx)("p", {
-                                    children: "Pour les nouveaux foyers RAMA sur palettes, la puissance de référence passe de 0 à 1 % en 10 s puis suit une croissance quadratique jusqu’à 100 s. Elle décroît en fin de réserve. L’oxygène peut limiter la puissance à chaque phase. Le profil Palette EURO extrapole les essais NIST/NRC sur des palettes de pin de 16 kg à des palettes de 25 kg. Il retient 5,9 % de résidus et, par kg consommé, 17,2 MJ, 3,3 g de suies et 31 g de CO. Ces rendements fixes ne reproduisent pas les variations liées au confinement. Les valeurs ne sont pas calibrées au RAMA.",
+                                    children: "Pour les nouveaux foyers RAMA sur palettes, la puissance de référence passe de 0 à 1 % en 10 s puis suit une croissance quadratique jusqu’à 100 s. Elle décroît en fin de réserve. L’oxygène peut limiter la puissance à chaque phase. Le profil Palette EURO extrapole les essais NIST/NRC sur des palettes de pin de 16 kg à des palettes de 25 kg. Il retient 5,9 % de résidus et, par kg consommé, 17,2 MJ, 3,3 g de suies et 31 g de CO. Le rendement en suies reste fixe. Celui du CO augmente quand l’oxygène baisse. Les valeurs ne sont pas calibrées au RAMA.",
                                   }),
                                   expertMode && (0, d.jsx)("p", {
                                     children:
@@ -25345,7 +25570,7 @@ Error generating stack: ` +
                                   }),
                                   expertMode && (0, d.jsx)("p", {
                                     children:
-                                      "Le modèle ne calcule ni toxicité, ni visibilité, ni pyrolyse séparée, ni backdraft, ni propagation du feu, ni extinction par l’eau. Une reprise calculée après réouverture illustre l’effet de l’apport d’air sur un foyer encore activé.",
+                                      "Le modèle ne calcule ni toxicité, ni pyrolyse séparée, ni backdraft, ni propagation du feu, ni extinction par l’eau. Une reprise calculée après réouverture illustre l’effet de l’apport d’air sur un foyer encore activé.",
                                   }),
                                   (0, d.jsx)("p", {
                                     children:

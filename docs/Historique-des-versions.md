@@ -213,6 +213,18 @@ Cet historique a été reconstitué à partir de la conversation et du HTML sauv
 
 - **v0.33.1** — Les exutoires S1 et S2 du scénario 07 mesurent 1 × 1 m, prise et conduit compris.
 
+## v0.34.0
+
+Corrections issues de l’audit de la v0.32.2.
+
+- Le rendement en CO augmente quand l’oxygène baisse. Les flammes s’éteignent sous 12 % vol. d’oxygène, limite réglable, et reprennent avec l’air. Les résultats diffèrent donc des versions précédentes.
+- La jauge suit la concentration du volume le plus enfumé. Elle affiche une visibilité estimée et l’état du foyer.
+- Annulation et rétablissement des réglages. Reprise des réglages non enregistrés après une fermeture.
+- Rapport de débriefing imprimable.
+- Affichage en une colonne sur téléphone, bandeau unique, textes agrandis et contrastes renforcés.
+- La frise partage les mesures du multigaz entre ses points de reprise pour limiter la mémoire.
+- Les tests s’exécutent sur GitHub à chaque envoi. Les versions HTML depuis la v0.32.3 sont rangées dans le dossier `claude`.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

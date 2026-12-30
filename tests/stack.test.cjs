@@ -8,10 +8,11 @@ const app = readFileSync(join(source, 'app.js'), 'utf8');
 const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
 const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise, restoreTick, checkpoint, railDuration,
-  compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle, smokeGaugeState } = runInNewContext(
+  compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle, smokeGaugeState,
+  oxygenResponse, coYieldFactor, visibilityMetres } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
   'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,restoreTick,checkpoint,railDuration,'+
-  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState};})();', {structuredClone});
+  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -670,4 +671,86 @@ test('the time rail restores physical state and only actions through the request
 
 test('the rail starts at fifteen minutes and grows in five-minute intervals',()=>{
   assert.deepEqual([0,300,900,900.1,1200,1200.1].map(railDuration),[900,900,900,1200,1200,1500]);
+});
+
+test('CO yield rises without a jump as oxygen falls, up to 0.24 g/g',()=>{
+  for(const yieldG of [20,31]){
+    close(coYieldFactor(20.9,yieldG),1);
+    close(coYieldFactor(18,yieldG),1);
+    close(coYieldFactor(12,yieldG)*yieldG,240);
+    close(coYieldFactor(0,yieldG)*yieldG,240);
+    let previous=1;
+    for(let oxygen=20;oxygen>=8;oxygen-=.01){
+      const factor=coYieldFactor(oxygen,yieldG);
+      assert.ok(factor>=previous && factor-previous<.05);
+      previous=factor;
+    }
+  }
+});
+
+test('a closed room starves the flames, keeps embers and lets the fire recover with air',()=>{
+  close(oxygenResponse(20.9,1,12).factor,1);
+  const embers=oxygenResponse(11,.5,12);
+  assert.ok(embers.embers);
+  close(embers.factor,.01);
+  // The former law is kept when the limit is zero.
+  close(oxygenResponse(8,.4,0).factor,.16);
+  const s=load(save(catalogue.find(p=>p.id==='apartment').create('apartment-fire')));
+  const [fire]=s.fires;
+  fire.fuelMJ=1e5;
+  for(const opening of s.building.openings)opening.fraction=0;
+  const engine=new Engine(s), low=engine.step(9000);
+  balanced(low);
+  assert.ok(low.combustion.fires[fire.id].embers);
+  assert.ok(low.combustion.fires[fire.id].powerKW<=.02*fire.powerKW);
+  assert.equal(smokeGaugeState(s.fires,low).fire.label,'Braises, air insuffisant');
+  const open=structuredClone(engine.scenario);
+  for(const opening of open.building.openings)opening.fraction=1;
+  open.environment.windMPS=5;
+  engine.configure(open);
+  const back=engine.step(1200);
+  balanced(back);
+  assert.equal(back.combustion.fires[fire.id].embers,false);
+  assert.ok(back.combustion.fires[fire.id].powerKW>.2*fire.powerKW);
+});
+
+test('the extinction limit is saved, checked and absent from older files',()=>{
+  const s=demo('winter');
+  s.environment.extinctionOxygen=9;
+  assert.equal(load(save(s)).environment.extinctionOxygen,9);
+  delete s.environment.extinctionOxygen;
+  load(save(s));
+  s.environment.extinctionOxygen=19;
+  assert.throws(()=>load(JSON.stringify(s)),/extinction/);
+});
+
+test('the gauge follows the smokiest volume and is never green during a fire',()=>{
+  const room=(mg,coPPM=0)=>({concentration:mg/1000,coPPM});
+  const state=(rooms,fires={})=>smokeGaugeState(Object.keys(fires).map(id=>({id,active:true,delay:0})),
+    {time:60,rooms,co:{},combustion:{fires}});
+  close(visibilityMetres(3/(8.7*20)),20);
+  assert.equal(visibilityMetres(0),30);
+  assert.equal(state({a:room(17),b:room(0)}).green,true);
+  assert.equal(state({a:room(18),b:room(0),c:room(0)}).green,false);
+  assert.equal(state({a:room(1,20)}).green,false);
+  close(state({a:room(5),b:room(400)}).smoke,400);
+  const burning={powerKW:100,roomSmokeGPS:1,roomHeatKW:20,embers:false};
+  assert.equal(state({a:room(0)},{f:burning}).green,false);
+});
+
+test('checkpoints share recorded samples but stay independent from later steps',()=>{
+  const s=demo('winter');
+  s.detectors=[{id:'detector-1',position:{x:6,y:4,floor:0},heightM:1.2,alarmA1PPM:20,alarmA2PPM:100}];
+  const engine=new Engine(s), log={initial:s,actions:[]};
+  engine.step(300);
+  const point=checkpoint(engine,log), segment=point.state.detectorHistory.sessions[0].segments.at(-1);
+  const count=segment.samples.length;
+  assert.ok(count>0);
+  assert.equal(segment.samples[0],engine.detectorHistory.sessions[0].segments.at(-1).samples[0]);
+  engine.step(300);
+  assert.equal(segment.samples.length,count);
+  const restored=restoreTick(log,[point],600);
+  assert.equal(JSON.stringify(restored.snapshot()),JSON.stringify(engine.snapshot()));
+  assert.equal(JSON.stringify(restored.detectorHistory.sessions),JSON.stringify(engine.detectorHistory.sessions));
+  assert.equal(segment.samples.length,count);
 });
