@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.35.0",
+    version: "0.35.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16024,13 +16024,13 @@ Error generating stack: ` +
         });
       }
     }
-    for (const {floor, key, name, width} of reference.roofVents ?? []) {
+    for (const {floor, key, name, width, outletHeight} of reference.roofVents ?? []) {
       const shaft = rooms.get(planId(floor, "", key));
       const [x, y] = shaft.routeAnchor;
       scenario.building.openings.push({
         id:planId(floor, "", `opening-roof-${key}`), name, kind:"roof", floor, planBuilding:"", wallId:"",
         center:{x,y}, width, height:1, sill:shaft.height - 1, a:shaft.id, b:null,
-        normal:{x:0,y:-1}, fraction:0, leakageArea:0, rise:shaft.height / 2,
+        normal:{x:0,y:-1}, fraction:0, leakageArea:0, rise:shaft.height / 2, outletHeight,
       });
     }
     if (situation==="empty") {
@@ -16753,7 +16753,8 @@ Error generating stack: ` +
         return Array.from({length:count},(_,index)=>{
           let z = roomBase(room)+port.sill+port.height*(index+.5)/count;
           if (port.kind==="vertical") z = from>=0 && to>=0 ? (centre[from]+centre[to])/2 : centre[from]??centre[to];
-          if (port.kind==="roof") z = roomBase(room)+room.height;
+          // A smoke shaft can end at a grille in the ground instead of the top of its volume.
+          if (port.kind==="roof") z = roomBase(room)+(port.outletHeight ?? room.height);
           if (port.kind==="lightwell") z = roomBase(room)+room.height/2+(port.rise??room.height/2);
           const thermal = (from<0?0:gradient[from]*(z-centre[from])) -
             (to<0?0:gradient[to]*(z-centre[to]));
@@ -17729,6 +17730,7 @@ Error generating stack: ` +
         u(s.normal, "normale"),
         i(R(s), -10, 20, "niveau de l’ouvrant"),
         s.lossFactor !== void 0 && i(s.lossFactor, 1, 100, "résistance"),
+        s.outletHeight !== void 0 && i(s.outletHeight, 0, 10, "hauteur de sortie"),
         s.rise !== void 0 && i(s.rise, 0.1, 100, "dénivelé"),
         s.upperCenter !== void 0 && u(s.upperCenter, "arrivée de liaison"),
         s.runM !== void 0 && i(s.runM, 0.1, 100, "développé de liaison"),
@@ -22296,7 +22298,7 @@ Error generating stack: ` +
         for(let i=0;i<row.length;i++) {
           previous=Li(preferred[i],previous+step,right-step*(row.length-i-.5));
           row[i].cx=previous;
-          row[i].cy=overhead?box.y:box.y+box.h;
+          row[i].cy=overhead && row[i].port.outletHeight!==0?box.y:box.y+box.h;
           row[i].size=step*.72;
         }
         let next=right+step/2;

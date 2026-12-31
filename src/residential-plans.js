@@ -780,7 +780,7 @@ const residentialPlans = (() => {
         {name:"Conduit d’exutoire S1",key:"vent-s1",type:"vent",stops:[[-1,"vent-s1"],[0,"vent-s1"]]},
         {name:"Conduit d’exutoire S2",key:"vent-s2",type:"vent",stops:[-2,-1,0].map(floor => [floor,"vent-s2"])},
       ],
-      roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire S${n} · grille dans la pelouse`,width:1})),
+      roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire S${n} · grille dans la pelouse`,width:1,outletHeight:0})),
       openAtStart:[[-1,"vent"],[-2,"vent"]],
       objectives:["Préparer un exercice sur trois niveaux avec deux portes coupe-feu par sous-sol."],
       description:"Rez posé sur deux niveaux de parking identiques, S1 et S2. Chaque sous-sol a son exutoire vers l’extérieur. Deux portes coupe-feu séparent les deux ailes est du parking ouest à chaque sous-sol.",
@@ -790,7 +790,7 @@ const residentialPlans = (() => {
         "S1 a deux rampes : l’entrée P, couverte, arrive dans l’aile nord-est et la rampe vers S2 part de l’aile sud-est. Leur position est déduite des photos. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
         "Chaque porte coupe-feu est une porte coulissante de 6 × 2,20 m sur l’allée, dans un mur en béton. Ces dimensions sont estimées sur photo.",
         "L’escalier sud-est, vu sur photo à côté de la rampe, relie S1 et S2. Sa sortie au Rez n’est pas connue et n’est pas représentée.",
-        "Deux exutoires séparés débouchent par des grilles dans la pelouse, l’un depuis S2, l’autre depuis S1. Chaque exutoire mesure 1 × 1 m. La même section est appliquée à la prise et au conduit.",
+        "Deux exutoires séparés débouchent par des grilles dans la pelouse, l’un depuis S2, l’autre depuis S1. Chaque exutoire mesure 1 × 1 m. La même section est appliquée à la prise et au conduit. Leur sortie est calculée au niveau du sol.",
       ],
     },
   };

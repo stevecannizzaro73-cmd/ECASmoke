@@ -798,3 +798,17 @@ test('scenario 07 starts either vehicle on a parking bay at S2, survives import 
     assert.throws(()=>load(JSON.stringify(s)),/véhicule/);
   }
 });
+test('the smoke shafts of scenario 07 open at ground level and draw less than at 3 m',()=>{
+  const preset=catalogue.find(item=>item.id==='levels');
+  const run=change=>{
+    const s=load(save(preset.create('electric')));
+    const vents=s.building.openings.filter(o=>o.kind==='roof');
+    assert.deepEqual(Array.from(vents,o=>o.outletHeight),[0,0]);
+    for(const vent of vents){vent.fraction=1;change(vent);}
+    const temperatures=s.building.rooms.map(room=>/park-se|vent/.test(room.id)?60:15);
+    const {flows}=solve(s,temperatures);
+    return flows.find(f=>f.id==='f0-opening-roof-vent-s2').actualNet;
+  };
+  const ground=run(()=>{}), high=run(vent=>{delete vent.outletHeight;});
+  assert.ok(ground>0 && ground<.9*high,ground+' vs '+high);
+});
