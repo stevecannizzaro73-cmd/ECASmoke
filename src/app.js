@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.34.1",
+    version: "0.34.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -20442,7 +20442,7 @@ Error generating stack: ` +
         context.fillStyle = "#4d4d50";
         context.font = PLAN_SYMBOL_FONT;
         context.textAlign = "center";
-        context.fillText(label, path[0][0], path[0][1] - 8);
+        context.fillText(label, path[0][0], path[0][1] + (labelBelow ? 18 : -8));
       }
     }
     context.restore();

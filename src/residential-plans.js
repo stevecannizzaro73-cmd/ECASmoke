@@ -560,15 +560,28 @@ const residentialPlans = (() => {
       const marks = [
         {points:[inner(0),inner(1)]},
         ...Array.from({length:9}, (_, i) => ({points:[slope(i / 8),inner(i / 8)]})),
-        {points:[middle[0],middle[3]]}, {points:[middle[1],middle[2]]},
-        ...[1,2].map(i => ({points:[mix(middle[0],middle[3],i/3),mix(middle[1],middle[2],i/3)]})),
+        ...(floor === -1 ? [] : [
+          {points:[middle[0],middle[3]]}, {points:[middle[1],middle[2]]},
+          ...[1,2].map(i => ({points:[mix(middle[0],middle[3],i/3),mix(middle[1],middle[2],i/3)]})),
+        ]),
         {points:[outer(265),at(293,395)]},
         {kind:"ramp",points:[outer(240),at(212,345),at(190,372),at(182,410)]},
         {kind:"ramp",points:[at(278,398),at(258,420),at(247,445),at(240,472)]},
         {kind:"arrow",points:[at(205,395),at(215,370),at(238,345)],label:floor === -1 ? "Rampe vers le Rez" : "Rampe vers S1"},
         ...ventMarks(floor),
       ];
-      if (floor === -1) marks.push({kind:"arrow",points:[at(556,330),at(543,298),at(530,268)],label:"Rampe vers S2"});
+      if (floor === -1) {
+        // The ramp to S2 opens on the south-east aisle and turns north along the outer wall.
+        const curve = (from, bendAt, to) => Array.from({length:13}, (_, i) =>
+          mix(mix(from,bendAt,i/12), mix(bendAt,to,i/12), i/12));
+        const mouth = t => mix(middle[1],middle[2],t), top = t => mix(middle[0],middle[3],t);
+        const inside = (a, b) => mix(mouth(a),top(a),b);
+        marks.push(
+          {kind:"ramp",points:curve(mouth(0.3),inside(0.02,0.15),outer(420))},
+          {kind:"ramp",points:curve(mouth(0.98),inside(0.5,0.45),top(0.48))},
+          {kind:"arrow",points:curve(inside(0.62,0.14),inside(0.27,0.35),inside(0.24,0.92)),label:"Rampe S1 ↔ S2",labelBelow:true},
+        );
+      }
       return {rooms, openings, marks};
     }
 
