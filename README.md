@@ -4,11 +4,16 @@ Simulateur pédagogique de ventilation pour les sapeurs-pompiers. Les sources de
 
 ## Ouvrir l’application
 
-Ouvre [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) dans un navigateur. Le fichier peut être copié seul sur un autre ordinateur et ouvert hors ligne.
+Ouvre [la version 0.34.0](claude/ECASMOKE-v0.34.0.html) dans un navigateur. Le fichier peut être copié seul sur un autre ordinateur et ouvert hors ligne.
 
-Depuis la racine du dépôt, lance `python3 scripts/build.py` pour générer le HTML versionné et les deux documents dans `dist/`. La commande utilise uniquement la bibliothèque standard de Python 3.
+Les versions sont rangées dans deux dossiers :
 
-Pour vérifier la restauration, lance `cmp dist/ECASMOKE-v0.20.3.html ECASMOKE-v0.20.3.html` après la génération. Le fichier généré correspond à l’export fourni à l’octet près.
+- `claude/` contient la v0.34.0 et les versions suivantes.
+- `codex/` contient les versions antérieures à la v0.34.0.
+
+Les sources de cette branche sont celles de la v0.20.3. Depuis la racine du dépôt, lance `python3 scripts/build.py` pour générer le HTML versionné et les deux documents dans `dist/`. La commande utilise uniquement la bibliothèque standard de Python 3.
+
+Pour vérifier la restauration, lance `cmp dist/ECASMOKE-v0.20.3.html codex/ECASMOKE-v0.20.3.html` après la génération. Le fichier généré correspond à l’export fourni à l’octet près.
 
 [Mode d’emploi](docs/Mode-emploi.md) · [Historique des versions](docs/Historique-des-versions.md)
 
