@@ -491,7 +491,7 @@ const residentialPlans = (() => {
           ...stalls(446,508,1113,815,10,"south"), ...stalls(508,567,1113,815,10,"north"),
           ...stalls(637,703,1083,815,9,"south"),
         ]}),
-        area("ramp-side","Local fermé",[north(477),at(181,477),outer(181),northEast],"room"),
+        area("ramp-side","Local de sortie nord-est",[north(477),at(181,477),outer(181),northEast],"room"),
         block("lock-north","Sas nord",148,725,182,812,"room"),
         block("lock-south","Sas sud",640,725,672,812,"room"),
         area("east-cell","Local est",[outer(318),outer(357),niche,mix(outer(318),at(345,380),0.35)],"room"),
@@ -533,6 +533,7 @@ const residentialPlans = (() => {
         ...lobbyDoors(),
         opening("lobby-west","Porte du palier vers le parking","park-west","lobby",410,766,1.8),
         opening("lobby-hall","Porte double du dégagement","lobby","hall",410,650,1.8),
+        opening("ramp-side","Porte de sortie nord-est","park-ne","ramp-side",181,458),
         opening("lock-north","Porte du sas nord","park-west","lock-north",165,725),
         opening("lock-south","Porte du sas sud","park-west","lock-south",656,725),
         opening("stair-north","Porte de l’escalier nord","lock-north","stair-north",148,740),
@@ -564,10 +565,10 @@ const residentialPlans = (() => {
         {points:[outer(265),at(293,395)]},
         {kind:"ramp",points:[outer(240),at(212,345),at(190,372),at(182,410)]},
         {kind:"ramp",points:[at(278,398),at(258,420),at(247,445),at(240,472)]},
-        {kind:"arrow",points:[at(205,395),at(215,370),at(238,345)],label:"Rampe S1 ↔ S2"},
+        {kind:"arrow",points:[at(205,395),at(215,370),at(238,345)],label:floor === -1 ? "Rampe vers le Rez" : "Rampe vers S1"},
         ...ventMarks(floor),
       ];
-      if (floor === -1) marks.push({kind:"arrow",points:[at(530,268),at(556,330),at(566,400)],label:"Depuis le Rez"});
+      if (floor === -1) marks.push({kind:"arrow",points:[at(556,330),at(543,298),at(530,268)],label:"Rampe vers S2"});
       return {rooms, openings, marks};
     }
 
@@ -725,20 +726,21 @@ const residentialPlans = (() => {
             stops:[-2,-1,0].map(floor => [floor,`stair-${key}`])})),
         ...[1,2,3,4].map(n => ({name:`Gaine d’ascenseur ${n}`,key:`lift-${n}`,type:"lift",
           stops:[-2,-1,0].map(floor => [floor,`lift-${n}`])})),
-        {name:"Rampe intérieure",key:"ramp-inner",type:"ramp",stops:[[-2,"park-ne"],[-1,"park-ne"]]},
-        {name:"Rampe P",key:"ramp-p",type:"ramp",stops:[[-1,"park-se"],[0,"ramp-p"]]},
+        {name:"Rampe intérieure",key:"ramp-inner",type:"ramp",stops:[[-2,"park-ne"],[-1,"park-se"]]},
+        {name:"Rampe P",key:"ramp-p",type:"ramp",stops:[[-1,"park-ne"],[0,"ramp-p"]]},
         {name:"Conduit d’exutoire S1",key:"vent-s1",type:"vent",stops:[[-1,"vent-s1"],[0,"vent-s1"]]},
         {name:"Conduit d’exutoire S2",key:"vent-s2",type:"vent",stops:[-2,-1,0].map(floor => [floor,"vent-s2"])},
       ],
-      roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire S${n} · sortie extérieure`,width:1})),
+      roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire S${n} · grille dans la pelouse`,width:1})),
       openAtStart:[[-1,"vent"],[-2,"vent"]],
       objectives:["Préparer un exercice sur trois niveaux avec deux portes coupe-feu par sous-sol."],
       description:"Rez posé sur deux niveaux de parking identiques, S1 et S2. Chaque sous-sol a son exutoire vers l’extérieur. Deux portes coupe-feu séparent les deux ailes est du parking ouest à chaque sous-sol.",
       assumptions:[
         "Échelle du Rez supposée à 1:500 sur A3. L’esquisse du parking, hors échelle, est calée sur le contour souterrain en pointillé du Rez, avec un facteur propre à chaque axe.",
         "S1 et S2 reprennent la même esquisse. Hauteur libre de 2,60 m et dénivelé de 3 m estimés. Au Rez, la position des escaliers et des ascenseurs est reportée depuis les sous-sols.",
-        "La rampe intérieure relie S1 à S2 et la rampe P relie le Rez à S1. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
-        "Deux exutoires séparés débouchent dehors au niveau du Rez, l’un depuis S2, l’autre depuis S1. Chaque exutoire mesure 1 × 1 m. La même section est appliquée à la prise et au conduit.",
+        "S1 a deux rampes : l’entrée P, couverte, arrive dans l’aile nord-est et la rampe vers S2 part de l’aile sud-est. Leur position est déduite des photos. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
+        "Chaque porte coupe-feu est une porte coulissante de 6 × 2,20 m sur l’allée, dans un mur en béton. Ces dimensions sont estimées sur photo.",
+        "Deux exutoires séparés débouchent par des grilles dans la pelouse, l’un depuis S2, l’autre depuis S1. Chaque exutoire mesure 1 × 1 m. La même section est appliquée à la prise et au conduit.",
       ],
     },
   };
