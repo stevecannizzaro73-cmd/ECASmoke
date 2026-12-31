@@ -10,6 +10,10 @@ Le fichier [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) conserve l’export au
 
 [Mode d’emploi](docs/Mode-emploi.md) · [Historique des versions](docs/Historique-des-versions.md)
 
+## Version en ligne
+
+`python3 scripts/build_web.py` génère aussi `dist/web/index.html`, à publier comme page web. L’application est la même. `src/web.js` y remplace les téléchargements directs et l’impression, bloqués dans une page hébergée sur claude.ai. Le rapport s’y enregistre en HTML, à ouvrir puis imprimer. Le test `node tests/web-browser.cjs` vérifie ces exports.
+
 ## Modifier l’application
 
 - `src/index.html` contient la page et les notices de licence.

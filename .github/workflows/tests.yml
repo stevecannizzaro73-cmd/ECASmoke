@@ -14,13 +14,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [numeric, exercise, labels, outlets, section, unsaved, workflow]
+        suite: [numeric, exercise, labels, outlets, section, unsaved, web, workflow]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: python3 scripts/build.py
+      - run: python3 scripts/build_web.py
       - if: matrix.suite == 'numeric'
         run: node --test tests/*.test.cjs
       - if: matrix.suite != 'numeric'
