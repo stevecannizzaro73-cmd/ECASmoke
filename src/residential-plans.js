@@ -525,9 +525,10 @@ const residentialPlans = (() => {
         block("west-4","Local ouest 4",545,1138,650,1200,"room"),
       ];
       const openings = [
-        // The two red lines of the sketch span the full width of each wing.
-        opening("fire-door-north","Porte coupe-feu nord","park-ne","park-west",201,632,Y(297) - 0.4,{sliding:true,height:2.4}),
-        opening("fire-door-south","Porte coupe-feu sud","park-se","park-west",617.5,632,width - Y(527) - 0.4,{sliding:true,height:2.4}),
+        // Photos show a concrete wall across each wing. Its sliding door covers only
+        // the driving aisle, below a lintel. Width and height are read from the photos.
+        opening("fire-door-north","Porte coupe-feu nord","park-ne","park-west",210,632,6,{sliding:true,height:2.2}),
+        opening("fire-door-south","Porte coupe-feu sud","park-se","park-west",612,632,6,{sliding:true,height:2.2}),
         door("vent",`Prise de l’exutoire S${-floor}`,"park-se",`vent-s${-floor}`,...mix(wallNorth,wallSouth,0.5),1,
           {sliding:true,height:1}),
         ...lobbyDoors(),
