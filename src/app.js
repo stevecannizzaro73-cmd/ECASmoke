@@ -20399,7 +20399,7 @@ Error generating stack: ` +
   function drawPlanMarks(context, marks, screenX, screenY, scale) {
     context.save();
     context.lineJoin = "round";
-    for (const { kind, points, label } of marks) {
+    for (const { kind, points, label, labelBelow } of marks) {
       const closed = kind === "green" || kind === "vent";
       const path = points.map(([x, y]) => [screenX(x), screenY(y)]);
       context.beginPath();
@@ -20423,7 +20423,7 @@ Error generating stack: ` +
         context.font = PLAN_SYMBOL_FONT;
         context.textAlign = "center";
         context.fillText(label, path.reduce((sum, [x]) => sum + x, 0) / path.length,
-          Math.min(...path.map(([, y]) => y)) - 9);
+          labelBelow ? Math.max(...path.map(([, y]) => y)) + 19 : Math.min(...path.map(([, y]) => y)) - 9);
       }
       if (kind === "green" && label) {
         context.fillStyle = "#2f6b47";

@@ -447,17 +447,16 @@ const residentialPlans = (() => {
       opening("stair-core","Porte de l’escalier du noyau","lobby","stair-core",373,668),
     ];
 
-    // The blue square of the sketch holds two separate smoke shafts. Its diagonal
-    // splits them from S1 upwards. At S2 the whole square belongs to the S2 shaft.
-    const ventShaft = [outer(503), outer(548),
-      [outer(548)[0] + 3.4, outer(548)[1] - 1], [outer(503)[0] + 3.4, outer(503)[1] - 1]];
-    const [wallNorth, wallSouth, farSouth, farNorth] = ventShaft;
-    const ventRooms = floor => floor === -2
-      ? [area("vent-s2","Conduit d’exutoire S2",ventShaft,"room",{anchor:mix(farSouth,wallNorth,0.25)})]
-      : [
-        area("vent-s1","Conduit d’exutoire S1",[wallNorth,wallSouth,farNorth],"room",{anchor:mix(wallNorth,farSouth,0.2)}),
-        area("vent-s2","Conduit d’exutoire S2",[wallSouth,farSouth,farNorth],"room",{anchor:mix(farSouth,wallNorth,0.25)}),
-      ];
+    // Two smoke shafts stand side by side against the outer wall. The S1 shaft starts
+    // at S1. The S2 shaft passes S1 without an opening there.
+    const ventShaft = (from, to) => [outer(from), outer(to),
+      [outer(to)[0] + 3.4, outer(to)[1] - 1], [outer(from)[0] + 3.4, outer(from)[1] - 1]];
+    const ventShafts = {1:ventShaft(458,503), 2:ventShaft(503,548)};
+    const ventLevels = floor => floor === -2 ? [2] : [1,2];
+    const ventRooms = floor => ventLevels(floor).map(n =>
+      area(`vent-s${n}`,`Conduit d’exutoire S${n}`,ventShafts[n],"room",{anchor:mix(ventShafts[n][0],ventShafts[n][2],0.5)}));
+    const ventMarks = floor => ventLevels(floor).map(n =>
+      ({kind:"vent",points:ventShafts[n],label:`Exutoire S${n}`,labelBelow:n === 2}));
 
     function parkingLevel(floor) {
       let number = 0;
@@ -529,7 +528,7 @@ const residentialPlans = (() => {
         // the driving aisle, below a lintel. Width and height are read from the photos.
         opening("fire-door-north","Porte coupe-feu nord","park-ne","park-west",210,632,6,{sliding:true,height:2.2}),
         opening("fire-door-south","Porte coupe-feu sud","park-se","park-west",612,632,6,{sliding:true,height:2.2}),
-        door("vent",`Prise de l’exutoire S${-floor}`,"park-se",`vent-s${-floor}`,...mix(wallNorth,wallSouth,0.5),1,
+        door("vent",`Prise de l’exutoire S${-floor}`,"park-se",`vent-s${-floor}`,...mix(ventShafts[-floor][0],ventShafts[-floor][1],0.5),1,
           {sliding:true,height:1}),
         ...lobbyDoors(),
         opening("lobby-west","Porte du palier vers le parking","park-west","lobby",410,766,1.8),
@@ -566,7 +565,7 @@ const residentialPlans = (() => {
         {kind:"ramp",points:[outer(240),at(212,345),at(190,372),at(182,410)]},
         {kind:"ramp",points:[at(278,398),at(258,420),at(247,445),at(240,472)]},
         {kind:"arrow",points:[at(205,395),at(215,370),at(238,345)],label:"Rampe S1 ↔ S2"},
-        {kind:"vent",points:ventShaft,label:floor === -2 ? "Exutoire S2" : "Exutoires"},
+        ...ventMarks(floor),
       ];
       if (floor === -1) marks.push({kind:"arrow",points:[at(530,268),at(556,330),at(566,400)],label:"Depuis le Rez"});
       return {rooms, openings, marks};
@@ -629,7 +628,7 @@ const residentialPlans = (() => {
       const marks = [
         {kind:"footprint",points:[[face,0],northEast,apex,bend,[face,width]]},
         {kind:"green",points:patio,label:"Patio · à l’air libre"},
-        {kind:"vent",points:ventShaft,label:"Exutoires"},
+        ...ventMarks(0),
         {points:line([[1015,709],[1023,467],[1160,441],[1239,658],[1138,723]])},
         {points:line([[1061,770],[1068,507],[1137,494],[1193,585]])},
       ];
