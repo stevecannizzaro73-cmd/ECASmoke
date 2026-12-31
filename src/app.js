@@ -17044,9 +17044,9 @@ Error generating stack: ` +
   const vehicleHeatMJPerKg = 25;
   const vehicleFires = {
     conventional: {name:"Véhicule conventionnel", powerKW:4240, peakSeconds:1460, fuelMJ:5970,
-      sootGPerMJ:1.5, coGPerMJ:1.5, fluorideG:"11 à 813"},
+      sootGPerMJ:1.5, coGPerMJ:1.5},
     electric: {name:"Véhicule électrique", powerKW:5670, peakSeconds:1700, fuelMJ:6850,
-      sootGPerMJ:2.3, coGPerMJ:1.5, fluorideG:"573 à 1 540"},
+      sootGPerMJ:2.3, coGPerMJ:1.5},
   };
   const vehicleOf = fire => fire.vehicle === undefined ? undefined : vehicleFires[fire.vehicle];
   function createVehicleFire(vehicle, position, roomId, floor) {
@@ -21625,7 +21625,7 @@ Error generating stack: ` +
   }
 
   function VehicleFireData({fire,reading}) {
-    const {powerKW,peakSeconds,fuelMJ,sootGPerMJ,coGPerMJ,fluorideG}=vehicleOf(fire);
+    const {powerKW,peakSeconds,fuelMJ,sootGPerMJ,coGPerMJ}=vehicleOf(fire);
     return el("section",{className:"parameter-group"},
       el("h3",null,"FEU DE VÉHICULE"),
       el("div",{className:"room-data"},...[
@@ -21637,8 +21637,7 @@ Error generating stack: ` +
         ["CO à l’air libre",yt(coGPerMJ,1)+" g/MJ"],
       ].map(([label,value])=>el("div",{key:label},el("span",null,label),el("b",null,value)))),
       el("p",{className:"inspector-hint"},
-        "Moyennes d’essais publiés sur des voitures. Un véhicule réel peut s’en écarter nettement. Les fumées contiennent aussi du fluorure d’hydrogène (HF), "+
-        fluorideG+" g par véhicule dans ces essais. L’application ne calcule pas le HF."));
+        "Moyennes d’essais publiés sur des voitures. Un véhicule réel peut s’en écarter nettement."));
   }
 
   function RamaFuelSettings({fire,edit,reading}) {
@@ -22028,8 +22027,9 @@ Error generating stack: ` +
         objectives: [
           "Suivre les fumées et le CO depuis l’aile sud-est du S2 vers le parking ouest, l’aile nord-est et la rampe vers le S1.",
           "Comparer l’effet de la fermeture des portes coupe-feu et de l’ouverture de l’exutoire S2.",
+          "Fermer la porte coupe-feu sud du S1 et vérifier que la fumée venue de la rampe ne gagne pas le reste du S1.",
         ],
-        watch: `Le feu grandit lentement. Sa puissance maximale est atteinte vers ${Math.round(vehicleFires[key].peakSeconds/60)} min, alors que la visibilité baisse bien avant. Portes coupe-feu fermées, l’exutoire S2 ne tire pas faute d’arrivée d’air. Le fluorure d’hydrogène (HF) n’est pas calculé. Les portes coupe-feu ouvertes au départ sont une hypothèse.`,
+        watch: `Le feu grandit lentement. Sa puissance maximale est atteinte vers ${Math.round(vehicleFires[key].peakSeconds/60)} min, alors que la visibilité baisse bien avant. Portes coupe-feu fermées, l’exutoire S2 ne tire pas faute d’arrivée d’air. La fumée peut monter au S1 par la rampe, sans porte. La porte coupe-feu sud du S1 se ferme à la main et la retient dans l’aile sud-est du S1. Les portes coupe-feu ouvertes au départ sont une hypothèse.`,
       }])),
     },
     ferrajo: {

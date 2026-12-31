@@ -812,3 +812,23 @@ test('the smoke shafts of scenario 07 open at ground level and draw less than at
   const ground=run(()=>{}), high=run(vent=>{delete vent.outletHeight;});
   assert.ok(ground>0 && ground<.9*high,ground+' vs '+high);
 });
+test('closing the south fire door of S1 by hand keeps smoke from the ramp in the south-east wing',()=>{
+  const preset=catalogue.find(item=>item.id==='levels');
+  for(const key of ['conventional','electric']){
+    const s=preset.create(key);
+    const wing=s.building.rooms.find(room=>room.id==='f-2-park-ne');
+    Object.assign(s.fires[0],{roomId:wing.id,position:{x:wing.bays[0].x+1,y:wing.bays[0].y+1}});
+    const engine=new Engine(s);
+    engine.step(3000);
+    const closed=structuredClone(s);
+    closed.building.openings.find(o=>o.id==='f-1-opening-fire-door-south').fraction=0;
+    engine.configure(closed);
+    const before=engine.snapshot(), after=engine.step(6000);
+    // The S2 shaft crosses S1 without opening there, so it is left out.
+    const rest=p=>Object.entries(p.rooms).filter(([id])=>/^f-1-/.test(id)&&!/park-se|vent-s/.test(id))
+      .reduce((sum,[,room])=>sum+room.massG,0);
+    assert.ok(after.rooms['f-1-park-se'].massG>10*before.rooms['f-1-park-se'].massG);
+    assert.ok(rest(after)<=rest(before)+1e-9);
+    balanced(after);
+  }
+});
