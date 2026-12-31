@@ -230,6 +230,7 @@ Corrections issues de l’audit de la v0.32.2.
 - **v0.34.3** — À S1 et S2, les locaux de la face ouest n’ont plus d’étiquette sur le plan. Ils restent dans la liste des volumes.
 - **v0.34.4** — À S1, la rampe vers S2 suit le tracé de l’auteur. Les locaux techniques et les gaines du noyau n’ont plus d’étiquette à S1 et S2.
 - **v0.34.5** — À S1 et S2, un bloc avec un escalier et un local borde la rampe entre les deux niveaux, d’après les photos. À S2, les locaux du noyau ont une porte double près de la rampe. Les rampes ont deux voies, soit 6 m de large dans le calcul au lieu de 5 m.
+- **v0.35.0** — Le scénario 07 propose deux situations avec foyer au S2, un véhicule conventionnel (B) et un véhicule électrique (C). Leur puissance évolue dans le temps. Puissance, énergie, suie et CO sont des moyennes d’essais publiés. Le fluorure d’hydrogène n’est pas calculé.
 
 ## Récupération de la v0.20.3
 

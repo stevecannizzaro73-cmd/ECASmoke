@@ -7,7 +7,7 @@ const {mkdirSync}=require('node:fs');
   try{
     const page=await browser.newPage({viewport:{width:1366,height:768}});
     page.on('pageerror',err=>{console.error(err);process.exitCode=1});
-    await page.route("https://ecasmoke.test/",route=>route.fulfill({body:readFileSync(process.argv[2]||"dist/ECASMOKE-v0.34.5.html"),contentType:"text/html"}));
+    await page.route("https://ecasmoke.test/",route=>route.fulfill({body:readFileSync(process.argv[2]||"dist/ECASMOKE-v0.35.0.html"),contentType:"text/html"}));
     await page.goto("https://ecasmoke.test/");
     const mode=page.getByLabel('Mode de simulation'), scenario=page.getByLabel('Scénario',{exact:true});
     const situation=page.getByLabel('Situation de départ'), clock=page.locator('.time-display span');
@@ -64,7 +64,7 @@ const {mkdirSync}=require('node:fs');
         count++;
       }
     }
-    assert.equal(count,10);
+    assert.equal(count,12);
     for(const value of ['expert','standard']){
       await mode.selectOption(value);
       assert.equal(await clock.innerText(),'00:00');
@@ -73,6 +73,6 @@ const {mkdirSync}=require('node:fs');
       await scenario.selectOption(id);
       assert.deepEqual(await situation.locator('option').allTextContents(),labels);
     }
-    console.log('OK · 10 situations, retour, reprise et réinitialisation.');
+    console.log('OK · 12 situations, retour, reprise et réinitialisation.');
   }finally{await browser.close()}
 })();

@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.34.5",
+    version: "0.35.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15763,7 +15763,11 @@ Error generating stack: ` +
       stair: previousResidentialSituations.stair,
       ventilation: previousResidentialSituations.ventilation,
     },
-    levels: { empty: emptySituation },
+    levels: {
+      empty: emptySituation,
+      conventional: {label:"B · Véhicule conventionnel en feu au S2"},
+      electric: {label:"C · Véhicule électrique en feu au S2"},
+    },
   };
   function closeStartingDoors(scenario) {
     for (const opening of scenario.building.openings)
@@ -16034,6 +16038,17 @@ Error generating stack: ` +
       for (const [floor, key] of reference.openAtStart ?? [])
         scenario.building.openings.find(item => item.id === planId(floor, "", `opening-${key}`)).fraction = 1;
       scenario.objective="Repérer les accès et préparer un exercice sans foyer, portes fermées.";
+      return scenario;
+    }
+    if (referenceId==="levels") {
+      closeStartingDoors(scenario);
+      for (const item of scenario.building.openings)
+        if (/-opening-(vent|fire-door-(north|south))$/.test(item.id)) item.fraction = 1;
+      const room = scenario.building.rooms.find(item => item.id === planId(-2, "", "park-se"));
+      const bay = room.bays[2];
+      scenario.fires.push(createVehicleFire(situation,
+        {x:bay.x + bay.width / 2, y:bay.y + bay.depth / 2}, room.id, -2));
+      scenario.objective = "Suivre les fumées d’un feu de véhicule au S2, puis agir sur les portes coupe-feu et l’exutoire.";
       return scenario;
     }
     const opening = (floor, group, key) =>
@@ -17020,6 +17035,34 @@ Error generating stack: ` +
   // Exercise profile, not a measured pallet fire. Use active time per fire
   // so late placement and toggling do not skip the ignition phase.
   const progressiveFire = fire => usesPallets(fire) && fire.rama.progressive === true;
+
+  // Free-burning passenger cars. Peak, time to peak and energy are averages of published
+  // tests with cabin ignition (doi 10.1007/s10694-025-01701-5, appendix C). CO per MJ averages
+  // INERIS (Lecocq et al., 2012) and RISE 2020:90. Soot per MJ comes from RISE 2020:90.
+  // The heat of combustion only converts CO per MJ to CO per kg of fuel.
+  const vehicleHeatMJPerKg = 25;
+  const vehicleFires = {
+    conventional: {name:"Véhicule conventionnel", powerKW:4240, peakSeconds:1460, fuelMJ:5970,
+      sootGPerMJ:1.5, coGPerMJ:1.5, fluorideG:"11 à 813"},
+    electric: {name:"Véhicule électrique", powerKW:5670, peakSeconds:1700, fuelMJ:6850,
+      sootGPerMJ:2.3, coGPerMJ:1.5, fluorideG:"573 à 1 540"},
+  };
+  const vehicleOf = fire => fire.vehicle === undefined ? undefined : vehicleFires[fire.vehicle];
+  function createVehicleFire(vehicle, position, roomId, floor) {
+    const {powerKW, fuelMJ, sootGPerMJ} = vehicleFires[vehicle];
+    return {id:"fire-1", vehicle, position, roomId, floor, powerKW, fuelMJ,
+      smokeGPS:sootGPerMJ * powerKW / 1000, delay:0, active:true};
+  }
+  // Quadratic growth to the peak, then power falls with the remaining fuel.
+  // In open air this gives an exponential decay that releases the whole energy.
+  function vehicleCurve(vehicle, seconds, remainingKJ) {
+    if (remainingKJ <= 0) return {phase:"Épuisé", factor:0};
+    const {powerKW, peakSeconds, fuelMJ} = vehicle;
+    const growth = Math.min(1, (seconds / peakSeconds) ** 2);
+    const decay = remainingKJ / (1000 * fuelMJ - powerKW * peakSeconds / 3);
+    if (decay < growth) return {phase:"Décroissance", factor:decay};
+    return {phase:growth < 1 ? "Croissance" : "Plein développement", factor:growth};
+  }
   function palletCurve(seconds, fraction) {
     if (fraction <= 0) return {phase:"Épuisé", factor:0};
     const growth = seconds < 10 ? seconds / 1000 : Math.min(1, (seconds / 100) ** 2);
@@ -17060,9 +17103,11 @@ Error generating stack: ` +
       const budget = fuelBudgetKJ(fire);
       const remainingEnergy = Math.max(0, budget - usedEnergy);
       let factor = 1;
-      if (progressiveFire(fire)) {
+      const vehicle = vehicleOf(fire);
+      if (vehicle || progressiveFire(fire)) {
         const elapsed = state.burningSeconds.get(fire.id) ?? 0;
-        factor = palletCurve(elapsed + activeSeconds/2, remainingEnergy/budget).factor;
+        factor = (vehicle ? vehicleCurve(vehicle, elapsed + activeSeconds/2, remainingEnergy)
+          : palletCurve(elapsed + activeSeconds/2, remainingEnergy/budget)).factor;
         if (remainingEnergy > 0 && oxygenRatios[room] > 0)
           state.burningSeconds.set(fire.id,elapsed + activeSeconds);
       }
@@ -17091,6 +17136,10 @@ Error generating stack: ` +
         const woodKg = energy / (1000 * euroPallet.heatMJPerKg);
         smokeMass = woodKg * euroPallet.sootGPerKg;
         coMass = woodKg * euroPallet.coGPerKg * coYieldFactor(oxygenPercent, euroPallet.coGPerKg);
+      } else if (vehicleOf(fire)) {
+        const {sootGPerMJ, coGPerMJ} = vehicleOf(fire);
+        smokeMass = energy / 1000 * sootGPerMJ;
+        coMass = energy / 1000 * coGPerMJ * coYieldFactor(oxygenPercent, coGPerMJ * vehicleHeatMJPerKg);
       } else {
         const burningSeconds = energy / fire.powerKW;
         smokeMass = fire.smokeGPS * burningSeconds * (2 - oxygenRatio);
@@ -17454,13 +17503,17 @@ Error generating stack: ` +
                 embers: last?.embers ?? false,
                 powerKW: (last?.energyKJ ?? 0) / SIMULATION_STEP_SECONDS,
                 smokeGPS: (last?.smokeG ?? 0) / SIMULATION_STEP_SECONDS,
-                ...(fire.rama ? {coGPS:(last?.coG ?? 0) / SIMULATION_STEP_SECONDS} : {}),
+                ...(fire.rama || fire.vehicle ? {coGPS:(last?.coG ?? 0) / SIMULATION_STEP_SECONDS} : {}),
                 roomHeatKW: (last?.roomHeatKJ ?? 0) / SIMULATION_STEP_SECONDS,
                 roomSmokeGPS: (last?.roomSmokeG ?? 0) / SIMULATION_STEP_SECONDS,
                 fuelRemainingMJ: remainingKJ / 1000,
                 ...(progressiveFire(fire) ? {
                   phase: !fire.active ? "Éteint" : this.time < fire.delay || !this.ticks ? "En attente"
                     : palletCurve(combustion.burningSeconds.get(fire.id) ?? 0, remainingKJ / initialKJ).phase,
+                } : {}),
+                ...(vehicleOf(fire) ? {
+                  phase: !fire.active ? "Éteint" : this.time < fire.delay || !this.ticks ? "En attente"
+                    : vehicleCurve(vehicleOf(fire), combustion.burningSeconds.get(fire.id) ?? 0, remainingKJ).phase,
                 } : {}),
                 ...(usesPallets(fire) ? {
                   fuelInitialMJ: initialKJ / 1000,
@@ -17805,8 +17858,10 @@ Error generating stack: ` +
           n("niveau du foyer"),
         u(s.position, "position du foyer"),
         jt(e, s.position, R(s))?.id !== s.roomId && n("foyer hors de sa pièce"),
-        i(s.powerKW, 0, 3e3, "puissance du feu"),
-        i(s.smokeGPS, 0, 10, "débit de fumée"),
+        s.vehicle !== void 0 && (typeof s.vehicle !== "string" || !hasOwnKey(vehicleFires, s.vehicle) ||
+          ["powerKW", "fuelMJ"].some(key => s[key] !== vehicleFires[s.vehicle][key])) && n("type de véhicule"),
+        i(s.powerKW, 0, s.vehicle ? 1e4 : 3e3, "puissance du feu"),
+        i(s.smokeGPS, 0, s.vehicle ? 20 : 10, "débit de fumée"),
         s.fuelMJ !== void 0 && i(s.fuelMJ, 0, MAX_FUEL_MJ, "réserve de combustible"),
         i(s.delay, 0, 3600, "délai du foyer"),
         typeof s.active != "boolean" && n("état du foyer"));
@@ -21567,6 +21622,23 @@ Error generating stack: ` +
     return count+" palette"+(count>1?"s":"")+" EURO";
   }
 
+  function VehicleFireData({fire,reading}) {
+    const {powerKW,peakSeconds,fuelMJ,sootGPerMJ,coGPerMJ,fluorideG}=vehicleOf(fire);
+    return el("section",{className:"parameter-group"},
+      el("h3",null,"FEU DE VÉHICULE"),
+      el("div",{className:"room-data"},...[
+        ["Phase",reading?.phase ?? "En attente"],
+        ["Puissance maximale à l’air libre",yt(powerKW)+" kW"],
+        ["Maximum atteint vers",yt(peakSeconds/60)+" min"],
+        ["Énergie totale",yt(fuelMJ)+" MJ"],
+        ["Suie",yt(sootGPerMJ,1)+" g/MJ"],
+        ["CO à l’air libre",yt(coGPerMJ,1)+" g/MJ"],
+      ].map(([label,value])=>el("div",{key:label},el("span",null,label),el("b",null,value)))),
+      el("p",{className:"inspector-hint"},
+        "Moyennes d’essais publiés sur des voitures. Un véhicule réel peut s’en écarter nettement. Les fumées contiennent aussi du fluorure d’hydrogène (HF), "+
+        fluorideG+" g par véhicule dans ces essais. L’application ne calcule pas le HF."));
+  }
+
   function RamaFuelSettings({fire,edit,reading}) {
     const wood=usesPallets(fire);
     const count=fire.rama.pallets ?? defaultRamaFire().pallets;
@@ -21950,6 +22022,13 @@ Error generating stack: ` +
       description: residentialPlans.levels.description,
       prepare: "Repérer les deux portes coupe-feu, les cages et les rampes sur les trois niveaux.",
       watch: "Les portes et les deux exutoires sont fermés. Les prises des exutoires sont ouvertes aux sous-sols. Les deux ailes est et le parking ouest forment trois volumes à chaque sous-sol.",
+      situations: Object.fromEntries(["conventional","electric"].map(key => [key, {
+        objectives: [
+          "Suivre les fumées et le CO depuis l’aile sud-est du S2 vers le parking ouest, l’aile nord-est et la rampe vers le S1.",
+          "Comparer l’effet de la fermeture des portes coupe-feu et de l’ouverture de l’exutoire S2.",
+        ],
+        watch: `Le feu grandit lentement. Sa puissance maximale est atteinte vers ${Math.round(vehicleFires[key].peakSeconds/60)} min, alors que la visibilité baisse bien avant. Portes coupe-feu fermées, l’exutoire S2 ne tire pas faute d’arrivée d’air. Le fluorure d’hydrogène (HF) n’est pas calculé. Les portes coupe-feu ouvertes au départ sont une hypothèse.`,
+      }])),
     },
     ferrajo: {
       description: residentialPlans.ferrajo.description,
@@ -22024,7 +22103,7 @@ Error generating stack: ` +
       }
       const bay=room.bays?.find(b=>fire.position.x>=b.x && fire.position.x<=b.x+b.width &&
         fire.position.y>=b.y && fire.position.y<=b.y+b.depth);
-      return `${room.name}${bay?" · P"+bay.number:""}, ${guideFloor(R(fire))} · foyer nominal de ${yt(fire.powerKW)} kW${state}`;
+      return `${room.name}${bay?" · P"+bay.number:""}, ${guideFloor(R(fire))} · ${fire.vehicle ? vehicleOf(fire).name.toLowerCase()+", maximum" : "foyer nominal"} de ${yt(fire.powerKW)} kW${state}`;
     });
     const windows = initial.building.openings.filter(opening => opening.kind === "window" && opening.fraction > 0).length;
     const fans = initial.fans.filter(fan => fan.active).length;
@@ -24681,7 +24760,7 @@ Error generating stack: ` +
                               (0, d.jsxs)("div", {
                                 children: [
                                   (0, d.jsxs)("h2", {
-                                    children: Qt.rama?ramaFireName(Qt):[
+                                    children: Qt.rama?ramaFireName(Qt):Qt.vehicle?vehicleOf(Qt).name:[
                                       "Foyer ",
                                       t.fires.findIndex((y) => y.id === Qt.id) +
                                         1,
@@ -24715,13 +24794,14 @@ Error generating stack: ` +
                             }),
                             edit:changes=>ht(scenario=>
                             Object.assign(scenario.fires.find(f=>f.id===Qt.id).rama,changes))}),
+                          Qt.vehicle && el(VehicleFireData,{fire:Qt,reading:fireReading}),
                           (0, d.jsxs)("div", {
                             className: "parameter-group",
                             children: [
                               (0, d.jsx)("h3", {
-                                children: "PRODUCTION DU FOYER",
+                                children: Qt.vehicle ? "DÉPART DU FEU" : "PRODUCTION DU FOYER",
                               }),
-                              (0, d.jsx)(Vi, {
+                              !Qt.vehicle && (0, d.jsx)(Vi, {
                                 label: "Puissance nominale",
                                 value: Qt.powerKW,
                                 min: 0,
@@ -24735,7 +24815,7 @@ Error generating stack: ` +
                                     ).powerKW = y;
                                   }),
                               }),
-                              !usesPallets(Qt) && (0, d.jsx)(ll, {
+                              !usesPallets(Qt) && !Qt.vehicle && (0, d.jsx)(ll, {
                                 label: "Fumée nominale",
                                 value: Qt.smokeGPS,
                                 min: 0,
@@ -24749,7 +24829,7 @@ Error generating stack: ` +
                                     ).smokeGPS = y;
                                   }),
                               }),
-                              !usesPallets(Qt) && (0, d.jsx)(Vi, {
+                              !usesPallets(Qt) && !Qt.vehicle && (0, d.jsx)(Vi, {
                                 label: "Réserve initiale de combustible",
                                 value: Qt.fuelMJ ?? DEFAULT_FUEL_MJ,
                                 min: 0,
@@ -24774,7 +24854,7 @@ Error generating stack: ` +
                               }),
                             ],
                           }),
-                          !usesPallets(Qt) && (0, d.jsxs)("section", {
+                          !usesPallets(Qt) && !Qt.vehicle && (0, d.jsxs)("section", {
                             className: "parameter-group",
                             children: [
                               (0, d.jsx)("h3", { children: "ÉMISSIONS DE CO" }),
@@ -24816,6 +24896,10 @@ Error generating stack: ` +
                                       ["Débit de CO estimé",yt(fireReading.coGPS,3)+" g/s"],
                                       ["CO du volume",yt(a.rooms[Qt.roomId].coPPM,1)+" ppm"],
                                       ...(Qt.rama.closed?[["Rejet direct dehors",yt(fireReading.smokeGPS-fireReading.roomSmokeGPS,3)+" g/s"]]:[]),
+                                    ]:[]),
+                                    ...(Qt.vehicle?[
+                                      ["Débit de CO estimé",yt(fireReading.coGPS,3)+" g/s"],
+                                      ["CO du volume",yt(a.rooms[Qt.roomId].coPPM,1)+" ppm"],
                                     ]:[]),
                                     ["Oxygène dans le local", `${yt(a.rooms[Qt.roomId].oxygenVolumePercent, 1)} % vol.`],
                                     ["Combustible restant", `${yt(fireReading.fuelRemainingMJ, 1)} MJ`],

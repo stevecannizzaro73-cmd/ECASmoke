@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.34.5.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.35.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -18,7 +18,7 @@ La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 18 situations dans 8 scénarios. Le mode Standard regroupe les scénarios 01 à 07. **Exercices · Flux et fumée** reprend les scénarios 01 à 06 avec uniquement les dix situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Les scénarios 01 et 04 proposent uniquement A. Les scénarios 02, 03, 05 et 06 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 20 situations dans 8 scénarios. Le mode Standard regroupe les scénarios 01 à 07. **Exercices · Flux et fumée** reprend les scénarios 01 à 07 avec uniquement les douze situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Les scénarios 01 et 04 proposent uniquement A. Les scénarios 02, 03, 05, 06 et 07 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
@@ -43,6 +43,7 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 | 04 | Parking sur trois niveaux | 07 |
 | 05 | Résidence du R-1 au R+2 | 08 |
 | 06 | Résidence du R-3 à l’attique | 09 |
+| 07 | Bâtiment sur parking · Rez, S1, S2 | – |
 
 Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées sauf celle du palier vers la cage au RDC du scénario 02. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
 
@@ -65,6 +66,15 @@ Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilat
 | [C](captures/v0.32.0/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
+
+Dans le **scénario 07**, deux situations placent un véhicule en feu dans l’aile sud-est du S2. Les portes coupe-feu sont ouvertes et l’exutoire est fermé. L’état de départ des portes coupe-feu est une hypothèse.
+
+| Situation | Puissance maximale | Maximum vers | Énergie | Suie | CO à l’air libre |
+|---|---|---|---|---|---|
+| **B · Véhicule conventionnel** | 4 240 kW | 24 min | 5 970 MJ | 1,5 g/MJ | 1,5 g/MJ |
+| **C · Véhicule électrique** | 5 670 kW | 28 min | 6 850 MJ | 2,3 g/MJ | 1,5 g/MJ |
+
+Ces valeurs sont des moyennes d’essais publiés sur des voitures, et les écarts d’un véhicule à l’autre sont importants. La puissance, la durée et l’énergie viennent d’une [synthèse d’essais](https://link.springer.com/article/10.1007/s10694-025-01701-5) (feu parti de l’habitacle). Le CO vient de l’INERIS (Lecocq et al., 2012) et du [rapport RISE 2020:90](https://ri.diva-portal.org/smash/get/diva2:1522149/FULLTEXT01.pdf), la suie de ce dernier. Le CO augmente quand l’oxygène manque, comme pour les autres foyers. Le fluorure d’hydrogène (HF), plus abondant avec un véhicule électrique, n’est pas calculé. Ces données ne se modifient pas dans l’inspecteur. Le foyer peut être déplacé, retardé ou éteint.
 
 ### Raccourcis et ventilateurs
 
