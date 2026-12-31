@@ -582,6 +582,9 @@ const residentialPlans = (() => {
           {kind:"arrow",points:curve(inside(0.62,0.14),inside(0.27,0.35),inside(0.24,0.92)),label:"Rampe S1 ↔ S2",labelBelow:true},
         );
       }
+      // The rooms along the west wall carry no label on the plan.
+      const westWall = /^(west-|stair-(north-west|west|south-west)$)/;
+      for (const room of rooms) if (westWall.test(room.key)) room.unlabelled = true;
       return {rooms, openings, marks};
     }
 

@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.34.2",
+    version: "0.34.3",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15836,6 +15836,7 @@ Error generating stack: ` +
         id: id(input.key), name: input.name, role: input.role,
         floor, elevation, height, planBuilding: group || input.group || "", sourcePage: level.page,
         outline, x, y, width, depth,
+        ...(input.unlabelled && { unlabelled: true }),
         ...(input.anchor && { routeAnchor: toWorld(input.anchor) }),
         ...(input.bays && { bays: input.bays.map(([px, py, w, d, number, back]) => {
           const [x, y] = toWorld([px, py]);
@@ -20109,6 +20110,7 @@ Error generating stack: ` +
     };
     for(const entry of entries) {
       const {room,area,name,smokeWidth}=entry;
+      if(room.unlabelled)continue;
       const shape=shapes.get(room.id);
       if(!Gi(shape.bounds,viewport))continue;
       const candidates=roomLabelTitles(name);
