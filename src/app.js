@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.34.4",
+    version: "0.34.5",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15990,7 +15990,7 @@ Error generating stack: ` +
     for (const route of reference.routes) {
       const stops = route.stops.map(([floor, key, group = ""]) => rooms.get(planId(floor, group, key)));
       const clearance = route.type === "stair" ? [1.2, 2]
-        : route.type === "car-lift" ? [2.25, 2.1] : route.type === "ramp" ? [5, 2.1]
+        : route.type === "car-lift" ? [2.25, 2.1] : route.type === "ramp" ? [6, 2.1]
         : route.type === "vent" ? [1, 1] : [1.2, 1.4];
       const stopCenter = room => {
         const [x, y] = room.routeAnchor ?? [room.x + room.width / 2, room.y + room.depth / 2];
@@ -20401,7 +20401,7 @@ Error generating stack: ` +
   function drawPlanMarks(context, marks, screenX, screenY, scale) {
     context.save();
     context.lineJoin = "round";
-    for (const { kind, points, label, labelBelow, labelAt } of marks) {
+    for (const { kind, points, label, labelBelow } of marks) {
       const closed = kind === "green" || kind === "vent";
       const path = points.map(([x, y]) => [screenX(x), screenY(y)]);
       context.beginPath();
@@ -20441,11 +20441,12 @@ Error generating stack: ` +
         context.lineTo(x, y);
         context.lineTo(x - 8 * Math.cos(angle + .5), y - 8 * Math.sin(angle + .5));
         context.stroke();
+      }
+      if (kind === "label") {
         context.fillStyle = "#4d4d50";
         context.font = PLAN_SYMBOL_FONT;
         context.textAlign = "center";
-        if (labelAt) context.fillText(label, screenX(labelAt[0]), screenY(labelAt[1]));
-        else context.fillText(label, path[0][0], path[0][1] - 8);
+        context.fillText(label, ...path[0]);
       }
     }
     context.restore();

@@ -229,6 +229,7 @@ Corrections issues de l’audit de la v0.32.2.
 - **v0.34.2** — À S1, la rampe vers S2 est dessinée dans l’aile sud-est, à la place de trois places de parc.
 - **v0.34.3** — À S1 et S2, les locaux de la face ouest n’ont plus d’étiquette sur le plan. Ils restent dans la liste des volumes.
 - **v0.34.4** — À S1, la rampe vers S2 suit le tracé de l’auteur. Les locaux techniques et les gaines du noyau n’ont plus d’étiquette à S1 et S2.
+- **v0.34.5** — À S1 et S2, un bloc avec un escalier et un local borde la rampe entre les deux niveaux, d’après les photos. À S2, les locaux du noyau ont une porte double près de la rampe. Les rampes ont deux voies, soit 6 m de large dans le calcul au lieu de 5 m.
 
 ## Récupération de la v0.20.3
 

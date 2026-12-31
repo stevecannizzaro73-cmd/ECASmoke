@@ -458,6 +458,24 @@ const residentialPlans = (() => {
     const ventMarks = floor => ventLevels(floor).map(n =>
       ({kind:"vent",points:ventShafts[n],label:`Exutoire S${n}`,labelBelow:n === 2}));
 
+    // A ramp has two lanes. Both borders run from its far end to its mouth. Traffic
+    // keeps right, so cars entering at the mouth follow the border named first.
+    const along = (line, t) => {
+      const lengths = line.slice(1).map((point, i) => Math.hypot(point[0] - line[i][0], point[1] - line[i][1]));
+      let rest = t * lengths.reduce((sum, length) => sum + length, 0);
+      let i = 0;
+      while (i < lengths.length - 1 && rest > lengths[i]) rest -= lengths[i++];
+      return mix(line[i], line[i + 1], rest / lengths[i]);
+    };
+    const lanes = (entering, leaving, from = 0.12, to = 0.92) => {
+      const track = (side, a, b) => Array.from({length:13}, (_, i) => {
+        const t = a + (b - a) * i / 12;
+        return mix(along(entering,t), along(leaving,t), side);
+      });
+      return [{points:track(0.5,from,to)},
+        {kind:"arrow",points:track(0.25,to,from)}, {kind:"arrow",points:track(0.75,from,to)}];
+    };
+
     function parkingLevel(floor) {
       let number = 0;
       const stalls = (left, right, from, to, count, back) => Array.from({length:count}, (_, i) => {
@@ -504,9 +522,11 @@ const residentialPlans = (() => {
         area("core-east","Local noyau est",[at(402,335),at(440,328),at(474,403),at(474,437),at(402,437)],"room"),
         area("core-mid","Local noyau centre",[at(402,437),at(437,437),at(437,507),at(373,507),at(373,476),at(402,476)],"room"),
         area("hall","Dégagement du noyau",[
-          at(373,507),at(437,507),at(437,437),at(474,437),at(474,403),at(545,385),at(545,478),
-          at(474,478),at(474,650),at(373,650),
+          at(373,507),at(437,507),at(437,437),at(474,437),at(474,650),at(373,650),
         ],"room"),
+        // Photos show a block beside the ramp to S2, with a plant room door then a stair door.
+        area("stair-south-east","Escalier sud-est",[at(474,420),at(474,403),at(545,385),at(545,420)],"stair",{anchor:at(515,407)}),
+        block("core-south-4","Local sud 4",474,420,545,478,"room"),
         block("core-south-1","Local sud 1",474,478,527,537,"room"),
         block("core-south-2","Local sud 2",474,537,527,593,"room"),
         area("core-south-3","Local sud 3",[
@@ -548,6 +568,9 @@ const residentialPlans = (() => {
         opening("west-2","Porte du local ouest 2","west-1","west-2",280,1152),
         opening("west-3","Porte du local ouest 3","west-4","west-3",545,1152),
         opening("west-4","Porte du local ouest 4","park-west","west-4",610,1138),
+        opening("stair-south-east","Porte de l’escalier sud-est","park-se","stair-south-east",545,396),
+        opening("core-south-4","Porte du local sud 4","park-se","core-south-4",545,428),
+        ...(floor === -2 ? [opening("core-north","Porte double des locaux du noyau","park-ne","core-north",285,440,1.8)] : []),
         opening("core-south-1","Porte du local sud 1","hall","core-south-1",474,505),
         opening("core-south-2","Porte du local sud 2","hall","core-south-2",474,552),
         opening("core-south-3","Porte du local sud 3","hall","core-south-3",474,620),
@@ -557,6 +580,10 @@ const residentialPlans = (() => {
       const inward = [(bend[1] - apex[1]) / length * -5, (bend[0] - apex[0]) / length * 5];
       const inner = t => slope(t).map((value, axis) => value + inward[axis]);
       const middle = [outer(420), outer(490), at(543,385.5), at(474,403)];
+      const upper = [
+        [outer(240),at(212,345),at(190,372),at(182,410)],
+        [at(278,398),at(258,420),at(247,445),at(240,472)],
+      ];
       const marks = [
         {points:[inner(0),inner(1)]},
         ...Array.from({length:9}, (_, i) => ({points:[slope(i / 8),inner(i / 8)]})),
@@ -565,9 +592,9 @@ const residentialPlans = (() => {
           ...[1,2].map(i => ({points:[mix(middle[0],middle[3],i/3),mix(middle[1],middle[2],i/3)]})),
         ]),
         {points:[outer(265),at(293,395)]},
-        {kind:"ramp",points:[outer(240),at(212,345),at(190,372),at(182,410)]},
-        {kind:"ramp",points:[at(278,398),at(258,420),at(247,445),at(240,472)]},
-        {kind:"arrow",points:[at(205,395),at(215,370),at(238,345)],label:floor === -1 ? "Rampe vers le Rez" : "Rampe vers S1"},
+        {kind:"ramp",points:upper[0]}, {kind:"ramp",points:upper[1]},
+        ...lanes(upper[1],upper[0],0.12,0.7),
+        {kind:"label",points:[[70.9,7]],label:floor === -1 ? "Entrée parking" : "Rampe vers S1"},
         ...ventMarks(floor),
       ];
       if (floor === -1) {
@@ -576,10 +603,14 @@ const residentialPlans = (() => {
         const smooth = points => [0,1].reduce(line => [line[0],
           ...line.slice(1).flatMap((point, i) => [mix(line[i],point,0.25),mix(line[i],point,0.75)]),
           line.at(-1)], points);
+        const lower = [
+          [[81.52,24.72],[81.47,27.19],[81.34,29.70],[80.87,31.30],[79.87,32.73],[78.35,33.68],[76.75,33.94]],
+          [[87.01,24.16],[87.19,25.67],[86.71,28.27],[86.19,30.22],[85.06,32.16],[83.77,33.25],[82.47,33.85],[80.74,34.42],[78.83,34.98]],
+        ].map(smooth);
         marks.push(
-          {kind:"ramp",points:smooth([[81.52,24.72],[81.47,27.19],[81.34,29.70],[80.87,31.30],[79.87,32.73],[78.35,33.68],[76.75,33.94]])},
-          {kind:"ramp",points:smooth([[87.01,24.16],[87.19,25.67],[86.71,28.27],[86.19,30.22],[85.06,32.16],[83.77,33.25],[82.47,33.85],[80.74,34.42],[78.83,34.98]])},
-          {kind:"arrow",points:smooth([[79.00,34.29],[81.17,33.59],[82.90,32.03],[83.81,29.78],[84.24,27.19],[84.33,24.59]]),label:"Rampe S1 ↔ S2",labelAt:[78.10,29.78]},
+          {kind:"ramp",points:lower[0]}, {kind:"ramp",points:lower[1]},
+          ...lanes(lower[1],lower[0]),
+          {kind:"label",points:[[78.1,29.78]],label:"Rampe S1 ↔ S2"},
         );
       }
       // The rooms along the west wall and the plant rooms of the core carry no label on the plan.
@@ -646,6 +677,7 @@ const residentialPlans = (() => {
         {kind:"footprint",points:[[face,0],northEast,apex,bend,[face,width]]},
         {kind:"green",points:patio,label:"Patio · à l’air libre"},
         ...ventMarks(0),
+        ...lanes([5,6,7,8].map(i => ramp[i]),[3,2,1,0].map(i => ramp[i]),0.05,0.95),
         {points:line([[1015,709],[1023,467],[1160,441],[1239,658],[1138,723]])},
         {points:line([[1061,770],[1068,507],[1137,494],[1193,585]])},
       ];
@@ -740,6 +772,7 @@ const residentialPlans = (() => {
         ...[["north","nord"],["south","sud"],["north-west","nord-ouest"],["west","ouest"],["south-west","sud-ouest"],["core","du noyau"]]
           .map(([key,name]) => ({name:`Escalier ${name}`,key:`stair-${key}`,type:"stair",
             stops:[-2,-1,0].map(floor => [floor,`stair-${key}`])})),
+        {name:"Escalier sud-est",key:"stair-south-east",type:"stair",stops:[-2,-1].map(floor => [floor,"stair-south-east"])},
         ...[1,2,3,4].map(n => ({name:`Gaine d’ascenseur ${n}`,key:`lift-${n}`,type:"lift",
           stops:[-2,-1,0].map(floor => [floor,`lift-${n}`])})),
         {name:"Rampe intérieure",key:"ramp-inner",type:"ramp",stops:[[-2,"park-ne"],[-1,"park-se"]]},
@@ -756,6 +789,7 @@ const residentialPlans = (() => {
         "S1 et S2 reprennent la même esquisse. Hauteur libre de 2,60 m et dénivelé de 3 m estimés. Au Rez, la position des escaliers et des ascenseurs est reportée depuis les sous-sols.",
         "S1 a deux rampes : l’entrée P, couverte, arrive dans l’aile nord-est et la rampe vers S2 part de l’aile sud-est. Leur position est déduite des photos. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
         "Chaque porte coupe-feu est une porte coulissante de 6 × 2,20 m sur l’allée, dans un mur en béton. Ces dimensions sont estimées sur photo.",
+        "L’escalier sud-est, vu sur photo à côté de la rampe, relie S1 et S2. Sa sortie au Rez n’est pas connue et n’est pas représentée.",
         "Deux exutoires séparés débouchent par des grilles dans la pelouse, l’un depuis S2, l’autre depuis S1. Chaque exutoire mesure 1 × 1 m. La même section est appliquée à la prise et au conduit.",
       ],
     },
