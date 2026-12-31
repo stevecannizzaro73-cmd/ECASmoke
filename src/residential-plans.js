@@ -571,20 +571,20 @@ const residentialPlans = (() => {
         ...ventMarks(floor),
       ];
       if (floor === -1) {
-        // The ramp to S2 opens on the south-east aisle and turns north along the outer wall.
-        const curve = (from, bendAt, to) => Array.from({length:13}, (_, i) =>
-          mix(mix(from,bendAt,i/12), mix(bendAt,to,i/12), i/12));
-        const mouth = t => mix(middle[1],middle[2],t), top = t => mix(middle[0],middle[3],t);
-        const inside = (a, b) => mix(mouth(a),top(a),b);
+        // Borders of the ramp to S2, traced by the author on the S1 plan. The mouth is
+        // kept clear of the oblique stalls.
+        const smooth = points => [0,1].reduce(line => [line[0],
+          ...line.slice(1).flatMap((point, i) => [mix(line[i],point,0.25),mix(line[i],point,0.75)]),
+          line.at(-1)], points);
         marks.push(
-          {kind:"ramp",points:curve(mouth(0.3),inside(0.02,0.15),outer(420))},
-          {kind:"ramp",points:curve(mouth(0.98),inside(0.5,0.45),top(0.48))},
-          {kind:"arrow",points:curve(inside(0.62,0.14),inside(0.27,0.35),inside(0.24,0.92)),label:"Rampe S1 ↔ S2",labelBelow:true},
+          {kind:"ramp",points:smooth([[81.52,24.72],[81.47,27.19],[81.34,29.70],[80.87,31.30],[79.87,32.73],[78.35,33.68],[76.75,33.94]])},
+          {kind:"ramp",points:smooth([[87.01,24.16],[87.19,25.67],[86.71,28.27],[86.19,30.22],[85.06,32.16],[83.77,33.25],[82.47,33.85],[80.74,34.42],[78.83,34.98]])},
+          {kind:"arrow",points:smooth([[79.00,34.29],[81.17,33.59],[82.90,32.03],[83.81,29.78],[84.24,27.19],[84.33,24.59]]),label:"Rampe S1 ↔ S2",labelAt:[78.10,29.78]},
         );
       }
-      // The rooms along the west wall carry no label on the plan.
-      const westWall = /^(west-|stair-(north-west|west|south-west)$)/;
-      for (const room of rooms) if (westWall.test(room.key)) room.unlabelled = true;
+      // The rooms along the west wall and the plant rooms of the core carry no label on the plan.
+      const unlabelled = /^(west-|stair-(north-west|west|south-west)$|core-|duct-)/;
+      for (const room of rooms) if (unlabelled.test(room.key)) room.unlabelled = true;
       return {rooms, openings, marks};
     }
 

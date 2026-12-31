@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.34.3",
+    version: "0.34.4",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -20401,7 +20401,7 @@ Error generating stack: ` +
   function drawPlanMarks(context, marks, screenX, screenY, scale) {
     context.save();
     context.lineJoin = "round";
-    for (const { kind, points, label, labelBelow } of marks) {
+    for (const { kind, points, label, labelBelow, labelAt } of marks) {
       const closed = kind === "green" || kind === "vent";
       const path = points.map(([x, y]) => [screenX(x), screenY(y)]);
       context.beginPath();
@@ -20444,7 +20444,8 @@ Error generating stack: ` +
         context.fillStyle = "#4d4d50";
         context.font = PLAN_SYMBOL_FONT;
         context.textAlign = "center";
-        context.fillText(label, path[0][0], path[0][1] + (labelBelow ? 18 : -8));
+        if (labelAt) context.fillText(label, screenX(labelAt[0]), screenY(labelAt[1]));
+        else context.fillText(label, path[0][0], path[0][1] - 8);
       }
     }
     context.restore();

@@ -228,6 +228,7 @@ Corrections issues de l’audit de la v0.32.2.
 - **v0.34.1** — Scénario 07 corrigé d’après les photos et les réponses de l’auteur. Les exutoires S1 et S2 sont deux conduits côte à côte. Les portes coupe-feu couvrent l’allée seulement. À S1, l’entrée P arrive dans l’aile nord-est et la rampe vers S2 part de l’aile sud-est. Le local près de la rampe a une porte de sortie.
 - **v0.34.2** — À S1, la rampe vers S2 est dessinée dans l’aile sud-est, à la place de trois places de parc.
 - **v0.34.3** — À S1 et S2, les locaux de la face ouest n’ont plus d’étiquette sur le plan. Ils restent dans la liste des volumes.
+- **v0.34.4** — À S1, la rampe vers S2 suit le tracé de l’auteur. Les locaux techniques et les gaines du noyau n’ont plus d’étiquette à S1 et S2.
 
 ## Récupération de la v0.20.3
 
