@@ -2,6 +2,7 @@ const {chromium}=require('playwright/test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require("node:fs");
 const {mkdirSync}=require('node:fs');
+const {catalogue}=require('./situation-file.cjs');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
   try{
@@ -21,7 +22,9 @@ const {mkdirSync}=require('node:fs');
     const standard=new Map();
     for(const id of await ids(scenario)){
       await scenario.selectOption(id);
-      standard.set(id,await situation.locator('option').allTextContents());
+      assert.equal(await situation.count(),0,id);
+      assert.match(await page.locator('.exercise-guide strong').first().textContent(),/sans foyer/i);
+      standard.set(id,Object.values(catalogue.find(item=>item.id===id).situations).map(item=>item.label));
     }
     await mode.selectOption('exercise');
     assert.equal(await mode.locator("option:checked").innerText(),"Exercices · Flux et fumée");
@@ -69,9 +72,9 @@ const {mkdirSync}=require('node:fs');
       await mode.selectOption(value);
       assert.equal(await clock.innerText(),'00:00');
     }
-    for(const [id,labels] of standard){
+    for(const id of standard.keys()){
       await scenario.selectOption(id);
-      assert.deepEqual(await situation.locator('option').allTextContents(),labels);
+      assert.equal(await situation.count(),0,id);
     }
     console.log('OK · 11 situations, retour, reprise et réinitialisation.');
   }finally{await browser.close()}

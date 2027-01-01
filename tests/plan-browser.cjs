@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
 const file=process.argv[2] || 'dist/ECASMOKE-v1.1.0.html';
+const {catalogue,situationFile}=require('./situation-file.cjs');
 const captures='docs/captures/v0.32.2';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
@@ -22,6 +23,11 @@ const captures='docs/captures/v0.32.2';
     ).observe(document,{childList:true,subtree:true}));
     await p.goto(url);
     const node=css=>p.locator(css);
+    // Standard mode has no situation menu: a situation with a fire is opened from a file.
+    const openSituation=async(id,key)=>{
+      await node('input[type=file]').setInputFiles(situationFile(id,key));
+      await p.waitForTimeout(250);
+    };
     const byTitle=title=>node('[title="'+title+'"]');
     const mode=async title=>{
       await byTitle(title).click();
@@ -79,12 +85,12 @@ const captures='docs/captures/v0.32.2';
     await activeTool('S');
     await noSection();
     await scenario.selectOption('ferrajo');
-    const situation=p.getByLabel('Situation de départ');
+    assert.equal(await p.getByLabel('Situation de départ').count(),0);
     for (const [key,door,room] of [
       ['laundry','f-1-opening-B-laundry-door','B · Buanderie'],
       ['p2','f-1-opening-parking-A','Parking commun · P2'],
     ]) {
-      await situation.selectOption(key);
+      await openSituation('ferrajo',key);
       await node('.exercise-guide summary').click();
       assert.ok((await node('.exercise-guide').innerText()).includes(room));
       await capture('05-'+key);
@@ -94,7 +100,7 @@ const captures='docs/captures/v0.32.2';
       assert.equal(doors.get('f-1-opening-parking-ramp'),0);
     }
     await scenario.selectOption('parking-3-false');
-    await situation.selectOption('parking-3-false-blind');
+    await openSituation('parking-3-false','parking-3-false-blind');
     const sleeves=node('.equipment-list button').filter({hasText:'Manche à air'});
     assert.equal(await sleeves.count(),0);
     assert.equal(await node('.equipment-list button').filter({hasText:'V1'}).count(),0);
@@ -139,7 +145,6 @@ const captures='docs/captures/v0.32.2';
     await node('.equipment-list button').filter({hasText:'V1'}).click();
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await scenario.selectOption('housing-true-true');
-    const kitchenSituation=p.getByLabel('Situation de départ');
     const failedOpening=async command=>{
       await command();
       const warning=node('.toast.error');
@@ -149,7 +154,7 @@ const captures='docs/captures/v0.32.2';
     };
     assert.equal(await scenario.locator('option:checked').innerText(),'02 · Immeuble R+2 avec exutoire');
     assert.ok(await node('.building-section').evaluate(el=>el.nextElementSibling.classList.contains('tools-section')));
-    await kitchenSituation.selectOption('housing-true-true-vent-failure');
+    await openSituation('housing-true-true','housing-true-true-vent-failure');
     await p.locator('.left-panel').evaluate(panel=>panel.scrollTop=0);
     await capture('02-canape');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
@@ -171,7 +176,7 @@ const captures='docs/captures/v0.32.2';
       }
     },await plan.elementHandle())).jsonValue();
     await failedOpening(()=>plan.click({position:{x:planSize.width/2,y:roofY-12}}));
-    await kitchenSituation.selectOption('housing-true-true-fire');
+    await openSituation('housing-true-true','housing-true-true-fire');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
     await p.locator('.left-panel').evaluate(panel=>panel.scrollTop=0);
     await capture('02-cuisine');
@@ -290,9 +295,8 @@ const captures='docs/captures/v0.32.2';
       }
       for(const id of ids){
         await select.selectOption(id);
-        const situations=p.getByLabel('Situation de départ');
-        for(const value of await situations.locator('option').evaluateAll(list=>list.map(o=>o.value))){
-          await situations.selectOption(value);
+        for(const value of Object.keys(catalogue.find(preset=>preset.id===id).situations)){
+          await openSituation(id,value);
           if(await fanSwitch.count())assert.equal(await fanSwitch.getAttribute('aria-checked'),'false',value);
           await byTitle('Plan 2D').click();
           assert.ok(await canvas.isVisible(),value);

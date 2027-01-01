@@ -15414,6 +15414,7 @@ Error generating stack: ` +
     );
   }
   const PARKING_STALL_WIDTH = 2.5;
+  const PARKING_CAGE_DOOR_Y_M = 12; // at the south end of the cage, away from the stair
   const isGarageDoor = opening => opening.kind === "ramp" && opening.id === "entry--1";
   const hasOpeningStateColour = opening => ["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening);
   const openingStateColour = opening => opening.fraction > 0 ? "#15734a" : "#b3262c";
@@ -15498,7 +15499,7 @@ Error generating stack: ` +
         a,
         "parking-west",
         4,
-        10,
+        PARKING_CAGE_DOOR_Y_M,
         `stair-a-${a}`,
         `parking-${a}`,
         1,
@@ -15513,7 +15514,7 @@ Error generating stack: ` +
         a,
         "parking-east",
         parkingEast,
-        10,
+        PARKING_CAGE_DOOR_Y_M,
         `parking-${a}`,
         `stair-b-${a}`,
         1,
@@ -16280,6 +16281,11 @@ Error generating stack: ` +
   function displayedPreset(scenario) {
     const preset=startingPresetFor(scenario);
     return preset && scenario.exerciseStart ? exercisePreset(preset) : preset;
+  }
+  // Standard mode always starts from the first situation and shows no letter.
+  function situationLabel(scenario) {
+    const label = displayedPreset(scenario)?.situations[scenario.situation]?.label;
+    return scenario.exerciseStart || scenario.thermalStudy ? label : label?.replace(/^[A-Z] · /, "");
   }
   function presetsForMode(mode) {
     const presets=Yi.filter(({ id }) => !hiddenPresets.has(id) && (id === ramaPreset.id) === (mode === "expert"));
@@ -22250,7 +22256,7 @@ Error generating stack: ` +
     const fans = initial.fans.filter(fan => fan.active).length;
     const accesses = initial.building.openings.filter(opening =>
       !isPermanentlyOpen(opening) && !["window","vertical"].includes(opening.kind) && opening.fraction > 0);
-    const situation = preset?.situations[initial.situation]?.label;
+    const situation = situationLabel(initial);
     const smokeInShafts = residential && initial.building.rooms.filter(room =>
       ["stair", "shaft"].includes(room.role) && snapshot.rooms[room.id]?.concentration * 1000 >= 1).length;
     return (0, d.jsxs)("section", {
@@ -23281,7 +23287,7 @@ Error generating stack: ` +
     const recorded = history.frames;
     const frames = recorded[recorded.length - 1].time === live.time ? [...recorded.slice(0, -1), live] : [...recorded, live];
     const rooms = scenario.building.rooms;
-    const situation = displayedPreset(scenario)?.situations[scenario.situation]?.label;
+    const situation = situationLabel(scenario);
     const rows = reportPeaks(frames, rooms);
     const room = rows[0]?.room;
     const env = scenario.environment;
@@ -24200,7 +24206,7 @@ Error generating stack: ` +
                         }),
                       ],
                     }),
-                    startingPreset && (0, d.jsxs)("label", {
+                    startingPreset && currentMode !== "standard" && (0, d.jsxs)("label", {
                       children: [
                         "SITUATION DE DÉPART",
                         (0, d.jsx)("select", {
@@ -25969,7 +25975,7 @@ Error generating stack: ` +
                                       ? "Dans la situation A du RAMA, seul le foyer isolé est activé, porte fermée, avec deux palettes EURO. Règle la charge avec − et + dans l’inspecteur. Dans Foyers du RAMA, sélectionne le foyer ouvert pour l’activer séparément. Le profil Manuel permet de régler la réserve, les fumées et le CO."
                                       : currentMode==="exercise"
                                       ? "En mode Exercices, chaque scénario commence par un foyer en situation A. Le moteur simule cinq minutes puis se met en pause. La situation B, lorsqu’elle existe, propose un autre départ avec foyer."
-                                      : "En Standard, la situation A commence sans foyer, portes fermées. Dans le scénario 06, les portes coupe-feu sont ouvertes. Les scénarios sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré. Le scénario 04 propose un feu en buanderie B ou sur la place P2.",
+                                      : "En Standard, chaque scénario s’ouvre sans foyer, portes fermées. Dans le scénario 06, les portes coupe-feu sont ouvertes. Ajoute toi-même le foyer et les ventilateurs. Les situations avec foyer se choisissent en mode Exercices. Les scénarios sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {

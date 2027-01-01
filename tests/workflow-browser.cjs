@@ -2,6 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
+const {situationFile}=require('./situation-file.cjs');
 const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).href;
 
 (async()=>{
@@ -37,9 +38,9 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).h
     assert.match(await equipment(),/1 F/i);
     await page.keyboard.press('Control+z');
     assert.match(await equipment(),/0 F/i);
-    // A new situation starts a new history.
+    // A new scenario starts a new history.
     await states.nth(0).click();
-    await page.getByLabel('Situation de départ').selectOption('apartment-fire');
+    await page.getByLabel('Scénario',{exact:true}).selectOption('housing-true-true');
     await page.locator('.unsaved-dialog').getByRole('button',{name:'Continuer sans enregistrer'}).click();
     assert.ok(await undo.isDisabled());
   };
@@ -72,7 +73,8 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).h
   };
   const report=async()=>{
     const page=await open({width:1440,height:900});
-    await page.getByLabel('Situation de départ').selectOption('apartment-fire');
+    await page.locator('input[type=file]').setInputFiles(situationFile('apartment','apartment-fire'));
+    await page.waitForFunction(()=>/1 F/i.test(document.querySelector('.left-panel').innerText));
     await page.getByLabel('Vitesse').selectOption({index:3}).catch(()=>{});
     await page.getByRole('button',{name:'Démarrer'}).click();
     await page.waitForTimeout(2500);

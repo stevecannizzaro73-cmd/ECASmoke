@@ -28,7 +28,7 @@ Les fichiers de scénario s’enregistrent depuis l’application avec **Enregis
 
 ## v1.1.0
 
-Première version de la série 1. Elle réunit le plan d’architecte, la vue 3D et le catalogue renuméroté. Le scénario 02 s’appelle **Immeuble R+2 avec exutoire**. Les portes coupe-feu du scénario 06 sont ouvertes au départ et les rampes des parkings restent toujours ouvertes.
+Première version de la série 1. Elle réunit le plan d’architecte, la vue 3D et le catalogue renuméroté. Le scénario 02 s’appelle **Immeuble R+2 avec exutoire**. Les portes coupe-feu du scénario 06 sont ouvertes au départ et les rampes des parkings restent toujours ouvertes. Les situations de départ se choisissent en modes Exercices et Expert.
 
 ## v0.40.0
 
@@ -52,21 +52,21 @@ Le CO augmente quand l’oxygène manque, les flammes s’éteignent sous 12 % d
 
 Le dossier [claude](claude) conserve le HTML de chaque version depuis la v0.32.3.
 
-Le scénario **06 · Bâtiment sur parking · Rez, R-1, R-2** ajoute trois niveaux superposés dans un repère commun, avec deux portes coupe-feu et un exutoire par sous-sol. La situation A démarre sans foyer. Les situations B et C placent au R-2 un véhicule conventionnel ou un véhicule électrique en feu.
+Le scénario **06 · Bâtiment sur parking · Rez, R-1, R-2** ajoute trois niveaux superposés dans un repère commun, avec deux portes coupe-feu et un exutoire par sous-sol. Le mode Standard démarre sans foyer. Les situations A et B du mode Exercices placent au R-2 un véhicule conventionnel ou un véhicule électrique en feu.
 
 Un message propose d’enregistrer les réglages modifiés avant d’ouvrir un autre exercice. Le test `node tests/unsaved-browser.cjs` vérifie cette protection.
 
-[Exercices · Flux et fumée](docs/captures/v0.32.2/exercice.png) reprend les 12 situations avec foyer du mode Standard avec une pause après cinq minutes de calcul simulé. Le curseur de la frise sous le plan se déplace vers un instant passé ou à venir. Le test `node tests/timeline-browser.cjs` vérifie ce déplacement. Le test Playwright `node tests/exercise-browser.cjs` vérifie ces départs, la navigation et la réinitialisation.
+[Exercices · Flux et fumée](docs/captures/v0.32.2/exercice.png) propose les 11 situations avec foyer, avec une pause après cinq minutes de calcul simulé. Le curseur de la frise sous le plan se déplace vers un instant passé ou à venir. Le test `node tests/timeline-browser.cjs` vérifie ce déplacement. Le test Playwright `node tests/exercise-browser.cjs` vérifie ces départs, la navigation et la réinitialisation.
 
 Le rendu des fumées reste continu à travers les sorties. Le test hors ligne `node tests/outlets-browser.cjs` vérifie les pixels du plan à deux échelles.
 
-Le choix des niveaux se trouve au-dessus des outils. Dans le scénario 02, le foyer du R+1 se situe dans la cuisine B en situation B et sur le canapé du séjour A en C. L’exutoire au R+2 fonctionne en B et reste bloqué en C.
+Le choix des niveaux se trouve au-dessus des outils. Dans le scénario 02, le foyer du R+1 se situe dans la cuisine B en situation A et sur le canapé du séjour A en B. L’exutoire au R+2 fonctionne en A et reste bloqué en B.
 
-Le scénario 03 est un parking sur trois niveaux, avec un local borgne au R-1. Sa situation C démarre avec un feu dans ce local, sans ventilateur ni manches, porte de garage fermée. Les rampes ouvertes permettent des courants opposés entre les trois niveaux de parking.
+Le scénario 03 est un parking sur trois niveaux, avec un local borgne au R-1. Sa situation B démarre avec un feu dans ce local, sans ventilateur ni manches, porte de garage fermée. Les rampes ouvertes permettent des courants opposés entre les trois niveaux de parking.
 
 Pour extraire la fumée, ouvre la porte avec **S**, place le ventilateur avec **V** puis prolonge la manche dehors avec **A**. Mets le ventilateur en marche dans l’inspecteur. **T** pose un stop-fumée autour de la manche. Les raccourcis acceptent les deux casses.
 
-Le mode Standard propose 17 situations dans les scénarios 01 à 06. La situation A est sans foyer. La porte du palier vers la cage au RDC du scénario 02 reste ouverte au départ. Le scénario 04 propose aussi un feu en buanderie B et un feu sur la place P2. Les quatre scénarios masqués restent importables. Chaque ventilateur doit être mis en marche dans l’inspecteur, même si un exercice a été enregistré avec le ventilateur actif. Les tests couvrent les 18 situations affichées, RAMA compris, et les neuf situations masquées.
+Le mode Standard ouvre chaque scénario, de 01 à 06, sans foyer et sans choix de situation. Les situations se choisissent en modes Exercices et Expert. La porte du palier vers la cage au RDC du scénario 02 reste ouverte au départ. En Exercices, le scénario 04 propose un feu en buanderie B et un feu sur la place P2. Les quatre scénarios masqués restent importables. Chaque ventilateur doit être mis en marche dans l’inspecteur, même si un exercice a été enregistré avec le ventilateur actif. Les tests couvrent les 18 situations affichées, RAMA compris, et les neuf situations masquées.
 
 En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.32.0/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.32.0/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 

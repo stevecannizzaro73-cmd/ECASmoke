@@ -20,7 +20,7 @@ La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 18 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercices · Flux et fumée** reprend les scénarios 01 à 06 avec uniquement les onze situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Le scénario 01 propose uniquement A. Les scénarios 02 à 06 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les quatre modèles masqués, dont le parking sur un niveau, restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
+Choisis le **Mode de simulation** et un **Scénario**. Le mode **Standard** regroupe les scénarios 01 à 06. Chacun s’ouvre sur un seul départ, sans foyer. Le mode **Exercices · Flux et fumée** reprend ces scénarios et propose une **Situation de départ** avec foyer, onze en tout. Le scénario 01 propose uniquement A. Les scénarios 02 à 06 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 est la situation B. Les quatre modèles masqués, dont le parking sur un niveau, restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
@@ -36,7 +36,7 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 - Clique sur **Vent** en haut à droite pour régler sa vitesse avec le curseur et sa direction sur la rose des vents. La direction indique vers où souffle le vent. La température extérieure se règle dans le même panneau.
 - Choisis **+ Foyer** ou **+ Ventilateur**, puis clique sur le plan. Utilise **Sélection** pour déplacer l’équipement et régler ses paramètres dans l’inspecteur. La corbeille et la touche **Suppr** (ou **Retour arrière** sur Mac) retirent l’équipement sélectionné. Dans un champ, la touche sert à effacer le texte.
 
-### Situations de départ du mode Standard
+### Scénarios et situations de départ
 
 | Numéro | Scénario | Ancien numéro en v0.27.0 |
 |---|---|---|
@@ -47,34 +47,34 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 | 05 | Résidence du R-3 à l’attique | 09 |
 | 06 | Bâtiment sur parking · Rez, R-1, R-2 | – |
 
-Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées, sauf celle du palier vers la cage au RDC du scénario 02 et les portes coupe-feu du scénario 06. Les rampes des parkings sont des passages toujours ouverts, sans réglage. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
+En mode **Standard**, chaque scénario commence sans foyer ni ventilateur. Les situations A et B décrites ci-dessous se choisissent en mode **Exercices**. Les portes sont fermées, sauf celle du palier vers la cage au RDC du scénario 02 et les portes coupe-feu du scénario 06. Les rampes des parkings sont des passages toujours ouverts, sans réglage. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
 
-Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation B](captures/v0.32.0/02-cuisine.png) et sur le [canapé du séjour A en situation C](captures/v0.32.0/02-canape.png). En B, la porte de l’appartement B vers le palier est ouverte et celle de A est fermée. En C, la porte du hall A vers le palier est ouverte et celle de B est fermée. Dans les deux situations, la porte de la chambre A reste fermée et celle du palier vers la cage est ouverte au R+1. Le ventilateur reste à l’arrêt au RDC.
+Dans le **scénario 02**, les deux situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **A** et **B** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation A](captures/v0.32.0/02-cuisine.png) et sur le [canapé du séjour A en situation B](captures/v0.32.0/02-canape.png). En A, la porte de l’appartement B vers le palier est ouverte et celle de A est fermée. En B, la porte du hall A vers le palier est ouverte et celle de B est fermée. Dans les deux situations, la porte de la chambre A reste fermée et celle du palier vers la cage est ouverte au R+1. Le ventilateur reste à l’arrêt au RDC.
 
 Pour comparer les deux situations, ouvre dans chaque essai la porte d’entrée de l’immeuble au **RDC** pour permettre un apport d’air vers la cage. Lance la simulation et commande l’exutoire du **R+2** au même instant dans chaque essai. Sans entrée d’air, un exutoire ouvert peut avoir un débit nul dans ce modèle.
 
-- En **B**, l’exutoire s’ouvre. Observe son débit et la concentration de fumée dans la cage.
-- En **C**, la commande affiche « L’exutoire ne fonctionne pas. Il reste fermé. » Son débit reste nul. La simulation continue.
+- En **A**, l’exutoire s’ouvre. Observe son débit et la concentration de fumée dans la cage.
+- En **B**, la commande affiche « L’exutoire ne fonctionne pas. Il reste fermé. » Son débit reste nul. La simulation continue.
 
-Dans la **situation C** du **scénario 03**, l’exercice démarre au R-1 avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
+Dans la **situation B** du **scénario 03**, l’exercice démarre au R-1 avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
 
-Dans le **scénario 03**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux en vue 3D.
+Dans le **scénario 03**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En Standard, ajoute un foyer au R-3. Dans la situation A des Exercices, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux en vue 3D.
 
-Dans le **scénario 04**, deux autres situations commencent au R-1 sans ventilateur.
+Dans le **scénario 04**, deux situations commencent au R-1 sans ventilateur.
 
 | Situation | Foyer unique | Seule porte ouverte |
 |---|---|---|
-| [B](captures/v0.32.0/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
-| [C](captures/v0.32.0/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
+| [A](captures/v0.32.0/05-laundry.png) | Buanderie B, 800 kW | Buanderie B vers le sas et la cage B |
+| [B](captures/v0.32.0/05-p2.png) | Parking, place P2, 1 800 kW | Parking vers le sas et la cage A |
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
 
-Dans le **scénario 06**, deux situations placent un véhicule en feu dans l’aile sud-est du R-2. L’exutoire est fermé. Dans les trois situations, les portes coupe-feu sont ouvertes au départ et se ferment à la main.
+Dans le **scénario 06**, deux situations placent un véhicule en feu dans l’aile sud-est du R-2. L’exutoire est fermé. En Standard comme en Exercices, les portes coupe-feu sont ouvertes au départ et se ferment à la main.
 
 | Situation | Puissance maximale | Maximum vers | Énergie | Suie | CO à l’air libre |
 |---|---|---|---|---|---|
-| **B · Véhicule conventionnel** | 4 240 kW | 24 min | 5 970 MJ | 1,5 g/MJ | 1,5 g/MJ |
-| **C · Véhicule électrique** | 5 670 kW | 28 min | 6 850 MJ | 2,3 g/MJ | 1,5 g/MJ |
+| **A · Véhicule conventionnel** | 4 240 kW | 24 min | 5 970 MJ | 1,5 g/MJ | 1,5 g/MJ |
+| **B · Véhicule électrique** | 5 670 kW | 28 min | 6 850 MJ | 2,3 g/MJ | 1,5 g/MJ |
 
 Ces valeurs sont des moyennes d’essais publiés sur des voitures, et les écarts d’un véhicule à l’autre sont importants. La puissance, la durée et l’énergie viennent d’une [synthèse d’essais](https://link.springer.com/article/10.1007/s10694-025-01701-5) (feu parti de l’habitacle). Le CO vient de l’INERIS (Lecocq et al., 2012) et du [rapport RISE 2020:90](https://ri.diva-portal.org/smash/get/diva2:1522149/FULLTEXT01.pdf), la suie de ce dernier. Le CO augmente quand l’oxygène manque, comme pour les autres foyers. Le fluorure d’hydrogène (HF) n’est pas calculé. La fumée peut monter au R-1 par la rampe. Ferme à la main la porte coupe-feu sud du R-1 pour la retenir dans l’aile sud-est de ce niveau. Ces données ne se modifient pas dans l’inspecteur. Le foyer peut être déplacé, retardé ou éteint.
 
@@ -111,7 +111,7 @@ La fumée est indicative, d’après la concentration moyenne du local. **Sa hau
 
 ## Suivre les fumées entre les niveaux
 
-Pour observer la montée, ouvre **02 · Immeuble R+2 avec exutoire**, situation B. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Vue 3D** et **Immeuble**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
+Pour observer la montée, ouvre **02 · Immeuble R+2 avec exutoire**, situation A, en mode Exercices. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Vue 3D** et **Immeuble**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
 
 Dans le scénario 04, chaque bâtiment possède un séjour de chaque côté de son noyau central aux niveaux de logements. Dans le scénario 05, l’accès au monte-voitures est dégagé aux deux niveaux de parking. Les places P7 et P17 sont retirées et les autres numéros sont conservés.
 

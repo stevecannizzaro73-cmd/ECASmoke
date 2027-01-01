@@ -2,6 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
+const {situationFile}=require('./situation-file.cjs');
 const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).href;
 
 (async()=>{
@@ -28,7 +29,10 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).h
     for(const [value,scenario] of [['standard','apartment'],['expert'],['exercise']]){
       await mode.selectOption(value);
       await idle();
-      if(scenario)await page.getByLabel('Situation de départ').selectOption('apartment-fire');
+      if(scenario){
+        await page.locator('input[type=file]').setInputFiles(situationFile(scenario,'apartment-fire'));
+        await page.waitForFunction(()=>/1 F/i.test(document.querySelector('.left-panel').innerText));
+      }
       const start=await seconds();
       assert.equal(start,value==='exercise'?300:0);
       assert.ok(await rail.isEnabled());
@@ -103,8 +107,9 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).h
     assert.equal(await clock.innerText(),before);
 
     // A long computation can be stopped.
-    await page.getByLabel('Scénario',{exact:true}).selectOption('levels');
-    await page.getByLabel('Situation de départ').selectOption({index:1});
+    await page.locator('input[type=file]').setInputFiles(situationFile('levels','conventional'));
+    await page.waitForFunction(()=>/R-2/.test(document.querySelector('.left-panel').innerText));
+    await idle();
     await grab();
     await page.mouse.move(...await at(840),{steps:4});
     assert.match(await page.locator('.time-rail output').innerText(),/à calculer/);

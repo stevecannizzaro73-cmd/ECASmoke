@@ -13,19 +13,19 @@ const file=resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html');
     page.on('dialog',dialog=>{leaving+=dialog.type()==='beforeunload';return dialog.accept();});
     await page.goto(pathToFileURL(file).href);
     const mode=page.getByLabel('Mode de simulation'), scenario=page.getByLabel('Scénario',{exact:true});
-    const situation=page.getByLabel('Situation de départ'), dialog=page.locator('.unsaved-dialog');
+    const dialog=page.locator('.unsaved-dialog');
     const button=name=>dialog.getByRole('button',{name,exact:true});
     const toggleDoor=()=>page.locator('.opening-state').first().click();
     const door=()=>page.locator('.opening-state').first().innerText();
 
     // Nothing changed: no question.
-    await situation.selectOption('apartment-fire');
+    await scenario.selectOption('housing-true-true');
     assert.equal(await dialog.count(),0);
     // A change undone by hand is not a change.
-    const before=await door();
     await toggleDoor(); await toggleDoor();
-    await situation.selectOption('apartment-start');
+    await scenario.selectOption('apartment');
     assert.equal(await dialog.count(),0);
+    const before=await door();
 
     // Cancel keeps the exercise, by button and by Escape.
     await toggleDoor();
@@ -44,9 +44,10 @@ const file=resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html');
     assert.equal(await dialog.count(),0);
     await mode.selectOption('standard');
     assert.equal(await door(),changed);
-    await situation.selectOption('apartment-fire');
+    await scenario.selectOption('housing-true-true');
     await button('Continuer sans enregistrer').click();
-    assert.equal(await situation.inputValue(),'apartment-fire');
+    assert.equal(await scenario.inputValue(),'housing-true-true');
+    await scenario.selectOption('apartment');
     assert.equal(await door(),before);
 
     // Save, then open the requested scenario.
