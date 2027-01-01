@@ -48,16 +48,27 @@ function puffTexture() {
   return new T.CanvasTexture(c);
 }
 
-function triangles(outline) {
-  return T.ShapeUtils.triangulateShape(outline.map(([x, y]) => new T.Vector2(x, y)), []).flat();
+// Open steel grating, 5 cm mesh.
+function gratingTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"); g.fillStyle = "#fff";
+  for (let i = 0; i < 128; i += 32) { g.fillRect(i, 0, 9, 128); g.fillRect(0, i, 128, 9); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
+  return t;
 }
-function polygon(outline, y, scale = 0.5) {
-  const g = new T.BufferGeometry();
+M.grating = mat("#a3abb3", { map: gratingTexture(), transparent: true, depthWrite: false, side: T.DoubleSide });
+
+function triangles(outline, holes = []) {
+  const points = list => list.map(([x, y]) => new T.Vector2(x, y));
+  return T.ShapeUtils.triangulateShape(points(outline), holes.map(points)).flat();
+}
+function polygon(contour, y, scale = 0.5, holes = []) {
+  const g = new T.BufferGeometry(), outline = [contour, ...holes].flat();
   g.setAttribute("position", new T.Float32BufferAttribute(outline.flatMap(([a, b]) => [a, y, b]), 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(outline.flatMap(([a, b]) => [a * scale, b * scale]), 2));
   g.setAttribute("normal", new T.Float32BufferAttribute(outline.flatMap(() => [0, 1, 0]), 3));
   // The renderer flips the normal of back faces, so wind every triangle upwards.
-  const index = triangles(outline);
+  const index = triangles(contour, holes);
   for (let i = 0; i < index.length; i += 3) {
     const [a, b, c] = [outline[index[i]], outline[index[i + 1]], outline[index[i + 2]]];
     if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
@@ -171,30 +182,83 @@ function furniture(piece) {
   holder.position.set(piece.x + piece.width / 2, 0, piece.y + piece.depth / 2);
   return holder;
 }
-function stairs(piece, height) {
-  const g = new T.Group();
-  if (piece.kind === "spiral") {
-    const r = piece.width / 2;
-    for (let k = 0; k < 13; k++) {
-      const a = 2.6 + 4.76 * (k + 0.5) / 13, step = box(r * 0.72, 0.05, 0.42 * r, 0, 0, 0, M.soft);
-      step.position.set(piece.x + r + Math.cos(a) * r * 0.62, (k + 1) * height / 13, piece.y + r + Math.sin(a) * r * 0.62);
-      step.rotation.y = -a; g.add(step);
+const bar = (a, b, r, m) => { // round bar between two points
+  const A = new T.Vector3(...a), d = new T.Vector3(...b).sub(A), c = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 8), m);
+  c.position.copy(A).addScaledVector(d, 0.5); c.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); c.castShadow = true;
+  return c;
+};
+// Posts, mid rail and hand rail along a line of points.
+function guard(g, points) {
+  points.forEach(([x, y, z], i) => {
+    g.add(bar([x, y, z], [x, y + 1, z], 0.016, M.dark));
+    if (i) for (const h of [0.5, 1]) { const [a, b, c] = points[i - 1]; g.add(bar([a, b + h, c], [x, y + h, z], h === 1 ? 0.022 : 0.012, M.dark)); }
+  });
+}
+function grating(g, outline, y) {
+  const top = new T.Mesh(polygon(outline, y, 5), M.grating); top.renderOrder = 1; g.add(top);
+  outline.forEach(([x, z], i) => { const [a, b] = outline[(i + 1) % outline.length]; g.add(bar([x, y - 0.015, z], [a, y - 0.015, b], 0.012, M.steel)); });
+}
+const SPIRAL = { from: 2.6, turn: 4.76, steps: 13 };
+const arrives = p => p.arrival || p.kind === "halfturn" && p.down;
+// Opening left in the floor where a stair arrives.
+function arrivalHole(p) {
+  if (p.kind !== "spiral") return [[p.x, p.y], [p.x + p.width, p.y], [p.x + p.width, p.y + p.depth], [p.x, p.y + p.depth]];
+  const r = p.width / 2;
+  return [[p.x + r, p.y + r], ...Array.from({ length: 33 }, (_, i) => {
+    const a = SPIRAL.from + SPIRAL.turn * i / 32;
+    return [p.x + r + r * Math.cos(a), p.y + r + r * Math.sin(a)];
+  })];
+}
+// RAMA stairs: open steel gratings on a light frame. On the storey of arrival only the opening,
+// the last steps below it and the guard rail are shown.
+function steelStairs(p, below) {
+  const g = new T.Group(), base = p.arrival ? -p.rise : 0, shown = !p.arrival || below;
+  if (p.kind === "spiral") {
+    const r = p.width / 2, cx = p.x + r, cz = p.y + r, { from, turn, steps } = SPIRAL, rise = p.rise / (steps + 1);
+    const at = (radius, a) => [cx + radius * Math.cos(a), cz + radius * Math.sin(a)], rail = [];
+    for (let k = 0; k < steps; k++) {
+      const a = from + turn * k / steps, b = from + turn * (k + 1) / steps, y = base + (k + 1) * rise, [x, z] = at(r - 0.02, (a + b) / 2);
+      rail.push([x, y, z]);
+      if (shown) grating(g, [at(0.07, a), at(r, a), at(r, (a + b) / 2), at(r, b), at(0.07, b)], y);
     }
+    if (shown) guard(g, rail);
+    g.add(bar([cx, shown ? base : 0, cz], [cx, p.arrival ? 1 : p.rise, cz], 0.055, M.steel));
+    // Guard around the opening, open where the last step arrives.
+    if (p.arrival) guard(g, [[cx, 0, cz], ...Array.from({ length: 13 }, (_, i) => { const [x, z] = at(r + 0.03, from + turn * i / 12 * 0.96); return [x, 0, z]; })]);
     return g;
   }
-  const alongX = piece.kind === "flight", run = alongX ? piece.width : piece.depth, n = alongX ? 11 : 9;
+  const n = 11, run = p.width / n, rise = p.rise / (n + 1), near = p.y + p.depth;
+  if (shown) {
+    for (let k = 0; k < n; k++) {
+      const x = p.x + p.width - (k + 1) * run;
+      grating(g, [[x, p.y + 0.03], [x + run + 0.02, p.y + 0.03], [x + run + 0.02, near - 0.03], [x, near - 0.03]], base + (k + 1) * rise);
+    }
+    for (const z of [p.y + 0.015, near - 0.015]) g.add(bar([p.x + p.width, base + rise - 0.04, z], [p.x, base + n * rise + rise - 0.04, z], 0.03, M.steel));
+    guard(g, [0, 0.25, 0.5, 0.75, 1].map(t => [p.x + p.width * (1 - t), base + rise + (n - 1) * rise * t, near - 0.015]));
+  }
+  // The flight arrives on the west side. The north side is the wall.
+  if (p.arrival) guard(g, [...[0, 0.25, 0.5, 0.75, 1].map(t => [p.x + p.width * t, 0, near + 0.03]), [p.x + p.width + 0.03, 0, p.y]]);
+  return g;
+}
+function stairs(piece, height) {
+  const g = new T.Group();
+  const run = piece.depth, n = 9;
   const rise = Math.min(height, n * 0.19);
   for (let k = 0; k < n; k++) {
     const h = (k + 1) * rise / n, at = run * (1 - (k + 0.5) / n);
-    g.add(alongX ? box(run / n, h, piece.depth, piece.x + at, h / 2, piece.y + piece.depth / 2, M.soft)
-      : box(piece.width, h, run / n, piece.x + piece.width / 2, h / 2, piece.y + at, M.soft));
+    g.add(box(piece.width, h, run / n, piece.x + piece.width / 2, h / 2, piece.y + at, M.soft));
   }
   return g;
 }
 
 // Half-turn stair: first flight to the half landing on the facade, second flight back to the upper floor.
-function halfTurn(p, pit) {
-  const g = new T.Group(), HALF = 1.5, land = 1.06, w = p.width / 2 - 0.1, steps = 8, run = (p.depth - land) / steps, rise = HALF / (steps + 1);
+function halfTurn(piece, pit) {
+  // Built with the landing on the north side, then turned by quarters.
+  const turn = piece.turn ?? 0, holder = new T.Group(), g = new T.Group(); holder.add(g);
+  holder.position.set(piece.x + piece.width / 2, 0, piece.y + piece.depth / 2); g.rotation.y = -turn * Math.PI / 2;
+  const [width, depth] = turn % 2 ? [piece.depth, piece.width] : [piece.width, piece.depth];
+  const p = { x: -width / 2, y: -depth / 2, width, depth, up: piece.up, down: piece.down };
+  const HALF = 1.5, land = depth * 1.06 / 3.06, w = p.width / 2 - 0.1, steps = 8, run = (p.depth - land) / steps, rise = HALF / (steps + 1);
   // The climb starts on the right-hand flight and arrives on the left-hand one.
   const second = p.x + w / 2, first = p.x + p.width - w / 2, north = p.y + land;
   const tread = (x, z, top) => g.add(box(w, 0.06, run + 0.03, x, top - 0.03, z, M.stair), box(w, rise, 0.03, x, top - rise / 2, z + run / 2 * (x === first ? 1 : -1), M.stair));
@@ -218,7 +282,7 @@ function halfTurn(p, pit) {
     const bar = box(w, 0.04, 0.04, first, 0.95, p.y + p.depth, M.dark); g.add(bar);
     for (let i = 0; i <= 8; i++) g.add(box(0.02, 0.95, 0.02, first - w / 2 + w * i / 8, 0.475, p.y + p.depth, M.dark));
   }
-  return g;
+  return holder;
 }
 
 const inside = (outline, x, y) => {
@@ -376,17 +440,18 @@ function create(host, api, on) {
     plan.building.rooms.forEach((room, i) => {
       const outline = outlines[i], lift = api.roomBase(room) - base, name = room.name.toLocaleLowerCase("fr");
       const kind = api.wet(room) ? "tile" : /chambre|séjour|salon|couloir|hall|entrée|bureau/.test(name) && room.role !== "parking" ? "wood" : "concrete";
-      const pieces = api.pieces(props.scenario, room), well = pieces.find(p => p.kind === "halfturn" && p.down);
-      // The floor stops at the stairwell.
-      const ground = well ? outline.map(([x, z]) => [x, Math.max(z, well.y + well.depth)]) : outline;
-      const tile = new T.Mesh(polygon(ground, lift), floors[kind]); tile.receiveShadow = true; group.add(tile);
+      const pieces = api.pieces(props.scenario, room);
+      // The floor is open where a stair comes up.
+      const arrivals = pieces.filter(arrives), holes = arrivals.map(arrivalHole);
+      const tile = new T.Mesh(polygon(outline, lift, 0.5, holes), floors[kind]); tile.receiveShadow = true; group.add(tile);
       const target = new T.Mesh(polygon(outline, lift), M.pick); target.userData = { type: "room", id: room.id, floor }; group.add(target); picks.push(target);
-      const slab = new T.Mesh(polygon(ground, -0.16), M.slab); group.add(slab);
-      if (well && !props.allLevels) {
-        const shell = new T.Mesh(new T.BoxGeometry(well.width + 0.06, 3.1, well.depth + 0.06), M.pit);
-        shell.position.set(well.x + well.width / 2, lift - 1.56, well.y + well.depth / 2); shell.receiveShadow = true;
-        const index = Array.from(shell.geometry.index.array); shell.geometry.setIndex(index.filter((_, i) => i < 12 || i >= 18)); // no lid
-        group.add(shell);
+      const slab = new T.Mesh(polygon(outline, -0.16, 0.5, holes), M.slab); group.add(slab);
+      if (!props.allLevels) for (const p of arrivals) {
+        const round = p.kind === "spiral", r = p.width / 2, deep = p.rise ?? 3.1;
+        const shaft = round ? new T.CylinderGeometry(r, r, deep, 40) : new T.BoxGeometry(p.width, deep, p.depth);
+        const lid = shaft.groups[round ? 1 : 2], index = Array.from(shaft.index.array); // open at the top
+        shaft.setIndex(index.filter((_, i) => i < lid.start || i >= lid.start + lid.count)); shaft.clearGroups();
+        const shell = new T.Mesh(shaft, M.pit); shell.position.set(p.x + p.width / 2, lift - deep / 2 - 0.01, p.y + p.depth / 2); shell.receiveShadow = true; group.add(shell);
       }
       for (const piece of pieces) {
         if (piece.kind === "stall") {
@@ -394,7 +459,7 @@ function create(host, api, on) {
           const g = new T.BufferGeometry().setFromPoints(pts.map(([a, b]) => new T.Vector3(a, lift + 0.01, b)));
           group.add(new T.LineLoop(g, M.line)); continue;
         }
-        const item = piece.kind === "halfturn" ? halfTurn(piece, !props.allLevels) : ["stairs", "flight", "spiral"].includes(piece.kind) ? stairs(piece, room.height) : furniture(piece);
+        const item = piece.kind === "halfturn" ? halfTurn(piece, !props.allLevels) : piece.rise ? steelStairs(piece, !props.allLevels) : piece.kind === "stairs" ? stairs(piece, room.height) : furniture(piece);
         item.position.y += lift; group.add(item);
       }
       const cx = room.x + room.width / 2, cz = room.y + room.depth / 2;
@@ -443,10 +508,10 @@ function create(host, api, on) {
       z1: Math.max(...levels.map(l => l.y + Math.max(...l.plan.building.rooms.map(r => api.roomBase(r) - l.base + r.height)))) };
     levels.forEach(buildLevel);
     const span = Math.max(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0), cx = (bounds.x0 + bounds.x1) / 2, cz = (bounds.y0 + bounds.y1) / 2;
-    const well = !props.allLevels && list.flatMap(r => api.pieces(props.scenario, r)).find(p => p.kind === "halfturn" && p.down);
-    if (well) { // Depth only: what lies under the floor shows through the stairwell and nowhere else.
+    const wells = props.allLevels ? [] : list.flatMap(r => api.pieces(props.scenario, r)).filter(arrives);
+    if (wells.length) { // Depth only: what lies under the floor shows through the stairwell and nowhere else.
       const S = span * 15, sheet = new T.Shape([[cx - S, cz - S], [cx + S, cz - S], [cx + S, cz + S], [cx - S, cz + S]].map(([x, z]) => new T.Vector2(x, z)));
-      const { x, y: z, width: w, depth: d } = well; sheet.holes.push(new T.Path([[x, z], [x + w, z], [x + w, z + d], [x, z + d]].map(([a, b]) => new T.Vector2(a, b))));
+      for (const p of wells) sheet.holes.push(new T.Path(arrivalHole(p).map(([a, b]) => new T.Vector2(a, b))));
       const mask = new T.Mesh(new T.ShapeGeometry(sheet), M.hole); M.hole.side = T.DoubleSide; mask.rotation.x = Math.PI / 2; mask.position.y = -0.2; mask.renderOrder = -2; fixed.add(mask);
     }
     const ground = new T.Mesh(new T.PlaneGeometry(span * 30, span * 30), new T.ShadowMaterial({ opacity: 0.16 })); ground.userData.own = true;

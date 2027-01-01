@@ -251,6 +251,7 @@ Corrections issues de l’audit de la v0.32.2.
 ## v0.40
 
 - **v0.40.0** — Le scénario **Parking sur un niveau** est retiré du catalogue. Son local borgne est ajouté au R-1 du parking sur trois niveaux, avec sa situation C. Les scénarios Standard sont numérotés de 01 à 06 : les anciens 04, 05, 06 et 07 deviennent 03, 04, 05 et 06. RAMA garde le numéro 10. Les exercices enregistrés avec l’ancien parking s’ouvrent encore. Dans le scénario 06, les niveaux S1 et S2 s’appellent R-1 et R-2, aussi dans les exercices déjà enregistrés. En 3D, il n’y a plus de personnage dans le local sélectionné, seulement un contour rouge du volume. Un pompier apparaît avec le multigaz dans les mains. Dans le scénario 02, l’escalier monte de droite à gauche, sur le plan et en 3D. Le moteur de calcul est inchangé.
+- **v0.40.1** — RAMA en 3D : l’escalier droit est contre le mur, et les deux escaliers sont en caillebotis avec un garde-corps. L’étage d’arrivée montre l’ouverture dans le plancher et sa barrière. L’escalier hélicoïdal s’arrête au R+2. Les escaliers des scénarios 03 et 06 reprennent l’escalier à demi-tour du scénario 02, sur le plan et en 3D. Au R+1, le plan place aussi l’escalier droit contre le mur nord. Les calculs sont inchangés.
 
 ## Récupération de la v0.20.3
 

@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.40.0",
+    version: "0.40.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -18353,8 +18353,39 @@ Error generating stack: ` +
       scenario.building.rooms.some(other => /^landing-\d$/.test(other.id) && Math.abs(other.y - room.y - ENCLOSED_STAIR_DEPTH_M) < 1e-6);
   }
 
-  function drawHalfTurnStair(context, { width, depth, up }, scale) {
-    const landing = 1.06, gap = 0.2, flight = (width - gap) / 2, steps = 8;
+  // Car parks: the same stair, turned a quarter (turn: 1) at a time from a landing on the north side.
+  // Offsets from the corner of the stairwell, clear of its doors on every level: turn, x, y, width, depth.
+  const parkingStairs = {
+    north: room => [3, 0.15, 0.13, 3.06, room.depth - 0.26],
+    south: room => [3, 0.15, 0.13, 3.06, room.depth - 0.26],
+    "north-west": () => [3, 0.15, 0.15, 3.06, 2.88],
+    west: room => [3, 0.15, room.depth / 2 - 1.44, 2.4, 2.88],
+    "south-west": room => [3, 0.15, room.depth - 3.03, 3.06, 2.88],
+    core: () => [0, 0.14, 0.59, 2.88, 3.06],
+    "south-east": () => [0, 0.14, 1.91, 1.88, 2.3],
+    cage: room => [0, 0.06, 0.14, room.width - 0.12, 2.15],
+  };
+  function parkingStair(scenario, room) {
+    const key = scenario.residentialPlan === "levels" ? /^f-?\d-stair-(.+)$/.exec(room.id)?.[1]
+      : !scenario.residentialPlan && /^stair-[ab]--\d$/.test(room.id) ? "cage" : undefined;
+    if (!key || !hasOwnKey(parkingStairs, key)) return;
+    const links = scenario.building.openings.filter(port => port.kind === "vertical");
+    const up = links.some(port => port.a === room.id), down = links.some(port => port.b === room.id);
+    if (!up && !down) return;
+    const [turn, x, y, width, depth] = parkingStairs[key](room);
+    const piece = { kind: "halfturn", turn, x: room.x + x, y: room.y + y, width, depth, up, down };
+    // A saved exercise can have another stairwell. It keeps the simple symbol.
+    const inside = [0, width].every(a => [0, depth].every(b => roomContains(room, { x: piece.x + a, y: piece.y + b })));
+    return inside && !Ws(scenario, room).some(zone => Gi(piece, zone)) ? piece : undefined;
+  }
+
+  function drawHalfTurnStair(context, piece, scale) {
+    const { up, turn = 0 } = piece;
+    const [width, depth] = turn % 2 ? [piece.depth, piece.width] : [piece.width, piece.depth];
+    context.translate(piece.width * scale / 2, piece.depth * scale / 2);
+    context.rotate(turn * Math.PI / 2);
+    context.translate(-width * scale / 2, -depth * scale / 2);
+    const landing = depth * 1.06 / 3.06, gap = 0.2, flight = (width - gap) / 2, steps = 8;
     const line = points => {
       context.beginPath();
       points.forEach(([x, y], i) => i ? context.lineTo(x * scale, y * scale) : context.moveTo(x * scale, y * scale));
@@ -18375,8 +18406,8 @@ Error generating stack: ` +
     context.stroke();
     // Walking line: up from the right-hand flight on the lower floors, down from the last one.
     const left = flight / 2, right = width - flight / 2;
-    const start = up ? right : left, end = up ? left : right, turn = landing * 0.74;
-    line([[start, depth - 0.1], [start, turn], [end, turn], [end, depth - 0.06]]);
+    const start = up ? right : left, end = up ? left : right, back = landing * 0.74;
+    line([[start, depth - 0.1], [start, back], [end, back], [end, depth - 0.06]]);
     line([[end - 0.12, depth - 0.26], [end, depth - 0.06], [end + 0.12, depth - 0.26]]);
     context.beginPath();
     context.arc(start * scale, (depth - 0.1) * scale, Math.max(2, 0.05 * scale), 0, Math.PI * 2);
@@ -18445,6 +18476,8 @@ Error generating stack: ` +
       return [{ kind: "halfturn", x: e.x + 0.06, y: e.y + 0.14, width: e.width - 0.12, depth: 3.06,
         up: R(e) < Math.max(...floors) }];
     }
+    const halfTurn = e.role === "stair" && parkingStair(t, e);
+    if (halfTurn) return [halfTurn];
     if (e.role === "stair")
       return (
         n.push({
@@ -18623,8 +18656,10 @@ Error generating stack: ` +
   function ramaStairs(room) {
     if(room.role!=="stair")return [];
     const pieces=[];
-    if(R(room)<2)pieces.push({kind:"flight",x:2.32,y:.74,width:2.28,depth:.76});
-    if(R(room)>0)pieces.push({kind:"spiral",x:5.155,y:.20,width:1.68,depth:1.68});
+    // Against the north wall on both levels. An arrival shows the opening and its guard rail.
+    const floor=R(room), rise=ramaModule.pitch;
+    if(floor<2)pieces.push({kind:"flight",x:2.32,y:floor?.12:.80,width:2.28,depth:floor?.76:.70,rise,arrival:floor===1});
+    if(floor>0)pieces.push({kind:"spiral",x:5.155,y:.20,width:1.68,depth:1.68,rise,arrival:floor===2});
     return pieces;
   }
   function drawRamaStairs(ctx,piece,scale) {
@@ -22803,7 +22838,7 @@ Error generating stack: ` +
     layer: (room, reading) => sectionSmokeStyle(reading?.massG > 1e-6 ? reading.concentration : 0),
     pieces(scenario, room) {
       const lowest = Math.min(...scenario.building.rooms.map(R));
-      return Z1(scenario, room).map(piece => piece.kind === "halfturn" ? { ...piece, down: R(room) > lowest } : piece);
+      return Z1(scenario, room).map(piece => piece.kind === "halfturn" ? { down: R(room) > lowest, ...piece } : piece);
     },
     // Everything but the opening states, so that the model is rebuilt only when the building changes.
     signature(scenario) {

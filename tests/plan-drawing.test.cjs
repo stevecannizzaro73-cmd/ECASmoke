@@ -65,6 +65,29 @@ test('scenario 02 has a 4.40 m stairwell with a half-turn stair on each floor', 
   }
 });
 
+test('both car parks use the half-turn stair in every stairwell', () => {
+  for (const [id, count] of [['parking-3-false', 6], ['levels', 20]]) {
+    const scenario = presets.find(preset => preset.id === id).create();
+    const stairs = scenario.building.rooms.filter(room => room.role === 'stair');
+    assert.equal(stairs.length, count);
+    const floors = stairs.map(floorOf), top = Math.max(...floors), bottom = Math.min(...floors);
+    for (const room of stairs) {
+      const [stair, ...others] = furnish(scenario, room);
+      assert.equal(others.length, 0);
+      assert.equal(stair.kind, 'halfturn', room.id);
+      if (floorOf(room) === bottom) assert.deepEqual([stair.up, stair.down], [true, false], room.id);
+      if (floorOf(room) === top) assert.equal(stair.down, true, room.id);
+    }
+  }
+});
+
+test('RAMA stairs stop where they arrive', () => {
+  const scenario = presets.find(preset => /rama/i.test(preset.id)).create();
+  const stairs = scenario.building.rooms.filter(room => room.role === 'stair')
+    .flatMap(room => furnish(scenario, room).map(stair => [floorOf(room), stair.kind, stair.arrival].join(' ')));
+  assert.deepEqual([...stairs].sort(), ['0 flight false', '1 flight true', '1 spiral false', '2 spiral true']);
+});
+
 test('an exercise saved with the former 3 m stairwell keeps its geometry and symbol', () => {
   const scenario = housing();
   for (const floor of [0, 1]) {
