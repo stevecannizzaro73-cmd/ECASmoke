@@ -234,6 +234,7 @@ Corrections issues de l’audit de la v0.32.2.
 - **v0.35.1** — La sortie des exutoires S1 et S2 du scénario 07 est calculée au niveau du sol, car leurs grilles sont dans la pelouse. Elle était placée 3 m plus haut, ce qui surestimait le tirage. Les exercices enregistrés avant gardent l’ancienne hauteur. La fiche des situations B et C explique la fermeture manuelle de la porte coupe-feu sud du S1.
 - **v0.36.0** — Le curseur de la frise se déplace dans les trois modes, en arrière comme en avant, à la souris, au doigt ou au clavier. Le plan suit le curseur pendant le déplacement. Après le dernier instant calculé, la simulation avance jusqu’au temps choisi. Dans la chronologie des mesures, le curseur se déplace aussi directement sur les courbes. Les calculs restent inchangés.
 - **v0.36.1** — Scénario 07 élargi sur les trois niveaux à la demande de l’auteur : 2,50 m de plus dans l’allée sud et 6 m à l’angle sud-est. À S1, la rampe vers S2 a la même largeur que l’entrée du parking, environ 6,30 m. Les volumes des parkings augmentent, donc les fumées s’y diluent un peu plus. Les exercices enregistrés avant gardent l’ancien plan.
+- **v0.36.2** — Scénario 07 : les places 41, 51, 61 et 71 sont supprimées à S1 et S2. Les autres places gardent leur numéro. Un exercice enregistré avec un ancien plan s’ouvre sans les tracés des rampes et des places obliques, qui ne correspondraient plus à ses murs.
 
 ## Récupération de la v0.20.3
 

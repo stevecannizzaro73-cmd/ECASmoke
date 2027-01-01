@@ -482,10 +482,12 @@ const residentialPlans = (() => {
 
     function parkingLevel(floor) {
       let number = 0;
+      // Stalls removed by the author. The others keep their numbers.
+      const removed = [41,51,61,71];
       const stalls = (left, right, from, to, count, back) => Array.from({length:count}, (_, i) => {
         const step = (from - to) / count;
         return [X(from - i * step), Y(left), step * 0.0929, Y(right) - Y(left), ++number, back];
-      });
+      }).filter(stall => !removed.includes(stall[4]));
       const niche = at(357,322);
       const rooms = [
         ...vertical(),
