@@ -18,7 +18,7 @@ const M = {
   figure: mat("#2c3a4d"), skin: mat("#c9ab90"), sleeve: mat("#e8b23a", { side: T.DoubleSide }),
   flameOut: new T.MeshBasicMaterial({ color: "#f0641e", transparent: true, opacity: 0.8, depthWrite: false }),
   flameIn: new T.MeshBasicMaterial({ color: "#ffd25e", transparent: true, opacity: 0.95, depthWrite: false }),
-  select: new T.LineBasicMaterial({ color: "#da1b28" }),
+  select: new T.LineBasicMaterial({ color: "#da1b28" }), outline: new T.LineBasicMaterial({ color: "#da1b28", depthTest: false }),
 };
 const flat = {};
 const coloured = c => flat[c] ??= mat(c);
@@ -195,8 +195,9 @@ function stairs(piece, height) {
 // Half-turn stair: first flight to the half landing on the facade, second flight back to the upper floor.
 function halfTurn(p, pit) {
   const g = new T.Group(), HALF = 1.5, land = 1.06, w = p.width / 2 - 0.1, steps = 8, run = (p.depth - land) / steps, rise = HALF / (steps + 1);
-  const west = p.x + w / 2, east = p.x + p.width - w / 2, north = p.y + land;
-  const tread = (x, z, top) => g.add(box(w, 0.06, run + 0.03, x, top - 0.03, z, M.stair), box(w, rise, 0.03, x, top - rise / 2, z + run / 2 * (x === west ? 1 : -1), M.stair));
+  // The climb starts on the right-hand flight and arrives on the left-hand one.
+  const second = p.x + w / 2, first = p.x + p.width - w / 2, north = p.y + land;
+  const tread = (x, z, top) => g.add(box(w, 0.06, run + 0.03, x, top - 0.03, z, M.stair), box(w, rise, 0.03, x, top - rise / 2, z + run / 2 * (x === first ? 1 : -1), M.stair));
   const rail = (x, a, b, za, zb) => {
     const A = new T.Vector3(x, a + 0.95, za), B = new T.Vector3(x, b + 0.95, zb), c = new T.Mesh(new T.CylinderGeometry(0.022, 0.022, A.distanceTo(B), 8), M.dark);
     c.position.copy(A).add(B).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), B.clone().sub(A).normalize()); g.add(c);
@@ -204,18 +205,18 @@ function halfTurn(p, pit) {
   };
   const flights = base => {
     for (let i = 0; i < steps; i++) {
-      tread(west, p.y + p.depth - (i + 0.5) * run, base + (i + 1) * rise);
-      tread(east, north + (i + 0.5) * run, base + HALF + (i + 1) * rise);
+      tread(first, p.y + p.depth - (i + 0.5) * run, base + (i + 1) * rise);
+      tread(second, north + (i + 0.5) * run, base + HALF + (i + 1) * rise);
     }
     g.add(box(p.width, 0.14, land, p.x + p.width / 2, base + HALF - 0.07, p.y + land / 2, M.stair));
-    rail(west + w / 2 + 0.03, base + rise, base + HALF, p.y + p.depth, north); rail(east - w / 2 - 0.03, base + HALF + rise, base + 2 * HALF, north, p.y + p.depth);
+    rail(first - w / 2 - 0.03, base + rise, base + HALF, p.y + p.depth, north); rail(second + w / 2 + 0.03, base + HALF + rise, base + 2 * HALF, north, p.y + p.depth);
   };
   if (p.up) flights(0);
   if (p.down && pit) flights(-2 * HALF);
   if (p.down && !p.up) { // guard rail of the last floor, open where the flight arrives
-    rail(west, 0, 0, p.y + p.depth, p.y + p.depth);
-    const bar = box(w, 0.04, 0.04, west, 0.95, p.y + p.depth, M.dark); g.add(bar);
-    for (let i = 0; i <= 8; i++) g.add(box(0.02, 0.95, 0.02, west - w / 2 + w * i / 8, 0.475, p.y + p.depth, M.dark));
+    rail(first, 0, 0, p.y + p.depth, p.y + p.depth);
+    const bar = box(w, 0.04, 0.04, first, 0.95, p.y + p.depth, M.dark); g.add(bar);
+    for (let i = 0; i <= 8; i++) g.add(box(0.02, 0.95, 0.02, first - w / 2 + w * i / 8, 0.475, p.y + p.depth, M.dark));
   }
   return g;
 }
@@ -401,14 +402,12 @@ function create(host, api, on) {
         const volume = new T.Mesh(new T.BoxGeometry(room.width, room.height, room.depth), M.pick);
         volume.position.set(cx, lift + room.height / 2, cz); volume.userData = target.userData; group.add(volume); storeys.push(volume);
       }
-      let anchor = [cx, cz], best = -1, spot = null, near = Infinity;
+      let anchor = [cx, cz], best = -1;
       for (let a = 0.5; a < 20; a++) for (let b = 0.5; b < 20; b++) {
         const x = room.x + a * room.width / 20, z = room.y + b * room.depth / 20;
         if (!inside(outline, x, z)) continue;
         const d = edgeDistance(outline, x, z), score = Math.min(d, 1.2) - 0.05 * Math.hypot(x - cx, z - cz);
         if (score > best) { best = score; anchor = [x, z]; }
-        const clear = pieces.every(p => p.kind === "rug" || p.kind === "stall" || x < p.x - 0.3 || x > p.x + p.width + 0.3 || z < p.y - 0.3 || z > p.y + p.depth + 0.3);
-        if (clear && d > 0.45 && Math.hypot(x - cx, z - cz) < near) { near = Math.hypot(x - cx, z - cz); spot = [x, z]; }
       }
       const uniforms = { uSpread: { value: 0.12 }, uOpacity: { value: 0 }, uFloor: { value: 0 }, uH: { value: room.height - 0.02 },
         uBase: { value: lift + 0.01 }, uTime: { value: 0 }, uK: { value: 3.4 } };
@@ -417,7 +416,7 @@ function create(host, api, on) {
         new T.ShaderMaterial({ uniforms, vertexShader: smokeVertex, fragmentShader: smokeFragment, transparent: true, depthWrite: false, side: T.DoubleSide }));
       smoke.position.set(anchor[0], 0, anchor[1]); smoke.renderOrder = 5; smoke.frustumCulled = false; smoke.visible = false; smoke.userData.own = true;
       group.add(smoke);
-      rooms.set(room.id, { room, label: labelled.get(room.id), outline, anchor, spot: spot ?? anchor, lift, y, smoke, uniforms, target: null, level });
+      rooms.set(room.id, { room, label: labelled.get(room.id), outline, anchor, lift, y, smoke, uniforms, target: null, level });
     });
     const marks = api.marks(props.scenario, floor);
     for (const { kind, points } of marks ?? []) {
@@ -579,30 +578,43 @@ function create(host, api, on) {
     for (const item of shown("detectors")) {
       const at = lift(item); if (!at) continue;
       const { x, y: z } = item.position;
-      moving.add(box(0.03, 1.1, 0.03, x, at.y + 0.55, z, M.dark), box(0.15, 0.24, 0.08, x, at.y + 1.2, z, M.yellow), box(0.1, 0.08, 0.085, x, at.y + 1.24, z, M.dark));
-      pickBox({ type: "detector", id: item.id, floor: at.level.floor }, 0.5, 1.5, 0.5, x, at.y + 0.75, z); ring("detector", item, x, at.y, z, 0.35);
+      firefighter(x, at.y, z);
+      pickBox({ type: "detector", id: item.id, floor: at.level.floor }, 0.6, 1.8, 0.7, x, at.y + 0.9, z + 0.1); ring("detector", item, x, at.y, z, 0.45);
     }
-    buildScale();
+    outlineRoom();
     renderer.shadowMap.needsUpdate = true;
   }
-  const scaleRoom = () => rooms.get(props.selected.type === "room" ? props.selected.id : props.scaleRoomId) ?? rooms.values().next().value;
-  // A 1.75 m firefighter in the selected room gives the scale.
-  function buildScale() {
-    const entry = scaleRoom(); if (!entry) return;
-    const { spot, lift, y, room, outline } = entry, g = new T.Group();
-    g.position.set(spot[0], y + lift, spot[1]); moving.add(g);
-    if (props.selected.type === "room") {
-      const pts = outline.map(([a, b]) => new T.Vector3(a, y + lift + 0.02, b));
-      for (const s of [0.965, 0.975]) {
-        const c = new T.Vector3(entry.anchor[0], y + lift + 0.02, entry.anchor[1]);
-        moving.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(pts.map(p => p.clone().sub(c).multiplyScalar(s).add(c))), M.select));
-      }
+  // The selected volume is outlined in red, from floor to ceiling.
+  function outlineRoom() {
+    const entry = props.selected.type === "room" && rooms.get(props.selected.id); if (!entry) return;
+    const { lift, y, room, outline, anchor } = entry, low = y + lift + 0.02, high = y + lift + room.height - 0.02;
+    for (const s of [0.975, 0.985]) {
+      const at = ([a, b], h) => new T.Vector3(anchor[0] + (a - anchor[0]) * s, h, anchor[1] + (b - anchor[1]) * s), pts = [];
+      outline.forEach((p, i) => {
+        const q = outline[(i + 1) % outline.length];
+        pts.push(at(p, low), at(q, low), at(p, high), at(q, high), at(p, low), at(p, high));
+      });
+      const lines = new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), M.outline); lines.renderOrder = 8; moving.add(lines);
     }
-    const part = (r, l, x, py, m, tilt = 0) => { const c = new T.Mesh(new T.CapsuleGeometry(r, l, 6, 14), m); c.position.set(x, py, 0); c.rotation.z = tilt; c.castShadow = true; g.add(c); };
-    part(0.085, 0.66, -0.1, 0.43, M.figure); part(0.085, 0.66, 0.1, 0.43, M.figure); part(0.18, 0.36, 0, 1.12, M.figure);
-    part(0.06, 0.5, -0.25, 1.08, M.figure, -0.12); part(0.06, 0.5, 0.25, 1.08, M.figure, 0.12);
+  }
+  // A 1.75 m firefighter holds the gas detector in front of the chest.
+  function firefighter(x, y, z) {
+    const g = new T.Group(); g.position.set(x, y, z); moving.add(g);
+    const limb = (r, from, to, m) => {
+      const a = new T.Vector3(...from), b = new T.Vector3(...to), d = b.clone().sub(a);
+      const c = new T.Mesh(new T.CapsuleGeometry(r, d.length(), 6, 14), m);
+      c.position.copy(a).addScaledVector(d, 0.5); c.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); c.castShadow = true; g.add(c);
+    };
+    for (const s of [-1, 1]) {
+      limb(0.085, [s * 0.1, 0.1, 0], [s * 0.1, 0.76, 0], M.figure);
+      limb(0.06, [s * 0.24, 1.32, 0], [s * 0.25, 1.06, 0.1], M.figure); limb(0.055, [s * 0.25, 1.06, 0.1], [s * 0.1, 1.14, 0.35], M.figure);
+      const hand = new T.Mesh(new T.SphereGeometry(0.055, 14, 10), M.skin); hand.position.set(s * 0.09, 1.15, 0.39); g.add(hand);
+    }
+    limb(0.18, [0, 0.94, 0], [0, 1.3, 0], M.figure);
     const head = new T.Mesh(new T.SphereGeometry(0.105, 18, 14), M.skin); head.position.y = 1.57; g.add(head);
     const helmet = new T.Mesh(new T.SphereGeometry(0.135, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), M.white); helmet.position.y = 1.615; g.add(helmet);
+    const device = new T.Group(); device.position.set(0, 1.2, 0.42); device.rotation.x = -0.5; g.add(device);
+    device.add(box(0.16, 0.25, 0.08, 0, 0, 0, M.yellow), box(0.11, 0.09, 0.02, 0, 0.05, -0.045, M.dark), box(0.11, 0.09, 0.02, 0, 0.05, 0.045, M.dark));
   }
 
   const shaft = new T.CylinderGeometry(0.035, 0.035, 1, 10).translate(0, 0.5, 0), cone = new T.ConeGeometry(0.11, 0.24, 14);
@@ -786,7 +798,7 @@ function create(host, api, on) {
       const rebuilt = fixedKey !== staticKey;
       if (rebuilt) { staticKey = fixedKey; buildFixed(); }
       else if (before.scenario !== next.scenario) for (const l of levels) l.plan = api.plan(next.scenario, l.floor, next.allLevels ? "" : next.planBuilding);
-      const sel = next.selected.type + next.selected.id + next.scaleRoomId;
+      const sel = next.selected.type + next.selected.id;
       if (rebuilt || before.scenario !== next.scenario || sel !== dynamicKey) { dynamicKey = sel; buildMoving(); }
       buildLive();
       const jump = rebuilt || next.state.time < lastTime || next.state.time - lastTime > 4; lastTime = next.state.time;

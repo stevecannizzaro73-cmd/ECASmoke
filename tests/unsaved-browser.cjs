@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const file=resolve(process.argv[2]||'dist/ECASMOKE-v0.39.0.html');
+const file=resolve(process.argv[2]||'dist/ECASMOKE-v0.40.0.html');
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
@@ -31,7 +31,7 @@ const file=resolve(process.argv[2]||'dist/ECASMOKE-v0.39.0.html');
     await toggleDoor();
     const changed=await door();
     for(const cancel of [()=>button('Annuler').click(),()=>page.keyboard.press('Escape')]){
-      await scenario.selectOption('parking-1-false');
+      await scenario.selectOption('parking-3-false');
       await dialog.waitFor();
       await cancel();
       await dialog.waitFor({state:'detached'});
@@ -51,10 +51,10 @@ const file=resolve(process.argv[2]||'dist/ECASMOKE-v0.39.0.html');
 
     // Save, then open the requested scenario.
     await toggleDoor();
-    await scenario.selectOption('parking-1-false');
+    await scenario.selectOption('parking-3-false');
     const [download]=await Promise.all([page.waitForEvent('download'),button('Enregistrer et continuer').click()]);
     assert.match(download.suggestedFilename(),/scenario\.json$/);
-    assert.equal(await scenario.inputValue(),'parking-1-false');
+    assert.equal(await scenario.inputValue(),'parking-3-false');
 
     // Loading a file asks too. Saving clears the warning.
     const saved=await download.path();

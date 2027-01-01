@@ -2,7 +2,7 @@
 const {chromium}=require('playwright/test');
 const assert=require('node:assert/strict');
 const {readFileSync,writeFileSync}=require('node:fs');
-const file=process.argv[2]||'dist/ECASMOKE-v0.39.0.html';
+const file=process.argv[2]||'dist/ECASMOKE-v0.40.0.html';
 const html=readFileSync(file,'utf8').replace('  var Is = Pt(He(), 1);',
   'window.renderTest={paint:$b,presets:Yi,Engine:ji}; var Is = Pt(He(), 1);');
 (async()=>{
@@ -18,7 +18,7 @@ const html=readFileSync(file,'utf8').replace('  var Is = Pt(He(), 1);',
       const ctx=canvas.getContext('2d');
       const results=[];
       for(const [preset,id] of [['apartment','entry'],['apartment','w-living'],['apartment','w-kitchen'],
-        ['parking-1-false','entry--1'],['parking-1-false','lightwell-west'],['housing-true-true','roof']]){
+        ['parking-3-false','entry--1'],['parking-3-false','lightwell-west'],['housing-true-true','roof']]){
         const scenario=presets.find(p=>p.id===preset).create();
         const port=scenario.building.openings.find(o=>o.id===id);
         for(const scale of [20,52])for(const fraction of port.kind==='window'?[.5,1]:[1]){

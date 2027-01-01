@@ -248,6 +248,10 @@ Corrections issues de l’audit de la v0.32.2.
 
 - **v0.39.0** — L’application garde deux vues, **Plan 2D** et **Vue 3D**. La coupe verticale et la double vue sont retirées, avec leurs calques et leur tableau des volumes. Un exercice enregistré dans l’une de ces vues s’ouvre sur le plan. Les démonstrations s’ouvrent en 3D avec tous les niveaux, et le RAMA sur le plan. En 3D, un clic sur un étage de la vue **Immeuble** ouvre cet étage. Les cotes du plan sont masquées au départ. Dans le scénario 02, les WC des salles d’eau passent contre le mur du fond, aux proportions du scénario 01, et le lavabo est placé à côté de la porte. En 3D, les portes s’ouvrent du même côté que sur le plan. Les calculs sont inchangés.
 
+## v0.40
+
+- **v0.40.0** — Le scénario **Parking sur un niveau** est retiré du catalogue. Son local borgne est ajouté au R-1 du parking sur trois niveaux, avec sa situation C. Les scénarios Standard sont numérotés de 01 à 06 : les anciens 04, 05, 06 et 07 deviennent 03, 04, 05 et 06. RAMA garde le numéro 10. Les exercices enregistrés avec l’ancien parking s’ouvrent encore. Dans le scénario 06, les niveaux S1 et S2 s’appellent R-1 et R-2, aussi dans les exercices déjà enregistrés. En 3D, il n’y a plus de personnage dans le local sélectionné, seulement un contour rouge du volume. Un pompier apparaît avec le multigaz dans les mains. Dans le scénario 02, l’escalier monte de droite à gauche, sur le plan et en 3D. Le moteur de calcul est inchangé.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

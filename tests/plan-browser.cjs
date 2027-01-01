@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.39.0.html';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.40.0.html';
 const captures='docs/captures/v0.32.2';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
@@ -93,8 +93,8 @@ const captures='docs/captures/v0.32.2';
       assert.equal(doors.get(door),1);
       assert.equal(doors.get('f-1-opening-parking-ramp'),0);
     }
-    await scenario.selectOption('parking-1-false');
-    await situation.selectOption('parking-1-false-blind');
+    await scenario.selectOption('parking-3-false');
+    await situation.selectOption('parking-3-false-blind');
     const sleeves=node('.equipment-list button').filter({hasText:'Manche à air'});
     assert.equal(await sleeves.count(),0);
     assert.equal(await node('.equipment-list button').filter({hasText:'V1'}).count(),0);
@@ -107,7 +107,7 @@ const captures='docs/captures/v0.32.2';
     assert.equal(garage.fraction,0);
     garage.fraction=1;
     const sleeve=(x,y)=>({outlet:{x,y},floor:-1,length:10});
-    parking.fans=[{id:'fan-1',position:{x:25,y:4},floor:-1,model:'mt236',nominalM3H:43000,
+    parking.fans=[{id:'fan-1',position:{x:24,y:4},floor:-1,model:'mt236',nominalM3H:43000,
       speed:.8,angle:163,cone:40,pressurePa:80,active:false,
       duct:{...sleeve(13,19),joints:[sleeve(20.5,5.4),sleeve(13,8.8)]}}];
     await node('input[type=file]').setInputFiles({name:'parking.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(parking))});
@@ -285,8 +285,8 @@ const captures='docs/captures/v0.32.2';
         assert.equal(await start.locator('option').count(),1);
         assert.equal(await start.inputValue(),'rama-start');
       } else {
-        assert.deepEqual((await select.locator('option').allTextContents()).filter(label=>/^\d/.test(label)).map(label=>label.slice(0,2)),['01','02','03','04','05','06','07']);
-        assert.deepEqual(ids,['apartment','housing-true-true','parking-1-false','parking-3-false','ferrajo','moliere','levels']);
+        assert.deepEqual((await select.locator('option').allTextContents()).filter(label=>/^\d/.test(label)).map(label=>label.slice(0,2)),['01','02','03','04','05','06']);
+        assert.deepEqual(ids,['apartment','housing-true-true','parking-3-false','ferrajo','moliere','levels']);
       }
       for(const id of ids){
         await select.selectOption(id);
@@ -397,6 +397,6 @@ const captures='docs/captures/v0.32.2';
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · Plan et vue 3D, 20 situations visibles, anciens exercices, ouvrants, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · Plan et vue 3D, 18 situations visibles, anciens exercices, ouvrants, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

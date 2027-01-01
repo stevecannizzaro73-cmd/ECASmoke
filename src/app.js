@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.39.0",
+    version: "0.40.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15416,15 +15416,14 @@ Error generating stack: ` +
   const hasOpeningStateColour = opening => ["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening);
   const openingStateColour = opening => opening.fraction > 0 ? "#15734a" : "#b3262c";
   function Xb(t, n) {
-    const hasBlindRoom = t === 1;
-    const parkingEast = hasBlindRoom ? 23 : 22;
+    const parkingEast = t === 1 ? 23 : 22;
     const cageWidth = 3;
     const cageNorth = 7;
     const cageDepth = 6;
     let l = R1(
       `Parking ${t} niveau${t > 1 ? "x" : ""} · rampe commune`,
       n,
-      hasBlindRoom
+      t === 1
         ? "Observer le trajet des fumées dans le parking et dans le local borgne, accessible à hauteur de la place P5."
         : "Comparer les parcours dans un parking ouvert, avec places à l’échelle, allée de 6 m, sauts-de-loup et deux cages cloisonnées.",
     );
@@ -15465,7 +15464,7 @@ Error generating stack: ` +
             i === "a" ? u : o,
             13,
           ));
-      if (hasBlindRoom) {
+      if (a === -1) { // the blind room is on the first basement only
         const roomId = `blind-room-${a}`;
         const blindRoomWidth = cageWidth + PARKING_STALL_WIDTH;
         const roomEast = parkingEast + blindRoomWidth;
@@ -15486,7 +15485,7 @@ Error generating stack: ` +
         Ue(l, "blind-south", a, parkingEast, 18, roomEast, 18);
         Ue(l, "blind-east", a, roomEast, 2, roomEast, 18);
         ln(
-          l, "blind-door", "Porte du local borgne · P5", a, "parking-east",
+          l, "blind-door", t === 1 ? "Porte du local borgne · P5" : "Porte du local borgne", a, "parking-east",
           parkingEast, 4.5, `parking-${a}`, roomId, 1, 0, 0,
         );
       }
@@ -15767,8 +15766,8 @@ Error generating stack: ` +
     },
     levels: {
       empty: emptySituation,
-      conventional: {label:"B · Véhicule conventionnel en feu au S2"},
-      electric: {label:"C · Véhicule électrique en feu au S2"},
+      conventional: {label:"B · Véhicule conventionnel en feu au R-2"},
+      electric: {label:"C · Véhicule électrique en feu au R-2"},
     },
   };
   function closeStartingDoors(scenario) {
@@ -16050,7 +16049,7 @@ Error generating stack: ` +
       const bay = room.bays[2];
       scenario.fires.push(createVehicleFire(situation,
         {x:bay.x + bay.width / 2, y:bay.y + bay.depth / 2}, room.id, -2));
-      scenario.objective = "Suivre les fumées d’un feu de véhicule au S2, puis agir sur les portes coupe-feu et l’exutoire.";
+      scenario.objective = "Suivre les fumées d’un feu de véhicule au R-2, puis agir sur les portes coupe-feu et l’exutoire.";
       return scenario;
     }
     const opening = (floor, group, key) =>
@@ -16170,13 +16169,14 @@ Error generating stack: ` +
     },
   };
 
-  const blindRoomSituation = "parking-1-false-blind";
+  const isBlindRoomExercise = scenario => /^parking-[13]-false-blind$/.test(scenario.situation);
   const isBlindDoor = port => port.id === "blind-door--1" && port.b === "blind-room--1";
   function configureBlindRoom(scenario) {
     closeStartingDoors(scenario);
     for (const port of scenario.building.openings)
       if (isBlindDoor(port)) port.fraction = 1;
-    Object.assign(scenario.fires[0], {roomId:"blind-room--1", position:{x:27,y:10}});
+    const room = scenario.building.rooms.find(item => item.id === "blind-room--1");
+    Object.assign(scenario.fires[0], {roomId:room.id, floor:-1, position:{x:room.x+4,y:10}, powerKW:2100, smokeGPS:1.4});
     scenario.fans = [];
     scenario.objective = "Observer les fumées du local borgne dans le parking, porte de garage fermée.";
   }
@@ -16208,7 +16208,7 @@ Error generating stack: ` +
     };
   }
   // Display numbers are independent of the stable IDs used in exercise files.
-  const hiddenPresets = new Set(["housing-true-false","housing-false-false","housing-false-true"]);
+  const hiddenPresets = new Set(["housing-true-false","housing-false-false","housing-false-true","parking-1-false"]);
   let standardNumber = 0;
   var Yi = [
     apartmentPreset,
@@ -16231,9 +16231,9 @@ Error generating stack: ` +
       create: () => Xb(levels, difficulty),
     }, {
       exerciseLabel: "B · Foyer et cage A ouverte",
-      alternate: levels === 1 ? {id:blindRoomSituation, label:"C · Feu dans le local borgne"} : undefined,
+      alternate: {id:`parking-${levels}-false-blind`, label:"C · Feu dans le local borgne"},
       configureExercise(scenario) {
-        if (scenario.situation === blindRoomSituation) return configureBlindRoom(scenario);
+        if (isBlindRoomExercise(scenario)) return configureBlindRoom(scenario);
         scenario.fans = scenario.fans.filter(fan => R(fan) !== -1);
         for (const opening of scenario.building.openings) {
           if (opening.kind === "door" && opening.id.startsWith("door-a-")) opening.fraction = 1;
@@ -18373,9 +18373,9 @@ Error generating stack: ` +
     context.rect(flight * scale, landing * scale, gap * scale, (depth - landing) * scale);
     context.fill();
     context.stroke();
-    // Walking line: up on the lower floors, down from the last one.
+    // Walking line: up from the right-hand flight on the lower floors, down from the last one.
     const left = flight / 2, right = width - flight / 2;
-    const start = up ? left : right, end = up ? right : left, turn = landing * 0.74;
+    const start = up ? right : left, end = up ? left : right, turn = landing * 0.74;
     line([[start, depth - 0.1], [start, turn], [end, turn], [end, depth - 0.06]]);
     line([[end - 0.12, depth - 0.26], [end, depth - 0.06], [end + 0.12, depth - 0.26]]);
     context.beginPath();
@@ -18824,7 +18824,7 @@ Error generating stack: ` +
     return label;
   }
   function initialSelection(scenario) {
-    if ((scenario.residentialPlan==="ferrajo" || isKitchenExercise(scenario)) && scenario.fires.length===1)
+    if ((scenario.residentialPlan==="ferrajo" || isKitchenExercise(scenario) || isBlindRoomExercise(scenario)) && scenario.fires.length===1)
       return {type:"room",id:scenario.fires[0].roomId};
     if(scenario.thermalStudy==="rama") {
       const fire=scenario.fires.find(f=>f.active);
@@ -18836,7 +18836,7 @@ Error generating stack: ` +
   function initialPlanFloor(scenario) {
     if(scenario.thermalStudy==="rama" && scenario.fires.some(f=>f.active))
       return R(scenario.fires.find(f=>f.active));
-    return (scenario.residentialPlan || isKitchenExercise(scenario)) && scenario.fires[0]
+    return (scenario.residentialPlan || isKitchenExercise(scenario) || isBlindRoomExercise(scenario)) && scenario.fires[0]
       ? R(scenario.fires[0]) : Math.min(...scenario.building.rooms.map(R));
   }
   const MAX_WIND_SPEED = 20;
@@ -21267,6 +21267,11 @@ Error generating stack: ` +
           note.startsWith("Les altitudes proviennent des plans et de la coupe AA. Les hauteurs libres sont estimées")));
       if (previous >= 0) assumptions[previous] = reference.assumptions[1];
     }
+    if (scenario.residentialPlan === "levels") {
+      // The basements were called S1 and S2 up to v0.39.0. Names are updated with the other labels.
+      if (Array.isArray(assumptions)) scenario.planSource.assumptions = assumptions.map(note =>
+        typeof note === "string" ? note.replace(/\bS([12])\b/g, "R-$1") : note);
+    }
     if (scenario.residentialPlan === "moliere") {
       // Older exports still contain the two bay markings across the vehicle lift.
       for (const room of rooms) {
@@ -22047,6 +22052,10 @@ Error generating stack: ` +
     });
   }
 
+  const blindRoomGuide = {
+    objectives: ["Observer la fumée qui entre dans le parking par la porte du local borgne.", "Comparer la propagation avant et après la pose du stop-fumée, porte de garage fermée."],
+    watch: "Le stop-fumée bloque le passage vers le parking. La fumée déjà présente dans le parking reste à évacuer.",
+  };
   const exerciseGuides = {
     rama:{
       description:"Centre de formation RAMA · Les deux foyers sont au RDC. Le carré bleu indique le foyer ouvert du caisson sud. Le carré vert désigne le foyer isolé, accolé au caisson nord. Deux escaliers intérieurs relient les trois niveaux.",
@@ -22100,17 +22109,15 @@ Error generating stack: ` +
       objectives: ["Suivre la propagation du foyer vers la cage A avec la porte du garage fermée.", "Comparer les mesures du parking, de la cage et du local borgne selon l’état des accès."],
       watch: "Les sauts-de-loup sont permanents. Un accès fermé change les communications avec la cage ou le local borgne.",
       situations: {
-        [blindRoomSituation]: {
-          objectives: ["Observer la fumée qui entre dans le parking par la porte du local borgne.", "Comparer la propagation avant et après la pose du stop-fumée, porte de garage fermée."],
-          watch: "Le stop-fumée bloque le passage vers le parking. La fumée déjà présente dans le parking reste à évacuer.",
-        },
+        "parking-1-false-blind": blindRoomGuide,
       },
     },
     "parking-3-false": {
-      description: "Parking sur trois niveaux, reliés par une rampe à gauche et desservis par deux cages d’escalier.",
+      description: "Parking sur trois niveaux, reliés par une rampe à gauche et desservis par deux cages d’escalier. Au R-1, un local borgne se trouve à droite, accessible près de la place P4.",
       prepare: "Suivre en vue 3D les rampes et les liaisons des deux cages entre R-3 et R-1.",
       objectives: ["Observer la propagation depuis le R-3 dans la cage A ouverte aux trois niveaux.", "Comparer les mesures aux trois niveaux et contrôler les échanges avec la cage B."],
       watch: "Distinguer une hausse de fumée dans un autre niveau d’un changement de sens du débit. La réserve de combustible limite la durée du foyer.",
+      situations: { "parking-3-false-blind": blindRoomGuide },
     },
     levels: {
       description: residentialPlans.levels.description,
@@ -22118,11 +22125,11 @@ Error generating stack: ` +
       watch: "Les portes et les deux exutoires sont fermés. Les prises des exutoires sont ouvertes aux sous-sols. Les deux ailes est et le parking ouest forment trois volumes à chaque sous-sol.",
       situations: Object.fromEntries(["conventional","electric"].map(key => [key, {
         objectives: [
-          "Suivre les fumées et le CO depuis l’aile sud-est du S2 vers le parking ouest, l’aile nord-est et la rampe vers le S1.",
-          "Comparer l’effet de la fermeture des portes coupe-feu et de l’ouverture de l’exutoire S2.",
-          "Fermer la porte coupe-feu sud du S1 et vérifier que la fumée venue de la rampe ne gagne pas le reste du S1.",
+          "Suivre les fumées et le CO depuis l’aile sud-est du R-2 vers le parking ouest, l’aile nord-est et la rampe vers le R-1.",
+          "Comparer l’effet de la fermeture des portes coupe-feu et de l’ouverture de l’exutoire R-2.",
+          "Fermer la porte coupe-feu sud du R-1 et vérifier que la fumée venue de la rampe ne gagne pas le reste du R-1.",
         ],
-        watch: `Le feu grandit lentement. Sa puissance maximale est atteinte vers ${Math.round(vehicleFires[key].peakSeconds/60)} min, alors que la visibilité baisse bien avant. Portes coupe-feu fermées, l’exutoire S2 ne tire pas faute d’arrivée d’air. La fumée peut monter au S1 par la rampe, sans porte. La porte coupe-feu sud du S1 se ferme à la main et la retient dans l’aile sud-est du S1. Les portes coupe-feu ouvertes au départ sont une hypothèse.`,
+        watch: `Le feu grandit lentement. Sa puissance maximale est atteinte vers ${Math.round(vehicleFires[key].peakSeconds/60)} min, alors que la visibilité baisse bien avant. Portes coupe-feu fermées, l’exutoire R-2 ne tire pas faute d’arrivée d’air. La fumée peut monter au R-1 par la rampe, sans porte. La porte coupe-feu sud du R-1 se ferme à la main et la retient dans l’aile sud-est du R-1. Les portes coupe-feu ouvertes au départ sont une hypothèse.`,
       }])),
     },
     ferrajo: {
@@ -22842,7 +22849,7 @@ Error generating stack: ` +
     }, []);
     tt.useEffect(() => {
       model.current?.update({ scenario, state, floor, planBuilding: props.planBuilding, allLevels, revision: props.viewRevision, selected,
-        scaleRoomId: props.scaleRoomId, tool, smoke: view.smoke, flux: view.flows,
+        tool, smoke: view.smoke, flux: view.flows,
         label: `Vue 3D · ${scenario.building.name} · ${allLevels ? "Tous les niveaux" : planFloorLabel(scenario, floor)}` });
     });
     const turn = (label, text, action) => el("button", { title: label, "aria-label": label, onClick: action }, text);
@@ -24541,7 +24548,7 @@ Error generating stack: ` +
                       },
                     }),
                     view.mode==="3d" && el(View3D,{scenario:t,state:a,selected:m,tool:r,floor:S,planBuilding:planGroup,
-                      viewRevision:planViewRevision,view,update:updateView,floors:planFloors.length,scaleRoomId:selectedRoomId,
+                      viewRevision:planViewRevision,view,update:updateView,floors:planFloors.length,
                       planTarget,planActions,onPick:pickIn3D,onStorey:openStorey}),
                   ],
                 }),
@@ -25913,7 +25920,7 @@ Error generating stack: ` +
                                       ? "Dans la situation A du RAMA, seul le foyer isolé est activé, porte fermée, avec deux palettes EURO. Règle la charge avec − et + dans l’inspecteur. Dans Foyers du RAMA, sélectionne le foyer ouvert pour l’activer séparément. Le profil Manuel permet de régler la réserve, les fumées et le CO."
                                       : currentMode==="exercise"
                                       ? "En mode Exercices, chaque scénario commence par un foyer en situation A. Le moteur simule cinq minutes puis se met en pause. La situation B, lorsqu’elle existe, propose un autre départ avec foyer."
-                                      : "En Standard, la situation A commence sans foyer, portes fermées. Les six scénarios visibles sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré. Le scénario 05 propose un feu en buanderie B ou sur la place P2.",
+                                      : "En Standard, la situation A commence sans foyer, portes fermées. Les scénarios sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré. Le scénario 04 propose un feu en buanderie B ou sur la place P2.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {

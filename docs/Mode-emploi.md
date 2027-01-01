@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.39.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.40.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -20,18 +20,18 @@ La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l
 
 ## Préparer l’exercice
 
-Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 20 situations dans 8 scénarios. Le mode Standard regroupe les scénarios 01 à 07. **Exercices · Flux et fumée** reprend les scénarios 01 à 07 avec uniquement les douze situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Les scénarios 01 et 04 proposent uniquement A. Les scénarios 02, 03, 05, 06 et 07 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les trois modèles masqués restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
+Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ**. Le catalogue affiche 18 situations dans 7 scénarios. Le mode Standard regroupe les scénarios 01 à 06. **Exercices · Flux et fumée** reprend les scénarios 01 à 06 avec uniquement les onze situations comportant un foyer. La situation B du mode Standard devient A en mode Exercices et la C devient B. Le scénario 01 propose uniquement A. Les scénarios 02 à 06 proposent A et B. Par exemple, le feu sur le canapé du séjour A du scénario 02 correspond à la situation C en Standard et B en Exercices. Les quatre modèles masqués, dont le parking sur un niveau, restent accessibles via **Charger** avec un exercice enregistré. Le mode Expert ouvre directement le scénario 10, **RAMA · Caissons de formation**, en situation A.
 
 - Ouvre **Fiche pédagogique** dans l’inspecteur pour lire le descriptif, les conditions initiales, les objectifs et les points de vigilance de la situation.
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
 - Les bandeaux, la barre de simulation et la légende s’affinent sur les fenêtres peu hautes pour laisser davantage de place au plan. Le plan s’ouvre à **100 %**, son cadrage de référence agrandi. Utilise **+** et **−** pour régler le zoom ou **Recentrer le plan** pour revenir à ce cadrage.
 - Au-dessus des outils, la carte du bâtiment indique le nombre de niveaux, le nombre de volumes et la surface totale. Le menu **Niveau affiché** suit l’ordre des étages du haut vers le bas. Les niveaux positifs sont au-dessus du RDC, et les sous-sols sont en dessous. Les flèches **↑** et **↓** permettent de monter et de descendre dans le menu.
 - Clique sur une pièce du plan pour afficher son nom et sa surface en m². Les autres pièces restent sans étiquette. Le texte se place à l’intérieur de la pièce et tient compte des murs, des ouvrants et des équipements. Dans les petites pièces, le nom peut être abrégé ou remplacé par un repère numéroté, avec le détail en marge quand la place le permet.
-- L’étiquette indique aussi la hauteur sous plafond (HSP) quand elle tient dans la pièce sans couvrir le mobilier. Dans les scénarios 01 à 04, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs. Elles sont masquées au départ.
+- L’étiquette indique aussi la hauteur sous plafond (HSP) quand elle tient dans la pièce sans couvrir le mobilier. Dans les scénarios 01 à 03, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs. Elles sont masquées au départ.
 - Ouvre **Locaux** sous le plan pour retrouver tous les noms complets et les surfaces du niveau et du bâtiment affichés. Clique sur une ligne, un repère ou son texte en marge pour sélectionner la pièce. Utilise **Échap** pour fermer la liste. Les locaux absents de l’image du plan sont repris sous le plan lors de l’export PNG.
 - Pour les caves communicantes, le plan indique la surface totale du groupe. L’inspecteur distingue cette surface de celle de la partie sélectionnée.
 - Sélectionne un local pour lire sa hauteur sous plafond et son volume dans l’inspecteur. L’inspecteur affiche la HSP en lecture seule. Par défaut, elle vaut 2,50 m aux niveaux de logements et 2,60 m aux niveaux de parking souterrain. Les autres locaux ont leurs cotes propres.
-- Clique sur un ouvrant pour changer son état. Sélectionne-le dans la liste pour régler une ouverture partielle. Les portes, fenêtres et exutoires sont rouges quand ils sont fermés et verts quand ils sont ouverts. Les sauts-de-loup restent ouverts. Dans le scénario 05, l’inspecteur propose les réglages d’ouverture de la porte de garage.
+- Clique sur un ouvrant pour changer son état. Sélectionne-le dans la liste pour régler une ouverture partielle. Les portes, fenêtres et exutoires sont rouges quand ils sont fermés et verts quand ils sont ouverts. Les sauts-de-loup restent ouverts. Dans le scénario 04, l’inspecteur propose les réglages d’ouverture de la porte de garage.
 - Les portes d’ascenseur et du monte-voitures se règlent sur **Ouvert** ou **Fermé**. À l’import d’une ancienne sauvegarde, une porte d’ascenseur entrouverte devient entièrement ouverte.
 - Clique sur **Vent** en haut à droite pour régler sa vitesse avec le curseur et sa direction sur la rose des vents. La direction indique vers où souffle le vent. La température extérieure se règle dans le même panneau.
 - Choisis **+ Foyer** ou **+ Ventilateur**, puis clique sur le plan. Utilise **Sélection** pour déplacer l’équipement et régler ses paramètres dans l’inspecteur. La corbeille et la touche **Suppr** (ou **Retour arrière** sur Mac) retirent l’équipement sélectionné. Dans un champ, la touche sert à effacer le texte.
@@ -42,11 +42,10 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 |---|---|---|
 | 01 | Appartement | 01 |
 | 02 | Immeuble R+1 avec exutoire | 03 |
-| 03 | Parking sur un niveau | 06 |
-| 04 | Parking sur trois niveaux | 07 |
-| 05 | Résidence du R-1 au R+2 | 08 |
-| 06 | Résidence du R-3 à l’attique | 09 |
-| 07 | Bâtiment sur parking · Rez, S1, S2 | – |
+| 03 | Parking sur trois niveaux, avec un local borgne au R-1 | 07 |
+| 04 | Résidence du R-1 au R+2 | 08 |
+| 05 | Résidence du R-3 à l’attique | 09 |
+| 06 | Bâtiment sur parking · Rez, R-1, R-2 | – |
 
 Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées sauf celle du palier vers la cage au RDC du scénario 02. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
 
@@ -57,11 +56,11 @@ Pour comparer les deux situations, ouvre dans chaque essai la porte d’entrée 
 - En **B**, l’exutoire s’ouvre. Observe son débit et la concentration de fumée dans la cage.
 - En **C**, la commande affiche « L’exutoire ne fonctionne pas. Il reste fermé. » Son débit reste nul. La simulation continue.
 
-Dans le **scénario 03**, la [situation C](captures/v0.32.0/03-local.png) démarre avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
+Dans la **situation C** du **scénario 03**, l’exercice démarre au R-1 avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
 
-Dans le **scénario 04**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux en vue 3D.
+Dans le **scénario 03**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux en vue 3D.
 
-Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilateur.
+Dans le **scénario 04**, deux autres situations commencent au R-1 sans ventilateur.
 
 | Situation | Foyer unique | Seule porte ouverte |
 |---|---|---|
@@ -70,14 +69,14 @@ Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilat
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
 
-Dans le **scénario 07**, deux situations placent un véhicule en feu dans l’aile sud-est du S2. Les portes coupe-feu sont ouvertes et l’exutoire est fermé. L’état de départ des portes coupe-feu est une hypothèse.
+Dans le **scénario 06**, deux situations placent un véhicule en feu dans l’aile sud-est du R-2. Les portes coupe-feu sont ouvertes et l’exutoire est fermé. L’état de départ des portes coupe-feu est une hypothèse.
 
 | Situation | Puissance maximale | Maximum vers | Énergie | Suie | CO à l’air libre |
 |---|---|---|---|---|---|
 | **B · Véhicule conventionnel** | 4 240 kW | 24 min | 5 970 MJ | 1,5 g/MJ | 1,5 g/MJ |
 | **C · Véhicule électrique** | 5 670 kW | 28 min | 6 850 MJ | 2,3 g/MJ | 1,5 g/MJ |
 
-Ces valeurs sont des moyennes d’essais publiés sur des voitures, et les écarts d’un véhicule à l’autre sont importants. La puissance, la durée et l’énergie viennent d’une [synthèse d’essais](https://link.springer.com/article/10.1007/s10694-025-01701-5) (feu parti de l’habitacle). Le CO vient de l’INERIS (Lecocq et al., 2012) et du [rapport RISE 2020:90](https://ri.diva-portal.org/smash/get/diva2:1522149/FULLTEXT01.pdf), la suie de ce dernier. Le CO augmente quand l’oxygène manque, comme pour les autres foyers. Le fluorure d’hydrogène (HF) n’est pas calculé. La fumée peut monter au S1 par la rampe. Ferme à la main la porte coupe-feu sud du S1 pour la retenir dans l’aile sud-est de ce niveau. Ces données ne se modifient pas dans l’inspecteur. Le foyer peut être déplacé, retardé ou éteint.
+Ces valeurs sont des moyennes d’essais publiés sur des voitures, et les écarts d’un véhicule à l’autre sont importants. La puissance, la durée et l’énergie viennent d’une [synthèse d’essais](https://link.springer.com/article/10.1007/s10694-025-01701-5) (feu parti de l’habitacle). Le CO vient de l’INERIS (Lecocq et al., 2012) et du [rapport RISE 2020:90](https://ri.diva-portal.org/smash/get/diva2:1522149/FULLTEXT01.pdf), la suie de ce dernier. Le CO augmente quand l’oxygène manque, comme pour les autres foyers. Le fluorure d’hydrogène (HF) n’est pas calculé. La fumée peut monter au R-1 par la rampe. Ferme à la main la porte coupe-feu sud du R-1 pour la retenir dans l’aile sud-est de ce niveau. Ces données ne se modifient pas dans l’inspecteur. Le foyer peut être déplacé, retardé ou éteint.
 
 ### Raccourcis et ventilateurs
 
@@ -106,7 +105,7 @@ La barre du plan propose **Plan 2D** et **Vue 3D**. Le mode plein écran agrandi
 
 **Vue 3D** affiche le niveau choisi en maquette, dans tous les scénarios. Fais glisser pour tourner autour, utilise la molette ou **+** et **−** pour zoomer, et le clic droit pour déplacer la vue. Les boutons **Trois quarts**, **Rasante** et **Dessus** replacent la caméra. **Immeuble** montre tous les niveaux, écartés les uns des autres pour rester lisibles. Clique sur un étage pour l’ouvrir. Les murs tournés vers toi s’effacent.
 
-Sur un étage, les commandes sont celles du plan. Clique sur une pièce pour afficher son nom, sa surface et sa concentration de fumée, et sur une porte ou une fenêtre pour la manœuvrer. Les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz se placent sur le niveau affiché avec les outils du panneau de gauche. Le sapeur-pompier de 1,75 m donne l’échelle.
+Sur un étage, les commandes sont celles du plan. Clique sur une pièce pour entourer son volume en rouge et afficher son nom, sa surface et sa concentration de fumée, et sur une porte ou une fenêtre pour la manœuvrer. Les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz se placent sur le niveau affiché avec les outils du panneau de gauche. Le sapeur-pompier de 1,75 m donne l’échelle.
 
 La fumée est indicative, d’après la concentration moyenne du local. **Sa hauteur n’est pas calculée et ne doit pas être lue sur la maquette.** La vue 3D demande WebGL 2. S’il manque, un message l’indique et le plan reste utilisable.
 
@@ -114,9 +113,9 @@ La fumée est indicative, d’après la concentration moyenne du local. **Sa hau
 
 Pour observer la montée, ouvre **02 · Immeuble R+1 avec exutoire**, situation B. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Vue 3D** et **Immeuble**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
 
-Dans le scénario 05, chaque bâtiment possède un séjour de chaque côté de son noyau central aux niveaux de logements. Dans le scénario 06, l’accès au monte-voitures est dégagé aux deux niveaux de parking. Les places P7 et P17 sont retirées et les autres numéros sont conservés.
+Dans le scénario 04, chaque bâtiment possède un séjour de chaque côté de son noyau central aux niveaux de logements. Dans le scénario 05, l’accès au monte-voitures est dégagé aux deux niveaux de parking. Les places P7 et P17 sont retirées et les autres numéros sont conservés.
 
-Dans le scénario 02, la cuisine et le séjour de l’appartement B forment un seul volume de 31,2 m² à chaque étage, dans toutes les situations. Les fenêtres de la cage d’escalier donnent sur l’extérieur au R+1 et au R+2. Elles sont fermées au départ. Au R-1 du scénario 05, la porte d’accès aux caves de chaque bâtiment fait face à sa porte côté parking.
+Dans le scénario 02, la cuisine et le séjour de l’appartement B forment un seul volume de 31,2 m² à chaque étage, dans toutes les situations. Les fenêtres de la cage d’escalier donnent sur l’extérieur au R+1 et au R+2. Elles sont fermées au départ. Au R-1 du scénario 04, la porte d’accès aux caves de chaque bâtiment fait face à sa porte côté parking.
 
 ## Comparer les deux foyers du RAMA
 
@@ -184,7 +183,7 @@ Ouvre **Chronologie des mesures** dans l’inspecteur pour suivre la puissance e
 
 ### Multigaz
 
-Choisis **Multigaz**, puis clique dans un volume. Tu peux aussi déposer l’outil sur le plan. Les mesures s’affichent sous la jauge d’efficience. Sélectionne le détecteur pour régler ses alarmes A1 et A2. Le CO est affiché en ppm et l’O₂ en % vol. Les voies H₂S et Ex affichent un tiret. Le bilan CO reprend les mesures du détecteur et le temps d’atteinte du repère pédagogique.
+Choisis **Multigaz**, puis clique dans un volume. Tu peux aussi déposer l’outil sur le plan. En vue 3D, un pompier tient l’appareil dans les mains. Les mesures s’affichent sous la jauge d’efficience. Sélectionne le détecteur pour régler ses alarmes A1 et A2. Le CO est affiché en ppm et l’O₂ en % vol. Les voies H₂S et Ex affichent un tiret. Le bilan CO reprend les mesures du détecteur et le temps d’atteinte du repère pédagogique.
 
 ### Manches à air
 
