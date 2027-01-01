@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.36.2",
+    version: "0.37.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15213,6 +15213,8 @@ Error generating stack: ` +
     });
   }
   const housingTitle = "Immeuble R+1 avec exutoire";
+  // Two flights of eight treads, a half landing on the facade and the arrival landing.
+  const ENCLOSED_STAIR_DEPTH_M = 4.4;
   function Vb(t, e, n = 3) {
     let l = R1(
       t && e ? housingTitle : `Immeuble · cage ${t ? "cloisonnée" : "ouverte"} · ${e ? "exutoire toiture" : "sans exutoire"}`,
@@ -15330,16 +15332,16 @@ Error generating stack: ` +
     if ((A1(l), t))
       for (let a of [0, 1]) {
         let i = l.building.rooms.find((u) => u.id === `stair-${a}`);
-        ((i.depth = 3),
+        ((i.depth = ENCLOSED_STAIR_DEPTH_M),
           l.building.rooms.push({
             ...i,
             id: `landing-${a}`,
             name: "Palier",
             role: "room",
-            y: 5,
-            depth: 5,
+            y: i.y + ENCLOSED_STAIR_DEPTH_M,
+            depth: 8 - ENCLOSED_STAIR_DEPTH_M,
           }),
-          Ue(l, "stair-front", a, 10, 5, 13, 5),
+          Ue(l, "stair-front", a, 10, i.y + ENCLOSED_STAIR_DEPTH_M, 13, i.y + ENCLOSED_STAIR_DEPTH_M),
           ln(
             l,
             "stair-door",
@@ -15347,7 +15349,7 @@ Error generating stack: ` +
             a,
             "stair-front",
             11.5,
-            5,
+            i.y + ENCLOSED_STAIR_DEPTH_M,
             `landing-${a}`,
             `stair-${a}`,
             0,
@@ -17540,7 +17542,7 @@ Error generating stack: ` +
     mode: "plan", orientation: "auto", position: 0.5, split: 0.6,
     smoke: true, particles: true, fresh: true, hot: true, pressures: false,
     temperatures: true, rates: true, names: true, line: true, neutral: true,
-    numbers: true, grid: false, flows: true, table: false,
+    numbers: true, grid: false, dimensions: true, flows: true, table: false,
   };
   function readView(saved) {
     const result = { ...viewDefaults };
@@ -17998,6 +18000,7 @@ Error generating stack: ` +
         ],
       }),
       sound: (0, D.jsx)("path", { d: "M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" }),
+      ruler: (0, D.jsx)("path", { d: "M3 16 16 3l5 5L8 21zM7 12l2 2m1-5 3 3m0-6 2 2" }),
       undo: (0, D.jsx)("path", { d: "M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12h-3" }),
       redo: (0, D.jsx)("path", { d: "m16 5 5 5-5 5M21 10H10a6 6 0 0 0 0 12h3" }),
       report: (0, D.jsx)("path", { d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" }),
@@ -18341,6 +18344,43 @@ Error generating stack: ` +
     }));
   }
 
+  // Enclosed stairwells of the three-storey block. Older saved exercises keep their 3 m stairwell and its symbol.
+  function isHalfTurnStair(scenario, room) {
+    return room.role === "stair" && /^stair-\d$/.test(room.id) && Math.abs(room.width - 3) < 1e-6 &&
+      scenario.building.rooms.some(other => /^landing-\d$/.test(other.id) && Math.abs(other.y - room.y - ENCLOSED_STAIR_DEPTH_M) < 1e-6);
+  }
+
+  function drawHalfTurnStair(context, { width, depth, up }, scale) {
+    const landing = 1.06, gap = 0.2, flight = (width - gap) / 2, steps = 8;
+    const line = points => {
+      context.beginPath();
+      points.forEach(([x, y], i) => i ? context.lineTo(x * scale, y * scale) : context.moveTo(x * scale, y * scale));
+      context.stroke();
+    };
+    context.strokeStyle = PLAN_LINE;
+    for (const x of [0, flight + gap])
+      for (let i = 0; i <= steps; i++) {
+        const y = landing + (depth - landing) * i / steps;
+        line([[x, y], [x + flight, y]]);
+      }
+    context.strokeStyle = PLAN_WALL;
+    context.lineWidth = 1.2;
+    context.fillStyle = "#fff";
+    context.beginPath();
+    context.rect(flight * scale, landing * scale, gap * scale, (depth - landing) * scale);
+    context.fill();
+    context.stroke();
+    // Walking line: up on the lower floors, down from the last one.
+    const left = flight / 2, right = width - flight / 2;
+    const start = up ? left : right, end = up ? right : left, turn = landing * 0.74;
+    line([[start, depth - 0.1], [start, turn], [end, turn], [end, depth - 0.06]]);
+    line([[end - 0.12, depth - 0.26], [end, depth - 0.06], [end + 0.12, depth - 0.26]]);
+    context.beginPath();
+    context.arc(start * scale, (depth - 0.1) * scale, Math.max(2, 0.05 * scale), 0, Math.PI * 2);
+    context.fillStyle = PLAN_WALL;
+    context.fill();
+  }
+
   function Z1(t, e) {
     let n = [],
       l = Ws(t, e),
@@ -18397,6 +18437,11 @@ Error generating stack: ` +
       return n;
     }
     if(t.thermalStudy==="rama")return ramaStairs(e);
+    if (isHalfTurnStair(t, e)) {
+      const floors = t.building.rooms.filter(room => /^stair-\d$/.test(room.id)).map(R);
+      return [{ kind: "halfturn", x: e.x + 0.06, y: e.y + 0.14, width: e.width - 0.12, depth: 3.06,
+        up: R(e) < Math.max(...floors) }];
+    }
     if (e.role === "stair")
       return (
         n.push({
@@ -18444,212 +18489,124 @@ Error generating stack: ` +
     ));
   }
 
+  const PLAN_WALL = "#1b1d21";
+  const PLAN_LINE = "#8d949c";
+  const PLAN_LINE_LIGHT = "#c3c8ce";
+
+  // Furniture is plain line work, so that smoke, flows and equipment stand out on the plan.
   function drawResidentialFurniture(context, item, width, depth, scale) {
     context.scale(scale, scale);
-    context.lineWidth = Math.max(0.018, 0.5 / scale);
-    const woodEdge = "#9d7e5b";
-    const upholsteryEdge = "#9b8b77";
-    const porcelainEdge = "#9e9d98";
+    context.lineWidth = Math.max(0.014, 0.9 / scale);
+    context.strokeStyle = PLAN_LINE;
+    context.fillStyle = "#fff";
 
-    function material(light, dark, y = 0, height = depth) {
-      const gradient = context.createLinearGradient(0, y, 0, y + height);
-      gradient.addColorStop(0, light);
-      gradient.addColorStop(1, dark);
-      return gradient;
-    }
-
-    function finish(fill, stroke) {
-      context.fillStyle = fill;
-      context.fill();
-      if (stroke) {
-        context.strokeStyle = stroke;
-        context.stroke();
-      }
-    }
-
-    function box(x, y, w, d, fill, stroke, radius = 0.025) {
+    function box(x, y, w, d, radius = 0.02) {
       context.beginPath();
       if (context.roundRect) context.roundRect(x, y, w, d, Math.min(radius, w / 2, d / 2));
       else context.rect(x, y, w, d);
-      finish(fill, stroke);
+      context.fill();
+      context.stroke();
     }
 
-    function oval(x, y, rx, ry, fill, stroke, angle = 0) {
+    function oval(x, y, rx, ry = rx) {
       context.beginPath();
-      context.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
-      finish(fill, stroke);
+      context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
     }
 
-    function line(x1, y1, x2, y2, colour) {
-      context.strokeStyle = colour;
+    function line(x1, y1, x2, y2) {
       context.beginPath();
       context.moveTo(x1, y1);
       context.lineTo(x2, y2);
       context.stroke();
     }
 
-    function shadow(enabled) {
-      context.shadowColor = enabled ? "rgba(76, 54, 32, 0.21)" : "transparent";
-      context.shadowBlur = enabled ? 0.075 * scale : 0;
-      context.shadowOffsetY = enabled ? 0.035 * scale : 0;
-    }
-
-    function tabletop() {
-      shadow(true);
-      box(0, 0, width, depth, material("#edd4ad", "#d3a674"), woodEdge, 0.041);
-      shadow(false);
-      for (const offset of [0.14, 0.29, 0.55, 0.77, 0.88]) {
-        line(width * 0.06, depth * offset, width * 0.94, depth * (offset + 0.008), "#b88e614b");
-      }
-    }
-
-    function foliage(x, y, radius) {
-      oval(x, y, radius * 0.53, radius * 0.53, "#bb9470", "#957556");
-      const greens = ["#6d8846", "#8ca15d", "#52743d"];
-      for (let leaf = 0; leaf < 7; leaf++) {
-        const angle = leaf * (Math.PI * 2) / 7 - 0.32;
-        const dx = Math.cos(angle);
-        const dy = Math.sin(angle);
-        oval(x + dx * radius * 0.49, y + dy * radius * 0.49, radius * 0.48, radius * 0.22,
-          greens[leaf % greens.length], "#496034", angle);
-        line(x, y, x + dx * radius * 0.82, y + dy * radius * 0.82, "#a5b175");
-      }
-      oval(x, y, radius * 0.15, radius * 0.15, "#a5b175");
-    }
-
     switch (item.kind) {
-      case "rug": {
-        context.save();
-        box(0, 0, width, depth, material("#ebe4d8", "#ddd2c0"), "#d4c9b6", 0.055);
-        context.clip();
-        context.lineWidth = 0.012;
-        for (let y = 0.04; y < depth; y += 0.058) {
-          line(0, y, width, y, "#c4b69e40");
-        }
-        context.restore();
+      case "rug":
+        context.strokeStyle = PLAN_LINE_LIGHT;
+        context.setLineDash([0.08, 0.06]);
+        box(0, 0, width, depth);
+        context.setLineDash([]);
         break;
-      }
       case "bed": {
-        shadow(true);
-        box(0, 0.02, width, depth - 0.02, "#bc9e7c", woodEdge, 0.062);
-        shadow(false);
-        box(0, 0, width, 0.12, material("#dac2a2", "#b79b7a", 0, 0.12), woodEdge);
-        box(0.06, 0.14, width - 0.12, depth - 0.19, "#f7f3ec", "#bbb0a2", 0.06);
+        box(0, 0, width, depth, 0.05);
         const pillows = width >= 1.3 ? 2 : 1;
-        const pillowWidth = (width - 0.26) / pillows;
-        for (let p = 0; p < pillows; p++) {
-          box(0.12 + p * (pillowWidth + 0.02), 0.20, pillowWidth, 0.33,
-            material("#fffdf6", "#e8dfd2", 0.20, 0.33), "#b9aa96", 0.055);
-        }
-        box(0.065, 0.64, width - 0.13, depth - 0.70, material("#e1d2ba", "#bfa786", 0.64, depth - 0.70),
-          "#ac9679", 0.05);
-        box(0.065, 0.64, width - 0.13, 0.12, "#eee5d5", "#c9b89f");
+        const pillow = (width - 0.26) / pillows;
+        for (let p = 0; p < pillows; p++) box(0.12 + p * (pillow + 0.02), 0.14, pillow, 0.34, 0.05);
+        line(0, 0.62, width, 0.62);
+        line(0, 0.80, width, 0.80);
         break;
       }
       case "sectional":
       case "sofa":
       case "armchair": {
-        const chair = item.kind === "armchair";
-        const baseDepth = item.kind === "sectional" ? 0.77 : depth;
-        const cushion = material("#f1e8d9", "#dbccb7", 0, baseDepth);
-        const arm = material("#e9decc", "#cbbba3", 0, baseDepth);
-        shadow(true);
-        if (item.kind === "sectional") {
-          const chaiseWidth = Math.min(0.77, width / 3);
-          box(0, 0.12, chaiseWidth, depth - 0.12, cushion, upholsteryEdge, 0.08);
-        }
-        box(0, 0, width, baseDepth, cushion, upholsteryEdge, 0.08);
-        shadow(false);
-        box(0.02, 0.02, width - 0.04, 0.18, arm, upholsteryEdge, 0.07);
-        for (const x of [0.02, width - 0.13]) {
-          box(x, 0.15, 0.11, baseDepth - 0.18, arm, upholsteryEdge, 0.04);
-        }
-        const seats = chair ? 1 : 3;
-        const seatWidth = (width - 0.30) / seats;
-        for (let seat = 0; seat < seats; seat++) {
-          box(0.15 + seat * seatWidth, 0.24, seatWidth - 0.012, baseDepth - 0.28,
-            cushion, "#baaa94", 0.055);
-        }
-        if (!chair) {
-          for (const [x, angle] of [[0.29, -0.38], [width - 0.29, 0.38]]) {
-            context.save();
-            context.translate(x, 0.31);
-            context.rotate(angle);
-            box(-0.13, -0.10, 0.26, 0.20, "#fcf8ee", "#c8baa5", 0.033);
-            context.restore();
-          }
+        const seatDepth = item.kind === "sectional" ? 0.77 : depth;
+        const seats = item.kind === "armchair" ? 1 : 3;
+        if (item.kind === "sectional") box(0, 0, Math.min(0.77, width / 3), depth, 0.06);
+        box(0, 0, width, seatDepth, 0.06);
+        box(0.12, 0.20, width - 0.24, seatDepth - 0.22, 0.04);
+        for (let seat = 1; seat < seats; seat++) {
+          const x = 0.12 + (width - 0.24) * seat / seats;
+          line(x, 0.20, x, seatDepth - 0.02);
         }
         break;
       }
-      case "counter": {
-        box(0, 0, width, depth, material("#e8e6df", "#c9c6bd"), "#a8a59d");
-        for (let x = 0.58; x < width; x += 0.58) line(x, 0, x, depth, "#aaa79f");
-        const sink = 0.16;
-        const hob = width * 0.53;
-        box(sink, depth * 0.15, 0.48, depth * 0.70, "#f5f3ee", "#8f918b", 0.04);
-        box(sink + 0.065, depth * 0.24, 0.34, depth * 0.49, "#d1d2cf", "#92938e", 0.055);
-        line(sink + 0.22, depth * 0.19, sink + 0.22, depth * 0.37, "#777a78");
-        box(hob - 0.24, depth * 0.10, 0.48, depth * 0.80, "#535451", "#40403d");
-        for (const x of [-0.115, 0.115]) {
-          for (const y of [0.29, 0.71]) {
-            const radius = Math.min(0.080, depth * 0.155);
-            oval(hob + x, depth * y, radius, radius, "#353632", "#cfcbc2");
-          }
-        }
-        box(width - 0.53, 0, 0.53, depth, material("#f5f4ee", "#dfddd6"), "#a9a69f");
-        line(width - 0.17, depth * 0.81, width - 0.38, depth * 0.81, "#959891");
+      case "counter":
+        box(0, 0, width, depth);
+        box(0.16, depth * 0.18, 0.48, depth * 0.60, 0.05);
+        for (const x of [-0.115, 0.115])
+          for (const y of [0.29, 0.71]) oval(width * 0.53 + x, depth * y, Math.min(0.08, depth * 0.155));
+        line(width - 0.53, 0, width - 0.53, depth);
+        line(width - 0.53, 0, width, depth);
         break;
-      }
       case "wardrobe":
-        box(0, 0, width, depth, material("#eee7dd", "#d7c9b8"), "#afa18e");
-        for (let x = 0.48; x < width - 0.15; x += 0.48) line(x, 0.025, x, depth - 0.025, "#b7a997");
-        break;
-      case "table":
-      case "coffee":
-        tabletop();
-        if (item.plant || item.kind === "coffee") {
-          foliage(width * 0.45, depth * 0.51, Math.min(0.16, depth * 0.25));
-        }
+        box(0, 0, width, depth);
+        line(0, 0, width, depth);
+        line(width, 0, 0, depth);
         break;
       case "chair":
-        box(0.02, 0.03, width - 0.04, depth - 0.032, material("#e5dacf", "#c3b4a1"), upholsteryEdge, 0.086);
-        box(0, 0, width, 0.083, "#c7b9a6", upholsteryEdge, 0.032);
+        box(0, 0, width, depth, 0.06);
+        line(0, 0.07, width, 0.07);
         break;
       case "tv":
-        tabletop();
-        box(width * 0.16, depth * 0.37, width * 0.68, depth * 0.22, "#454640", "#323330");
-        break;
       case "console":
-        tabletop();
-        box(width * 0.18, depth * 0.35, width * 0.64, depth * 0.23, "#514d46");
+        box(0, 0, width, depth);
+        box(width * 0.14, depth * 0.38, width * 0.72, depth * 0.20);
         break;
       case "nightstand":
-        tabletop();
-        oval(width / 2, depth / 2, depth * 0.34, depth * 0.34, "#fff2cf", "#ae9364");
+        box(0, 0, width, depth);
+        oval(width / 2, depth / 2, depth * 0.28);
         break;
       case "lamp":
-        oval(width / 2, depth / 2, width * 0.45, depth * 0.45, "#f6e8c9", "#b29a71");
-        oval(width / 2, depth / 2, width * 0.14, depth * 0.14, "#b89b69");
+        oval(width / 2, depth / 2, width * 0.45, depth * 0.45);
+        oval(width / 2, depth / 2, width * 0.14, depth * 0.14);
         break;
-      case "plant":
-        foliage(width / 2, depth / 2, Math.min(width, depth) / 2);
+      case "plant": {
+        const radius = Math.min(width, depth) / 2;
+        oval(width / 2, depth / 2, radius);
+        for (let leaf = 0; leaf < 6; leaf++) {
+          const angle = leaf * Math.PI / 3;
+          line(width / 2, depth / 2, width / 2 + Math.cos(angle) * radius * 0.9, depth / 2 + Math.sin(angle) * radius * 0.9);
+        }
         break;
+      }
       case "shower":
-        box(0, 0, width, depth, "#f3f3ef", porcelainEdge, 0.033);
-        line(0.025, 0.025, width - 0.025, depth - 0.025, "#c3c4bd");
-        line(width - 0.025, 0.025, 0.025, depth - 0.025, "#c3c4bd");
-        oval(width / 2, depth / 2, 0.046, 0.046, "#f9f9f6", porcelainEdge);
+        box(0, 0, width, depth);
+        line(0, 0, width, depth);
+        line(width, 0, 0, depth);
+        oval(width / 2, depth / 2, 0.05);
         break;
       case "wc":
-        box(0.03, 0, width - 0.06, depth * 0.31, "#eeefeb", porcelainEdge, 0.06);
-        oval(width / 2, depth * 0.59, width * 0.40, depth * 0.38, "#fffefa", porcelainEdge);
-        oval(width / 2, depth * 0.60, width * 0.26, depth * 0.24, "#f0f0ed", "#c5c5bc");
+        box(width * 0.08, 0, width * 0.84, depth * 0.30, 0.03);
+        oval(width / 2, depth * 0.62, width * 0.34, depth * 0.35);
         break;
       case "sink":
-        box(0, 0, width, depth, "#f6f6f2", porcelainEdge);
-        box(width * 0.12, depth * 0.12, width * 0.76, depth * 0.64, "#e2e3de", "#b7b8af", 0.055);
-        line(width / 2, depth * 0.63, width / 2, depth * 0.90, "#777a75");
+        box(0, 0, width, depth);
+        box(width * 0.14, depth * 0.14, width * 0.72, depth * 0.60, 0.07);
         break;
+      default:
+        box(0, 0, width, depth, 0.03);
     }
   }
 
@@ -18738,8 +18695,9 @@ Error generating stack: ` +
       (t.lineJoin = "round"));
     for (const u of pieces) {
       (t.save(), t.translate(l(u.x), a(u.y)));
-      if(u.kind==="flight" || u.kind==="spiral") {
-        drawRamaStairs(t,u,i);
+      if(u.kind==="flight" || u.kind==="spiral" || u.kind==="halfturn") {
+        if(u.kind==="halfturn")drawHalfTurnStair(t,u,i);
+        else drawRamaStairs(t,u,i);
         t.restore();
         continue;
       }
@@ -19461,16 +19419,22 @@ Error generating stack: ` +
     }
     const rama=t.scenario.thermalStudy==="rama";
     const verticalMargin = t.panelsCollapsed ? 60 : 84;
+    const dimensionMargin = t.dimensions && hasPlanDimensions(t.scenario) ? PLAN_DIMENSION_MARGIN_M : 0;
+    // The lightwell captions stand above the facade.
+    if (dimensionMargin) for (const port of displayed.building.openings)
+      if (port.kind === "lightwell") equipment.push({ x: qo(port).x + port.normal.x * 0.6, y: qo(port).y + port.normal.y * 0.6 });
+    // Keep the lower dimension chains above the zoom buttons and the scale bar.
+    const dimensionReserve = dimensionMargin ? Math.min(60, a.h * 0.1) : 0;
     let S = Math.min(rama?-2.6:Infinity,...g.map((x) => x.x), ...equipment.map(point => point.x)) - 0.65,
-      T = Math.max(...g.map((x) => x.x + x.width), ...equipment.map(point => point.x)) + 0.65,
+      T = Math.max(...g.map((x) => x.x + x.width + dimensionMargin), ...equipment.map(point => point.x)) + 0.65,
       C = Math.min(...g.map((x) => x.y), ...equipment.map(point => point.y)) - 0.65,
-      v = Math.max(rama&&t.floor===0?6.92:-Infinity,...g.map((x) => x.y + x.depth), ...equipment.map(point => point.y)) + 0.65,
-      availableScale = Math.min(Math.max(a.w - 44, 1) / (T - S), Math.max(a.h - verticalMargin, 1) / (v - C)),
-      fittingLimit = Math.min(Math.max(a.w - 24, 1) / (T - S), Math.max(a.h - 32, 1) / (v - C)),
+      v = Math.max(rama&&t.floor===0?6.92:-Infinity,...g.map((x) => x.y + x.depth + dimensionMargin), ...equipment.map(point => point.y)) + 0.65,
+      availableScale = Math.min(Math.max(a.w - 44, 1) / (T - S), Math.max(a.h - verticalMargin - dimensionReserve, 1) / (v - C)),
+      fittingLimit = Math.min(Math.max(a.w - 24, 1) / (T - S), Math.max(a.h - 32 - dimensionReserve, 1) / (v - C)),
       c = Math.min(availableScale * DEFAULT_PLAN_ZOOM, fittingLimit) * (u / DEFAULT_PLAN_ZOOM),
       p = {
         x: a.w / 2 - ((S + T) / 2) * c + f.x,
-        y: a.h / 2 - ((C + v) / 2) * c + f.y,
+        y: (a.h - dimensionReserve) / 2 - ((C + v) / 2) * c + f.y,
       },
       b = (0, Wt.useRef)({ size: a, scale: c, offset: p });
     ((b.current = { size: a, scale: c, offset: p }),
@@ -19882,6 +19846,117 @@ Error generating stack: ` +
       ],
     });
   }
+  const planWallRuns = new WeakMap();
+  // Split a wall where it stops separating inside from outside. Saved walls can run along several rooms.
+  function wallRuns(wall, rooms) {
+    const cached = planWallRuns.get(wall);
+    if (cached?.rooms.length === rooms.length && cached.rooms.every((room, i) => room === rooms[i])) return cached.runs;
+    const frame = segmentFrame([wall.start.x, wall.start.y], [wall.end.x, wall.end.y]);
+    const near = rooms.filter(room => room.x <= Math.max(wall.start.x, wall.end.x) + 0.1 && room.x + room.width >= Math.min(wall.start.x, wall.end.x) - 0.1 &&
+      room.y <= Math.max(wall.start.y, wall.end.y) + 0.1 && room.y + room.depth >= Math.min(wall.start.y, wall.end.y) - 0.1);
+    const count = Math.max(1, Math.ceil(frame.length / 0.25)), runs = [];
+    for (let i = 0; i < count; i++) {
+      const along = (i + 0.5) * frame.length / count;
+      const x = wall.start.x + frame.ux * along, y = wall.start.y + frame.uy * along;
+      const indoors = [-0.06, 0.06].map(side => near.some(room => roomContains(room, { x: x - frame.uy * side, y: y + frame.ux * side })));
+      const facade = indoors[0] !== indoors[1];
+      const last = runs[runs.length - 1];
+      if (last?.facade === facade) last.to = (i + 1) * frame.length / count;
+      else runs.push({ facade, from: i * frame.length / count, to: (i + 1) * frame.length / count });
+    }
+    for (const run of runs) {
+      run.start = { x: wall.start.x + frame.ux * run.from, y: wall.start.y + frame.uy * run.from };
+      run.end = { x: wall.start.x + frame.ux * run.to, y: wall.start.y + frame.uy * run.to };
+    }
+    planWallRuns.set(wall, { rooms: [...rooms], runs });
+    return runs;
+  }
+  const FACADE_THICKNESS_M = 0.26, PARTITION_THICKNESS_M = 0.12;
+  const wallPixels = (facade, scale) => facade ? Math.max(6, FACADE_THICKNESS_M * scale) : Math.max(3.5, PARTITION_THICKNESS_M * scale);
+  // An opening sits in a facade when one of its sides is the outside.
+  const openingWallPixels = (port, scale) => wallPixels(port.a === null || port.b === null, scale);
+
+  function drawPlanWalls(context, building, X, Y, scale) {
+    context.strokeStyle = PLAN_WALL;
+    context.lineCap = "square";
+    for (const wall of building.walls) for (const { facade, start, end } of wallRuns(wall, building.rooms)) {
+      context.lineWidth = wallPixels(facade, scale);
+      context.beginPath();
+      context.moveTo(X(start.x), Y(start.y));
+      context.lineTo(X(end.x), Y(end.y));
+      context.stroke();
+    }
+  }
+
+  // Dimension chains along the south and east sides. Irregular residences and the RAMA keep their own drawings.
+  const PLAN_DIMENSION_MARGIN_M = 0.55;
+  const hasPlanDimensions = scenario => !scenario.residentialPlan && scenario.thermalStudy !== "rama";
+  function planDimensions(rooms) {
+    const left = Math.min(...rooms.map(room => room.x)), right = Math.max(...rooms.map(room => room.x + room.width));
+    const top = Math.min(...rooms.map(room => room.y)), bottom = Math.max(...rooms.map(room => room.y + room.depth));
+    const ticks = (values, low, high) => [...new Set([low, high, ...values].map(value => Math.round(value * 1000) / 1000))].sort((a, b) => a - b);
+    return {
+      left, right, top, bottom,
+      across: ticks(rooms.filter(room => Math.abs(room.y + room.depth - bottom) < 0.01).flatMap(room => [room.x, room.x + room.width]), left, right),
+      down: ticks(rooms.filter(room => Math.abs(room.x + room.width - right) < 0.01).flatMap(room => [room.y, room.y + room.depth]), top, bottom),
+    };
+  }
+  function drawPlanDimensions(context, rooms, X, Y, scale) {
+    const { right, bottom, across, down } = planDimensions(rooms);
+    const near = FACADE_THICKNESS_M * scale / 2 + 13, step = 17;
+    context.save();
+    context.font = PLAN_SYMBOL_FONT;
+    context.textAlign = "center";
+    context.textBaseline = "alphabetic";
+    context.lineCap = "butt";
+    const chain = (values, vertical, row) => {
+      const base = (vertical ? X(right) : Y(bottom)) + near + row * step;
+      const at = value => vertical ? Y(value) : X(value);
+      const line = (a, b, c, d) => { context.beginPath(); context.moveTo(a, b); context.lineTo(c, d); context.stroke(); };
+      context.strokeStyle = PLAN_LINE;
+      context.lineWidth = 1;
+      if (vertical) line(base, at(values[0]), base, at(values.at(-1)));
+      else line(at(values[0]), base, at(values.at(-1)), base);
+      context.strokeStyle = PLAN_WALL;
+      context.lineWidth = 1.5;
+      for (const value of values) {
+        const x = vertical ? base : at(value), y = vertical ? at(value) : base;
+        line(x - 3.5, y + 3.5, x + 3.5, y - 3.5);
+      }
+      context.fillStyle = "#4b515a";
+      for (let i = 1; i < values.length; i++) {
+        const text = yt(values[i] - values[i - 1], 2), middle = (at(values[i]) + at(values[i - 1])) / 2;
+        if (Math.abs(at(values[i]) - at(values[i - 1])) < context.measureText(text).width + 8) continue;
+        context.save();
+        context.translate(vertical ? base : middle, vertical ? middle : base);
+        if (vertical) context.rotate(-Math.PI / 2);
+        context.fillText(text, 0, -4);
+        context.restore();
+      }
+    };
+    for (const [values, vertical] of [[across, false], [down, true]]) {
+      const split = values.length > 2 && scale >= 26;
+      if (split) chain(values, vertical, 0);
+      chain([values[0], values.at(-1)], vertical, split ? 1 : 0);
+    }
+    context.restore();
+  }
+
+  const isWetRoom = room => /^(salle d’eau|salle de bains|wc|toilettes)/i.test(room.name);
+  function drawFloorTiles(context, room, X, Y, scale) {
+    if (0.3 * scale < 5) return;
+    context.save();
+    traceRoom(context, room, X, Y);
+    context.clip();
+    context.strokeStyle = "#dde2e7";
+    context.lineWidth = 1;
+    context.beginPath();
+    for (let x = room.x + 0.3; x < room.x + room.width; x += 0.3) { context.moveTo(X(x), Y(room.y)); context.lineTo(X(x), Y(room.y + room.depth)); }
+    for (let y = room.y + 0.3; y < room.y + room.depth; y += 0.3) { context.moveTo(X(room.x), Y(y)); context.lineTo(X(room.x + room.width), Y(y)); }
+    context.stroke();
+    context.restore();
+  }
+
   function appendPlanPolygon(context, [[x, y], ...remaining], screenX, screenY) {
     context.moveTo(screenX(x), screenY(y));
     for (const [x, y] of remaining) context.lineTo(screenX(x), screenY(y));
@@ -19951,7 +20026,8 @@ Error generating stack: ` +
       traceRoom(context, room, screenX, screenY, 8 / scale);
       context.stroke();
     } else {
-      context.strokeRect(screenX(room.x) + 8, screenY(room.y) + 8, room.width * scale - 16, room.depth * scale - 16);
+      const inset = Math.max(8, FACADE_THICKNESS_M * scale / 2 + 4);
+      context.strokeRect(screenX(room.x) + inset, screenY(room.y) + inset, room.width * scale - 2 * inset, room.depth * scale - 2 * inset);
     }
     context.restore();
   }
@@ -19995,7 +20071,9 @@ Error generating stack: ` +
       const members = group?.rooms ?? [room];
       const area = members.reduce((sum,item)=>sum+roomArea(item),0);
       const name = group?.name ?? room.name;
+      const heights = new Set(members.map(item=>item.height));
       entries.push({room, members, name, number:entries.length+1,
+        ceiling:heights.size===1 ? "HSP "+yt(room.height,2)+" m" : "",
         area:area.toLocaleString("fr-CH",{maximumFractionDigits:1})+" m²"});
     }
     return entries;
@@ -20143,7 +20221,7 @@ Error generating stack: ` +
     const viewport={x:4,y:4,width:size.w-8,depth:size.h-8};
     const occupied=planLabelObstacles(plan,layout,X,Y,showFlux);
     const walls=planLabelWalls(plan.building,scale,X,Y);
-    const clearance=Math.max(6,scale*.08+3);
+    const clearance=Math.max(6,scale*FACADE_THICKNESS_M/2+3);
     const labels=[],pending=[],markers=[];
     const shapes=new Map();
     for (const room of plan.building.rooms) {
@@ -20172,13 +20250,17 @@ Error generating stack: ` +
       if(!Gi(shape.bounds,viewport))continue;
       const candidates=roomLabelTitles(name);
       let best;
+      const place=(title,ceiling)=>labelWithinRoom(shape,{title,ceiling,number:entry.number,
+        width:4+Math.max(...[...title.map(text=>width(text,PLAN_NAME_FONT)),width(area,PLAN_MEASUREMENT_FONT),
+          ceiling?width(ceiling,PLAN_MEASUREMENT_FONT):0,smokeWidth]),
+        depth:(title.length+1+(ceiling?1:0)+(smokeWidth?1:0))*PLAN_LABEL_LINE_HEIGHT+2,
+      },viewport,occupied,shape.furniture,clearance);
       for(const title of candidates) {
-        const box={title,number:entry.number,
-          width:4+Math.max(...title.map(text=>width(text,PLAN_NAME_FONT)),width(area,PLAN_MEASUREMENT_FONT),smokeWidth),
-          depth:(title.length+1+(smokeWidth?1:0))*PLAN_LABEL_LINE_HEIGHT+2};
-        const result=labelWithinRoom(shape,box,viewport,occupied,shape.furniture,clearance);
+        const result=place(title,"");
         if(!result)continue;
-        best=result;
+        // The ceiling height is added only where it covers no furniture and keeps the full name.
+        const detailed=entry.ceiling && title===candidates[0] && place(title,entry.ceiling);
+        best=detailed && !detailed.backdrop ? detailed : result;
         break;
       }
       if(best){
@@ -20271,7 +20353,7 @@ Error generating stack: ` +
     }
     for(const marker of result.markers)numberTag(marker.number,marker.x+marker.width/2,marker.y+8);
     for(const label of result.labels) {
-      const {x,y,width,depth,number,title,external,backdrop}=label;
+      const {x,y,width,depth,number,title,ceiling,external,backdrop}=label;
       const entry=entries[number-1];
       if(external)numberTag(number,x+8,y+8);
       else if(backdrop || entry.smoke) {
@@ -20279,7 +20361,7 @@ Error generating stack: ` +
         context.fillRect(x,y,width,depth);
       }
       context.textAlign=external?"left":"center";
-      const lines=[...title,entry.area,...(entry.smoke?[entry.smoke]:[])];
+      const lines=[...title,entry.area,...(ceiling?[ceiling]:[]),...(entry.smoke?[entry.smoke]:[])];
       lines.forEach((text,index)=>{
         context.font=index<title.length?PLAN_NAME_FONT:PLAN_MEASUREMENT_FONT;
         context.fillStyle=index<title.length?"#0b0b0e":"#343436";
@@ -20441,13 +20523,13 @@ Error generating stack: ` +
   function clipSmokeOutlets(ctx, openings, outlets, size, scale, screenX, screenY) {
     ctx.beginPath();
     ctx.rect(0, 0, size.w, size.h);
-    const depth = Math.max(5, .16 * scale) + 2;
     for (const port of openings) {
       if (!outlets.has(port.id) || !port.wallId) continue;
       const width = port.width * scale * (isPermanentlyOpen(port) ? 1 : port.fraction);
       ctx.save();
       ctx.translate(screenX(port.center.x), screenY(port.center.y));
       ctx.rotate(Math.atan2(port.normal.y, port.normal.x));
+      const depth = openingWallPixels(port, scale) + 2;
       ctx.rect(-depth / 2, -width / 2, depth, width);
       ctx.restore();
     }
@@ -20571,11 +20653,13 @@ Error generating stack: ` +
       r.stroke();
     }
     if(e.scenario.thermalStudy==="rama")ramaLandings(r,e.floor,s,m,o);
+    const dimensioned = e.dimensions && hasPlanDimensions(e.scenario) && o > 0;
     const planMarks = matchingPlanMarks(e.scenario, e.floor);
     const furnishingsByRoom = new Map();
     for (let c of i.building.rooms) {
       const pieces = Z1(e.scenario, c);
       furnishingsByRoom.set(c.id, pieces);
+      if (isWetRoom(c)) drawFloorTiles(r, c, s, m, o);
       k1(r, e.scenario, c, s, m, o, pieces);
       let p = l.rooms[c.id];
       if (e.smoke && p && p.massG > 1e-6) {
@@ -20615,15 +20699,9 @@ Error generating stack: ` +
       ? drawExteriorSmoke(r, i, l, n, s, m, e.scenario.fans, e.floor) : new Set();
     r.save();
     if (outlets.size) clipSmokeOutlets(r, i.building.openings, outlets, u, o, s, m);
-    for (let c of i.building.walls)
-      ((r.strokeStyle = "#545456"),
-        (r.lineWidth = Math.max(5, 0.16 * o)),
-        (r.lineCap = "square"),
-        r.beginPath(),
-        r.moveTo(s(c.start.x), m(c.start.y)),
-        r.lineTo(s(c.end.x), m(c.end.y)),
-        r.stroke());
+    drawPlanWalls(r, i.building, s, m, o);
     r.restore();
+    if (dimensioned) drawPlanDimensions(r, i.building.rooms, s, m, o);
     const drawnParkingRamps = new Set();
     for (let c of i.building.openings) {
       if ((e.scenario.residentialPlan || e.scenario.thermalStudy==="rama") && c.route) continue;
@@ -20764,11 +20842,22 @@ Error generating stack: ` +
         : c.fraction > 0 ? "#216ba5" : "#77777a";
       r.lineCap = "butt";
       if (!outlets.has(c.id)) {
-        r.lineWidth = Math.max(9, 0.26 * o);
+        r.lineWidth = openingWallPixels(c, o) + 2;
         r.strokeStyle = "#ffffff";
         r.beginPath();
         r.moveTo(b - p.x * w, z - p.y * w);
         r.lineTo(b + p.x * w, z + p.y * w);
+        r.stroke();
+      }
+      if (!isPartition) {
+        // Jambs, and the two faces of the wall in front of a window.
+        const face = openingWallPixels(c, o) / 2;
+        const edge = (along, across) => [b + p.x * along + c.normal.x * across, z + p.y * along + c.normal.y * across];
+        r.strokeStyle = PLAN_WALL;
+        r.lineWidth = 1.2;
+        r.beginPath();
+        for (const side of [-w, w]) { r.moveTo(...edge(side, -face)); r.lineTo(...edge(side, face)); }
+        if (c.kind === "window") for (const side of [-face, face]) { r.moveTo(...edge(-w, side)); r.lineTo(...edge(w, side)); }
         r.stroke();
       }
       r.lineWidth = c.kind === "window" ? 4 : 3;
@@ -20796,12 +20885,12 @@ Error generating stack: ` +
         const openAngle = closedAngle + swingAngle;
         const hingeX = b - p.x * w;
         const hingeY = z - p.y * w;
-        ((r.strokeStyle = "#c6c6c6"), (r.lineWidth = 1));
+        ((r.strokeStyle = PLAN_LINE), (r.lineWidth = 1));
         (r.beginPath(),
           r.arc(hingeX, hingeY, w * 2, closedAngle, openAngle, !opensTowardsA),
           r.stroke(),
           (r.strokeStyle = openingColour),
-          (r.lineWidth = 2),
+          (r.lineWidth = 3),
           r.beginPath(),
           r.moveTo(hingeX, hingeY),
           r.lineTo(hingeX + Math.cos(openAngle) * 2 * w, hingeY + Math.sin(openAngle) * 2 * w),
@@ -20816,21 +20905,6 @@ Error generating stack: ` +
           r.lineTo(x + c.normal.x * 3, y + c.normal.y * 3);
         }
         r.stroke();
-      }
-      if (c.kind === "window") {
-        ((r.strokeStyle = openingColour),
-          (r.lineWidth = 1));
-        for (let A of [-4, 4])
-          (r.beginPath(),
-            r.moveTo(
-              b - p.x * w + c.normal.x * A,
-              z - p.y * w + c.normal.y * A,
-            ),
-            r.lineTo(
-              b + p.x * w + c.normal.x * A,
-              z + p.y * w + c.normal.y * A,
-            ),
-            r.stroke());
       }
       (a.type === "opening" &&
         a.id === c.id &&
@@ -21079,6 +21153,11 @@ Error generating stack: ` +
     const overlays=Array.from(t.parentNode.querySelectorAll(".plan-readouts,.north,.zoom-controls,.plan-hint,.detector-pin"))
       .map(node=>node.getBoundingClientRect()).filter(rect=>rect.width && rect.height)
       .map(rect=>({x:rect.left-host.left-3,y:rect.top-host.top-3,width:rect.width+6,depth:rect.height+6}));
+    if (dimensioned) {
+      const { left, right, top, bottom } = planDimensions(i.building.rooms);
+      overlays.push({x:s(left),y:m(bottom),width:(right-left)*o,depth:52+FACADE_THICKNESS_M*o/2},
+        {x:s(right),y:m(top),width:52+FACADE_THICKNESS_M*o/2,depth:(bottom-top)*o});
+    }
     drawPlanVolumeLabels(r, i, l, {...n,overlays,scenario:e.scenario}, s, m, furnishingsByRoom, e.flux);
     if (e.hovered) {
       const {type,id}=e.hovered;
@@ -21099,15 +21178,12 @@ Error generating stack: ` +
       T = S * o,
       C = u.w - 30 - T,
       v = u.h - 35;
-    ((r.strokeStyle = "#858586"),
-      (r.lineWidth = 1),
-      r.beginPath(),
-      r.moveTo(C, v - 4),
-      r.lineTo(C, v),
-      r.lineTo(C + T, v),
-      r.lineTo(C + T, v - 4),
-      r.stroke(),
-      (r.fillStyle = "#6d6d6e"),
+    r.fillStyle = PLAN_WALL;
+    r.fillRect(C, v - 4, T / 2, 4);
+    r.strokeStyle = PLAN_WALL;
+    r.lineWidth = 1;
+    r.strokeRect(C + 0.5, v - 3.5, T - 1, 3);
+    ((r.fillStyle = "#6d6d6e"),
       (r.font = PLAN_SYMBOL_FONT),
       (r.textAlign = "center"),
       r.fillText(`${S.toLocaleString("fr-CH")} m`, C + T / 2, v - 8));
@@ -24386,6 +24462,7 @@ Error generating stack: ` +
                       smoke: w,
                       flux: x,
                       grid: gridVisible,
+                      dimensions: view.dimensions,
                       onSelect: g,
                       onChange: ef,
                       onDetectorPlaced: () => s("select"),
@@ -24541,6 +24618,10 @@ Error generating stack: ` +
                             (0, d.jsx)("span", { children: "Flux" }),
                           ],
                         }),
+                        el("button",{className:"grid-control "+(view.dimensions?"enabled":""),"aria-pressed":view.dimensions,
+                          "aria-label":"Cotes",title:"Afficher ou masquer les cotes du plan",disabled:!hasPlanDimensions(t),
+                          onClick:()=>updateView({dimensions:!view.dimensions})},
+                          el(G,{name:"ruler",size:17}),el("span",null,"Cotes")),
                         (0, d.jsxs)("button", {
                           className: `grid-control ${gridVisible ? "enabled" : ""}`,
                           "aria-pressed": gridVisible,

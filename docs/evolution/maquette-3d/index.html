@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECASMOKE, test graphique scénario 2</title>
+<meta name="claude:search" content="Test graphique pour ECASMOKE : l'immeuble R+1 avec exutoire du scénario 2 en maquette 3D ouverte et en plan d'architecte coté. On tourne la maquette, on choisit une pièce et on règle la hauteur de la fumée avec un curseur. Maquette de bâtiment, plan d'étage, enfumage.">
+<style>
+body{color-scheme:light;margin:0;background:#fff;color:#16181c;font:16px/1.45 Inter,Arial,sans-serif;height:100dvh;display:flex;flex-direction:column}
+*{box-sizing:border-box;min-width:0}
+button,select{font:600 15px/1.2 Inter,Arial,sans-serif;color:inherit;background:#fff;border:1px solid #c9ced5;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:#16181c;color:#fff;border-color:#16181c}
+:focus-visible{outline:3px solid #216ba5;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:12px 20px;border-bottom:1px solid #dfe3e8}
+h1{font-size:20px;line-height:1.15;margin:0;margin-right:auto}h1 small{display:block;font-size:14px;font-weight:400;color:#565c65;margin-top:3px}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+</style>
+<header><h1>Immeuble R+1 avec exutoire<small>Test graphique, foyer cuisine B au R+1</small></h1>
+<div class="seg" id="modes" role="group" aria-label="Affichage"><button data-v="3d">3D</button><button data-v="both">3D et plan</button><button data-v="plan">Plan</button></div>
+<div class="seg" id="floors" role="group" aria-label="Niveau"><button data-v="0">RDC</button><button data-v="1">R+1</button><button data-v="2">R+2</button><button data-v="all">Immeuble</button></div></header>
+<style>
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px}
+#views{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);min-height:0}
+#host{position:relative;overflow:hidden;background:#f2f4f6;min-height:0}
+#plan{background:#fff;min-height:0;display:grid;border-left:1px solid #dfe3e8}#plan svg{width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+.view3d-canvas{position:absolute;inset:0;display:block;touch-action:none;outline-offset:-3px!important}
+.view3d-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.view3d-label{position:absolute;left:0;top:0;text-align:center;font-size:13px;line-height:17px;white-space:nowrap}
+.view3d-label b{display:block;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff;font-weight:650}
+.view3d-label span{display:inline-block;padding:1px 8px;border-radius:4px;background:#16181c;color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+.view3d-label[data-level=high] span{background:#15734a}.view3d-label[data-level=mid] span{background:#a84a00}.view3d-label[data-level=low] span{background:#b3141c}
+.view3d-tick{position:absolute;left:0;top:0;font:700 13px/1 Inter,Arial,sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.view3d-tools{position:absolute;left:14px;bottom:14px;right:14px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}.view3d-tools>*{pointer-events:auto}
+.view3d-tools svg{display:block}
+aside{border-left:1px solid #dfe3e8;padding:20px;overflow:auto;display:flex;flex-direction:column;gap:18px}
+aside h2{font-size:22px;margin:0;line-height:1.15}aside p{margin:0;color:#4b515a;font-size:15px}
+label{display:block;font-weight:600;font-size:15px}label output{float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:#e2001a;margin:0;display:block}
+.check{display:flex;gap:10px;align-items:center;min-height:44px}.check input{width:22px;height:22px;accent-color:#e2001a}
+.note{border-top:1px solid #dfe3e8;padding-top:16px}
+@media(max-width:860px){body{height:auto}main{display:block}#views{grid-auto-flow:row}#host{height:62dvh}#plan{height:auto;aspect-ratio:17/13;border-left:0;border-top:1px solid #dfe3e8}aside{border-left:0;border-top:1px solid #dfe3e8}header{padding:12px 16px}.seg{width:100%}.seg button{flex:1;padding:0 6px}}
+</style>
+<main><div id="views"><div id="host"><div class="view3d-tools">
+<div class="seg" id="angles" role="group" aria-label="Angle de vue"><button data-v="iso">Trois quarts</button><button data-v="low">Rasante</button><button data-v="top">Dessus</button></div>
+<div class="seg"><button id="left" aria-label="Tourner à gauche">⟲</button><button id="right" aria-label="Tourner à droite">⟳</button><button id="out" aria-label="Éloigner">−</button><button id="in" aria-label="Rapprocher">+</button></div>
+</div></div><div id="plan"></div></div>
+<aside><div><h2 id="room"></h2><p id="info"></p></div>
+<div><label for="free"><span id="freeName"></span> <output id="freeOut"></output></label><input id="free" type="range" min="0" max="2.5" step="0.05"></div>
+<div><label for="dense">Densité <output id="denseOut"></output></label><input id="dense" type="range" min="0.15" max="1" step="0.05"></div>
+<label class="check"><input id="smoke" type="checkbox" checked>Afficher la fumée</label>
+<button id="reset">Rétablir les hauteurs</button>
+<p class="note">Les hauteurs sont réglées à la main pour juger le rendu. Elles ne sortent pas encore d’un calcul. Une pièce se choisit dans la maquette ou sur le plan, une porte s’ouvre ou se ferme d’un clic.</p></aside></main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<script type="module">
+const $=id=>document.getElementById(id);
+const data=await (await fetch("./scene.json")).json();
+const start={"east-1-hall":[1,.95],"east-1":[1.45,.7],"landing-1":[1.55,.7]};
+// Cage continue sur trois niveaux : une seule couche, mesurée depuis le RDC.
+const SHAFT=8.5;let shaft;const inShaft=r=>r.role==="stair";
+const level=r=>{if(!inShaft(r))return smoke[r.id];const f=shaft.free-r.base;return {free:Math.max(0,Math.min(r.height,f)),dense:shaft.dense,full:f<=0};};
+const state=()=>Object.fromEntries(data.rooms.map(r=>[r.id,level(r)]));
+let smoke={},floor=1,all=false,mode="3d",chosen="east-1-hall",showSmoke=true,view=null,scenario;
+const reset=()=>{smoke={};shaft={free:4.8,dense:.6};for(const r of data.rooms){const s=start[r.id];smoke[r.id]={free:s?s[0]:r.height,dense:s?s[1]:.7};}};
+reset();
+const commit=()=>{scenario={environment:{temperatureC:15},building:{rooms:data.rooms,walls:data.walls,openings:data.openings.map(o=>({...o}))},fires:data.fires,fans:data.fans,detectors:[]};};
+commit();
+const room=id=>data.rooms.find(r=>r.id===id),num=(v,d=2)=>v.toLocaleString("fr-CH",{minimumFractionDigits:d,maximumFractionDigits:d});
+const area=r=>Math.abs(r.outline.reduce((s,[x,y],i)=>{const [a,b]=r.outline[(i+1)%r.outline.length];return s+x*b-a*y;},0))/2;
+const colour=o=>o.fraction>0?"#15734a":"#b3262c";
+
+// Plan
+const K=60,F=v=>(v*K).toFixed(1);
+function symbol(p){
+  const w=p.rotated?p.depth:p.width,d=p.rotated?p.width:p.depth,out=[];
+  const r=(x,y,a,b,q=0,f="#fff")=>out.push(`<rect x="${F(x)}" y="${F(y)}" width="${F(a)}" height="${F(b)}" rx="${F(q)}" fill="${f}"/>`);
+  const l=(a,b,c,e)=>out.push(`<path d="M${F(a)} ${F(b)}L${F(c)} ${F(e)}"/>`),c=(x,y,q)=>out.push(`<circle cx="${F(x)}" cy="${F(y)}" r="${F(q)}" fill="#fff"/>`);
+  switch(p.kind){
+    case "rug":return "";
+    case "bed":r(0,0,w,d,.04);for(const x of w>1.2?[.1,w/2+.03]:[.12])r(x,.1,w>1.2?w/2-.13:w-.24,.36,.05);l(0,.62,w,.62);l(0,.8,w,.8);break;
+    case "sofa":case "sectional":case "armchair":{const b=Math.min(d,.85);if(p.kind==="sectional")r(0,0,Math.min(.77,w/3),d,.06);r(0,0,w,b,.06);r(.12,.2,w-.24,b-.22,.04);const n=p.kind==="armchair"?1:3;for(let i=1;i<n;i++)l(.12+(w-.24)*i/n,.2,.12+(w-.24)*i/n,b-.02);break;}
+    case "counter":r(0,0,w,d);r(.16,d*.18,.48,d*.6,.05);for(const x of[-.12,.12])for(const y of[.3,.7])c(w*.53+x,d*y,.08);l(w-.53,0,w-.53,d);l(w-.53,0,w,d);break;
+    case "wardrobe":r(0,0,w,d);l(0,0,w,d);l(w,0,0,d);break;
+    case "shower":r(0,0,w,d);l(0,0,w,d);l(w,0,0,d);c(w/2,d/2,.05);break;
+    case "wc":r(w*.08,0,w*.84,d*.3,.03);out.push(`<ellipse cx="${F(w/2)}" cy="${F(d*.62)}" rx="${F(w*.34)}" ry="${F(d*.34)}" fill="#fff"/>`);break;
+    case "sink":r(0,0,w,d);r(w*.14,d*.14,w*.72,d*.6,.08);break;
+    case "chair":r(0,0,w,d,.06);l(0,.07,w,.07);break;
+    case "plant":c(w/2,d/2,w/2);for(let i=0;i<6;i++)l(w/2,d/2,w/2+Math.cos(i*1.047)*w*.45,d/2+Math.sin(i*1.047)*w*.45);break;
+    case "lamp":c(w/2,d/2,w/2);c(w/2,d/2,w/6);break;
+    default:r(0,0,w,d,.02);if(p.kind==="tv")r(w*.14,d*.4,w*.72,d*.16);
+  }
+  let t=`translate(${F(p.x)} ${F(p.y)})`;
+  if(p.mirrored)t+=` translate(${F(p.width)} 0) scale(-1 1)`;
+  if(p.rotated)t+=` translate(${F(p.width)} 0) rotate(90)`;
+  if(p.flipped)t+=` translate(${F(w)} ${F(d)}) rotate(180)`;
+  return `<g transform="${t}">${out.join("")}</g>`;
+}
+function drawPlan(wallRuns){
+  const rooms=data.rooms.filter(r=>r.floor===floor),walls=data.walls.filter(w=>w.floor===floor),ports=scenario.building.openings.filter(o=>o.floor===floor);
+  const poly=r=>r.outline.map(([x,y])=>F(x)+","+F(y)).join(" "),s=[];
+  s.push(`<svg viewBox="${F(2.3)} ${F(.3)} ${F(17.3)} ${F(12.5)}" role="img" aria-label="Plan coté du niveau" font-family="Inter,Arial,sans-serif"><defs><pattern id="tile" width="${F(.3)}" height="${F(.3)}" patternUnits="userSpaceOnUse"><path d="M0 0H${F(.3)}M0 0V${F(.3)}" stroke="#d5dbe1" stroke-width="1" fill="none"/></pattern></defs>`);
+  for(const r of rooms){const m=level(r),k=showSmoke&&m.free<r.height-.01?(1-m.free/r.height)*m.dense*.5:0;
+    s.push(`<g data-room="${r.id}" style="cursor:pointer"><polygon points="${poly(r)}" fill="#fff"/>${/eau/.test(r.name)&&!/Séjour/.test(r.name)?`<polygon points="${poly(r)}" fill="url(#tile)"/>`:""}</g>`);
+    s.push(`<g fill="none" stroke="#8b929b" stroke-width="1.1" pointer-events="none">`);
+    for(const p of r.pieces){if(p.kind!=="halfturn"){s.push(symbol(p));continue;}
+      const w=p.width/2-.1,n=p.y+1.06,e=p.y+p.depth,x1=p.x+w/2,x2=p.x+p.width-w/2,mid=p.y+.78;
+      for(const x of [p.x,p.x+p.width-w])for(let i=0;i<=8;i++)s.push(`<path d="M${F(x)} ${F(n+(e-n)*i/8)}h${F(w)}"/>`);
+      s.push(`<rect x="${F(p.x+w)}" y="${F(n)}" width="${F(.2)}" height="${F(e-n)}" fill="#fff" stroke="#16181c"/>`);
+      const from=p.up?x1:x2,to=p.up?x2:x1;
+      s.push(`<path d="M${F(from)} ${F(e-.12)}V${F(mid)}H${F(to)}V${F(e-.08)}m-6 -11l6 11l6 -11" stroke="#16181c" stroke-width="1.5"/><circle cx="${F(from)}" cy="${F(e-.12)}" r="4" fill="#16181c" stroke="none"/>`);}
+    s.push(`</g><polygon points="${poly(r)}" fill="#2b2e34" opacity="${k.toFixed(3)}" pointer-events="none"/>`);}
+  const outlines=rooms.map(r=>r.outline);
+  for(const w of walls){const {ux,uy,length,runs}=wallRuns(w,outlines);runs.forEach((n,i)=>{const t=n.side?.28:.12,a=i?n.from:n.from-t/2,b=i<runs.length-1?n.to:n.to+t/2;
+    s.push(`<path d="M${F(w.start.x+ux*a)} ${F(w.start.y+uy*a)}L${F(w.start.x+ux*b)} ${F(w.start.y+uy*b)}" stroke="#16181c" stroke-width="${F(t)}" pointer-events="none"/>`);});}
+  for(const o of ports){
+    if(o.kind==="vertical")continue;
+    const c=colour(o);
+    if(o.kind==="roof"){s.push(`<g data-port="${o.id}" style="cursor:pointer"><rect x="${F(o.center.x-.5)}" y="${F(o.center.y-.5)}" width="${F(1)}" height="${F(1)}" fill="#fff" stroke="${c}" stroke-width="2.5" stroke-dasharray="8 5"/><path d="M${F(o.center.x-.5)} ${F(o.center.y-.5)}l${F(1)} ${F(1)}m0 ${F(-1)}l${F(-1)} ${F(1)}" stroke="${c}"/></g>`);continue;}
+    const ext=o.a===null||o.b===null,t=ext?.28:.12,h=o.width/2,ang=Math.atan2(o.normal.x,-o.normal.y)*180/Math.PI;
+    s.push(`<g data-port="${o.id}" style="cursor:pointer" transform="translate(${F(o.center.x)} ${F(o.center.y)}) rotate(${ang})"><rect x="${F(-h)}" y="${F(-t/2)-1}" width="${F(2*h)}" height="${+F(t)+2}" fill="#fff"/><path d="M${F(-h)} ${F(-t/2)}v${F(t)}M${F(h)} ${F(-t/2)}v${F(t)}" stroke="#16181c" stroke-width="1.5"/>`);
+    if(o.kind==="window")s.push(`<path d="M${F(-h)} ${F(-t/2)}h${F(2*h)}M${F(-h)} ${F(t/2)}h${F(2*h)}" stroke="#16181c" stroke-width="1.3"/><path d="M${F(-h)} 0h${F(2*h)}" stroke="${c}" stroke-width="4"/>`);
+    else if(o.fraction>0){const d=(o.b===null||(o.a!==null&&o.swingInto===o.a))?1:-1,W=F(2*h);
+      s.push(`<path d="M${F(-h)} 0v${d*W}" stroke="${c}" stroke-width="4"/><path d="M${F(-h)} ${d*W}A${W} ${W} 0 0 ${d>0?0:1} ${F(h)} 0" fill="none" stroke="#8b929b" stroke-width="1.1"/>`);}
+    else s.push(`<path d="M${F(-h)} 0h${F(2*h)}" stroke="${c}" stroke-width="4"/>`);
+    s.push(`</g>`);}
+  const dim="#4b515a",T=(x,y,v,rot,b)=>`<text x="${F(x)}" y="${F(y)}" text-anchor="middle" font-size="15" font-weight="${b?700:500}" fill="#16181c" ${rot?`transform="rotate(-90 ${F(x)} ${F(y)})"`:""}>${v}</text>`;
+  const chain=(list,at,vert,b)=>{list.forEach((v,i)=>{const [x,y]=vert?[at,v]:[v,at];s.push(`<path d="M${F(x)} ${F(y)}m-6 6l12 -12" stroke="#16181c" stroke-width="1.8"/><path d="${vert?`M${F(x-.12)} ${F(y)}H${F(3.62)}`:`M${F(x)} ${F(y-.12)}V${F(1.62)}`}" stroke="#b9bfc7"/>`);
+    if(i){const p=list[i-1],mid=(v+p)/2;s.push(`<path d="${vert?`M${F(at)} ${F(p)}V${F(v)}`:`M${F(p)} ${F(at)}H${F(v)}`}" stroke="${dim}"/>`,vert?T(at-.1,mid,num(v-p),1,b):T(mid,at-.1,num(v-p),0,b));}});};
+  const uniq=a=>[...new Set(a.map(v=>+v.toFixed(3)))].sort((x,y)=>x-y);
+  chain(uniq(rooms.filter(r=>Math.abs(r.y-2)<.01).flatMap(r=>[r.x,r.x+r.width])),1.35,0);chain([4,19],.8,0,1);
+  chain(uniq(rooms.filter(r=>Math.abs(r.x-4)<.01).flatMap(r=>[r.y,r.y+r.depth])),3.35,1);chain([2,10],2.85,1,1);
+  const at={"Chambre A":[8.45,3.95],"Cuisine A":[5.66,2.55],"Séjour et hall A":[7.55,6.6],"Salle d’eau A":[9.05,8.45],"Cage d’escalier":floor===2?[11.5,6.1]:[11.5,2.42],"Palier":[11.5,8.1],"Chambre B":[14.65,3.95],"Séjour et cuisine B":[16.6,6.7],"Salle d’eau B":[13.98,8.45]};
+  for(const r of rooms){const [x,y]=at[r.name],bath=/^Salle/.test(r.name),tight=/^Cage/.test(r.name)&&floor<2,m=level(r),on=showSmoke&&m.free<r.height-.01,lines=[[r.name.replace("Séjour et ","Séjour, "),700],[num(area(r),1)+" m²"+(bath?"":"  HSP "+num(r.height)),500]];if(tight)lines.splice(0,2,["Escalier "+num(area(r),1)+" m²",700]);if(on)lines.push([m.full?"enfumé":"libre "+num(m.free)+" m",700]);
+    const w=bath?100:r.name.length>15?158:r.name==="Cuisine A"?118:138,h=lines.length*18+6;
+    s.push(`<g pointer-events="none"><rect x="${+F(x)-w/2}" y="${+F(y)-16}" width="${w}" height="${h}" rx="3" fill="#fff" fill-opacity=".93" ${r.id===chosen?'stroke="#e2001a" stroke-width="2"':""}/>`+lines.map(([t,b],i)=>`<text x="${F(x)}" y="${+F(y)+i*18}" text-anchor="middle" font-size="14" font-weight="${b}" fill="${on&&i===lines.length-1?"#a84a00":"#16181c"}">${t}</text>`).join("")+`</g>`);}
+  for(const f of data.fires.filter(f=>f.floor===floor))s.push(`<g transform="translate(${F(f.position.x)} ${F(f.position.y)})" pointer-events="none"><circle r="19" fill="#fff" stroke="#e2001a" stroke-width="2.5"/><path d="M1-13C6-4 12-1 9 7C6 14-7 14-9 6C-10 0-5-2-4-7C-1-5 0-3 0 0C3-4 3-8 1-13Z" fill="#e2001a"/></g>`);
+  if(floor===0)for(const f of data.fans)s.push(`<g transform="translate(${F(f.position.x)} ${F(f.position.y)})" fill="#fff" stroke="#4b515a" stroke-width="2"><circle r="17"/><path d="M0 0C4-14 14-10 0 0C14 4 10 14 0 0C-14 10-14-4 0 0"/></g>`);
+  s.push(`<g transform="translate(${F(4)} ${F(11.5)})" stroke="#16181c" fill="#fff"><rect width="${K}" height="7" fill="#16181c"/><rect x="${K}" width="${K}" height="7"/><rect x="${2*K}" width="${K}" height="7" fill="#16181c"/></g>`+[0,1,2,3].map(i=>`<text x="${F(4+i)}" y="${F(11.95)}" text-anchor="middle" font-size="14">${i}${i===3?" m":""}</text>`).join(""));
+  s.push(`<g transform="translate(${F(18.6)} ${F(11.4)})"><circle r="19" fill="none" stroke="#16181c" stroke-width="1.5"/><path d="M0-19L8 12L0 6L-8 12Z" fill="#16181c"/><text y="-25" text-anchor="middle" font-size="15" font-weight="700">N</text></g></svg>`);
+  $("plan").innerHTML=s.join("");
+}
+
+// Interface
+let wallRuns,level3d=null;
+function paint(){
+  const r=room(chosen),cage=inShaft(r),m=cage?shaft:smoke[chosen],top=cage?SHAFT:r.height;
+  $("host").hidden=mode==="plan";$("plan").hidden=mode==="3d";
+  for(const [id,v] of [["modes",mode],["floors",all?"all":String(floor)]])for(const b of $(id).children)b.setAttribute("aria-pressed",b.dataset.v===v);
+  $("room").textContent=r.name;$("info").textContent=cage?"Volume continu du RDC au R+2, haut de cage à "+num(SHAFT)+" m":["RDC","R+1","R+2"][r.floor]+", "+num(area(r),1)+" m², plafond à "+num(r.height)+" m";$("freeName").textContent=cage?"Bas de la fumée depuis le RDC":"Hauteur libre sous la fumée";
+  $("free").max=top;$("free").value=m.free;$("freeOut").textContent=m.free>top-.01?"sans fumée":num(m.free)+" m";$("dense").value=m.dense;$("denseOut").textContent=Math.round(m.dense*100)+" %";
+  if(wallRuns&&mode!=="plan"||view)view?.update({scenario,state:{rooms:state(),time:clock,flows:[],combustion:{fires:{"fire-1":{powerKW:1200,roomSmokeGPS:.7}}}},floor,planBuilding:"",allLevels:all,revision:0,selected:{type:"room",id:chosen},scaleRoomId:chosen,tool:"select",smoke:showSmoke,flux:false,label:"Maquette 3D de l’immeuble"});
+  if(wallRuns&&mode!=="3d")drawPlan(wallRuns);
+}
+let clock=0;
+function choose(id){chosen=id;if(!all)floor=room(id).floor;paint();}
+function toggle(id){const o=data.openings.find(o=>o.id===id);o.fraction=o.fraction>0?0:1;commit();paint();}
+$("modes").onclick=e=>{if(e.target.dataset.v){mode=e.target.dataset.v;if(mode!=="3d"&&all){all=false;floor=room(chosen).floor;}paint();}};
+$("floors").onclick=e=>{const v=e.target.dataset.v;if(!v)return;all=v==="all";if(all)mode="3d";else{floor=+v;if(room(chosen).floor!==floor)chosen=(data.rooms.find(r=>r.floor===floor&&r.name===room(chosen).name)??data.rooms.find(r=>r.floor===floor)).id;}paint();};
+$("plan").onclick=e=>{const p=e.target.closest("[data-port]"),r=e.target.closest("[data-room]");if(p)toggle(p.dataset.port);else if(r)choose(r.dataset.room);};
+$("free").oninput=e=>{(inShaft(room(chosen))?shaft:smoke[chosen]).free=+e.target.value;paint();};$("dense").oninput=e=>{(inShaft(room(chosen))?shaft:smoke[chosen]).dense=+e.target.value;paint();};
+$("smoke").onchange=e=>{showSmoke=e.target.checked;paint();};$("reset").onclick=()=>{reset();paint();};
+paint();
+try{
+  const V=await import("./view3d.js");wallRuns=V.wallRuns;
+  const floorOf=o=>o.floor;
+  const api={ECA:{wallRuns},floorOf,roomOutline:r=>r.outline,roomBase:r=>r.base,pieces:(s,r)=>r.pieces,overhead:o=>["vertical","roof"].includes(o.kind),point:o=>o.center,
+    permanentlyOpen:o=>o.kind==="vertical",garage:()=>false,hasColour:()=>true,colour,marks:()=>null,diameter:()=>.45,ductPoints:()=>[],plume:()=>null,ramaFlame:()=>false,signature:()=>"s2",
+    layer:(r,m)=>({spread:Math.max(.02,1-m.free/r.height),opacity:m.free>r.height-.01?0:m.dense,base:0,full:m.full}),
+    plan:(s,f)=>({building:{rooms:s.building.rooms.filter(r=>r.floor===f),walls:s.building.walls.filter(w=>w.floor===f),openings:s.building.openings.filter(o=>o.floor===f)},fires:s.fires.filter(x=>x.floor===f),fans:s.fans.filter(x=>x.floor===f),detectors:[]})};
+  if(!V.supported())throw 0;
+  view=V.create($("host"),api,{hover(){},drag(){},click({target}){if(!target)return;if(target.type==="opening")toggle(target.id);else if(target.type==="room")choose(target.id);}});
+  const press=v=>{for(const b of $("angles").children)b.setAttribute("aria-pressed",b.dataset.v===v);};press("iso");
+  $("angles").onclick=e=>{const v=e.target.dataset.v;if(v){view.preset(v);press(v);}};
+  $("left").onclick=()=>view.turn(-.4);$("right").onclick=()=>view.turn(.4);$("in").onclick=()=>view.zoom(.85);$("out").onclick=()=>view.zoom(1.18);
+  if(!matchMedia("(prefers-reduced-motion: reduce)").matches)setInterval(()=>{if(mode!=="plan"&&!document.hidden){clock+=.07;view.tick(clock);}},70);
+  window.__view=view;
+}catch(e){console.error(e);mode="plan";$("modes").children[0].disabled=$("modes").children[1].disabled=true;if(!wallRuns)$("plan").textContent="La maquette n’a pas pu se charger. Recharge la page.";}
+paint();
+</script></body></html>
