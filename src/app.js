@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.36.0",
+    version: "0.36.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -20454,6 +20454,19 @@ Error generating stack: ` +
     ctx.clip("evenodd");
   }
 
+  // A saved exercise keeps its own walls. The marks of a later plan would not match them.
+  function matchingPlanMarks(scenario, floor) {
+    const plan = residentialPlans[scenario.residentialPlan]?.floors.find(level => level.floor === floor)?.plan;
+    if (!plan?.marks) return;
+    const saved = scenario.building.rooms.filter(room => R(room) === floor);
+    const same = plan.rooms.every(({ key, outline }) => {
+      const room = saved.find(item => item.id === planId(floor, "", key));
+      return room?.outline?.length === outline.length &&
+        outline.every(([x, y], i) => Math.hypot(x - room.outline[i][0], y - room.outline[i][1]) < 0.01);
+    });
+    return same ? plan.marks : undefined;
+  }
+
   // Drawing only: oblique stalls, ramp curves and outlines that carry no air flow.
   function drawPlanMarks(context, marks, screenX, screenY, scale) {
     context.save();
@@ -20558,8 +20571,7 @@ Error generating stack: ` +
       r.stroke();
     }
     if(e.scenario.thermalStudy==="rama")ramaLandings(r,e.floor,s,m,o);
-    const planMarks = residentialPlans[e.scenario.residentialPlan]?.floors
-      .find(level => level.floor === e.floor)?.plan.marks;
+    const planMarks = matchingPlanMarks(e.scenario, e.floor);
     const furnishingsByRoom = new Map();
     for (let c of i.building.rooms) {
       const pieces = Z1(e.scenario, c);

@@ -8,11 +8,11 @@ const app = readFileSync(join(source, 'app.js'), 'utf8');
 const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
 const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise, restoreTick, checkpoint, railDuration,
-  compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle, smokeGaugeState,
+  compareMetrics, createFire, resizeLevel, matchingPlanMarks, airDensity, solve, sectionSmokeStyle, smokeGaugeState,
   vehicleFires, createVehicleFire, oxygenResponse, coYieldFactor, visibilityMetres } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
   'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,restoreTick,checkpoint,railDuration,'+
-  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState,vehicleFires,createVehicleFire,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
+  'compareMetrics,createFire:D1,resizeLevel,airDensity,matchingPlanMarks,solve:$s,sectionSmokeStyle,smokeGaugeState,vehicleFires,createVehicleFire,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -830,5 +830,18 @@ test('closing the south fire door of S1 by hand keeps smoke from the ramp in the
     assert.ok(after.rooms['f-1-park-se'].massG>10*before.rooms['f-1-park-se'].massG);
     assert.ok(rest(after)<=rest(before)+1e-9);
     balanced(after);
+  }
+});
+test('scenario 07 leaves out four stalls per basement and hides marks that do not match saved walls',()=>{
+  const s=load(save(catalogue.find(item=>item.id==='levels').create('empty')));
+  for(const floor of [-2,-1]){
+    const numbers=s.building.rooms.filter(room=>room.floor===floor).flatMap(room=>Array.from(room.bays??[],bay=>bay.number));
+    assert.deepEqual(Array.from({length:89},(_,i)=>i+1).filter(n=>!numbers.includes(n)),[41,51,61,71]);
+  }
+  for(const floor of [-2,-1,0]){
+    assert.ok(matchingPlanMarks(s,floor).length>0);
+    const old=structuredClone(s);
+    old.building.rooms.find(room=>room.floor===floor&&/vent-s2$/.test(room.id)).outline[0][0]-=.5;
+    assert.equal(matchingPlanMarks(old,floor),undefined);
   }
 });
