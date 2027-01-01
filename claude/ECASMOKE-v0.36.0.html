@@ -2907,6 +2907,8 @@ button:disabled {
 /* A short computation ends before the message appears. */
 .exercise-preparing.is-forward { animation: forward-appear .1s .2s both; }
 @keyframes forward-appear { from { opacity: 0; } }
+/* Equal digits keep the button still while the time changes. */
+.exercise-preparing > div { font-variant-numeric: tabular-nums; }
 .exercise-preparing .button { margin-top: 12px; }
 .exercise-preparing {
   position: fixed;
