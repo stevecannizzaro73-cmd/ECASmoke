@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.40.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v1.1.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -41,13 +41,13 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 | Numéro | Scénario | Ancien numéro en v0.27.0 |
 |---|---|---|
 | 01 | Appartement | 01 |
-| 02 | Immeuble R+1 avec exutoire | 03 |
+| 02 | Immeuble R+2 avec exutoire | 03 |
 | 03 | Parking sur trois niveaux, avec un local borgne au R-1 | 07 |
 | 04 | Résidence du R-1 au R+2 | 08 |
 | 05 | Résidence du R-3 à l’attique | 09 |
 | 06 | Bâtiment sur parking · Rez, R-1, R-2 | – |
 
-Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées sauf celle du palier vers la cage au RDC du scénario 02. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
+Dans tous les scénarios Standard, la **situation A** commence sans foyer ni ventilateur. Les portes sont fermées, sauf celle du palier vers la cage au RDC du scénario 02 et les portes coupe-feu du scénario 06. Les rampes des parkings sont des passages toujours ouverts, sans réglage. Les sauts-de-loup, les liaisons entre niveaux et les cloisons ajourées conservent leur fonctionnement. Les exercices enregistrés conservent leurs réglages, avec tous les ventilateurs à l’arrêt au chargement.
 
 Dans le **scénario 02**, les trois situations gardent le même cadrage. Au RDC, la porte d’entrée vers le palier est fermée et la porte du palier vers la cage est ouverte. Les situations **B** et **C** s’ouvrent au R+1. Le foyer de 1 200 kW se situe dans la [cuisine B en situation B](captures/v0.32.0/02-cuisine.png) et sur le [canapé du séjour A en situation C](captures/v0.32.0/02-canape.png). En B, la porte de l’appartement B vers le palier est ouverte et celle de A est fermée. En C, la porte du hall A vers le palier est ouverte et celle de B est fermée. Dans les deux situations, la porte de la chambre A reste fermée et celle du palier vers la cage est ouverte au R+1. Le ventilateur reste à l’arrêt au RDC.
 
@@ -69,7 +69,7 @@ Dans le **scénario 04**, deux autres situations commencent au R-1 sans ventilat
 
 La porte du garage reste fermée dans les deux situations. Les puissances indiquées sont nominales et modifiables.
 
-Dans le **scénario 06**, deux situations placent un véhicule en feu dans l’aile sud-est du R-2. Les portes coupe-feu sont ouvertes et l’exutoire est fermé. L’état de départ des portes coupe-feu est une hypothèse.
+Dans le **scénario 06**, deux situations placent un véhicule en feu dans l’aile sud-est du R-2. L’exutoire est fermé. Dans les trois situations, les portes coupe-feu sont ouvertes au départ et se ferment à la main.
 
 | Situation | Puissance maximale | Maximum vers | Énergie | Suie | CO à l’air libre |
 |---|---|---|---|---|---|
@@ -111,7 +111,7 @@ La fumée est indicative, d’après la concentration moyenne du local. **Sa hau
 
 ## Suivre les fumées entre les niveaux
 
-Pour observer la montée, ouvre **02 · Immeuble R+1 avec exutoire**, situation B. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Vue 3D** et **Immeuble**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
+Pour observer la montée, ouvre **02 · Immeuble R+2 avec exutoire**, situation B. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Vue 3D** et **Immeuble**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
 
 Dans le scénario 04, chaque bâtiment possède un séjour de chaque côté de son noyau central aux niveaux de logements. Dans le scénario 05, l’accès au monte-voitures est dégagé aux deux niveaux de parking. Les places P7 et P17 sont retirées et les autres numéros sont conservés.
 
@@ -157,7 +157,7 @@ Sous 12 % vol. d’oxygène, les flammes s’arrêtent. Des braises subsistent �
 
 Le fichier *Plan caisson-vierge* fournit les cotes horizontales. Les modules de 6,06 × 2,44 m mesurent 5,86 × 2,24 m à l’intérieur. Le caisson sud mesure 9,80 × 2,24 m utiles. Au R+1, la largeur utile est estimée à 7,115 m d’après la cote hors tout de 7,315 m et les deux parois extérieures de 10 cm. Le calcul des volumes utilise les surfaces intérieures et une hauteur supposée de 2,39 m. Le dénivelé entre planchers reste de 2,591 m.
 
-Le carré vert et sa porte ne sont pas cotés. Le compartiment est estimé à 2,24 × 2,24 m et la porte à 0,98 × 2,00 m. La longueur de la prolongation nord est estimée à 5,86 m utiles. Les découpes, certains ouvrants et les sections de passage des escaliers sont approximatifs.
+Le carré vert et sa porte ne sont pas cotés. Le compartiment est estimé à 2,24 × 2,24 m et la porte à 0,98 × 2,00 m dans le calcul. La vue 3D montre le foyer surélevé de 60 cm, avec une porte de 1,40 m de haut. Cette surélévation n’est pas encore prise en compte dans le calcul. La longueur de la prolongation nord est estimée à 5,86 m utiles. Les découpes, certains ouvrants et les sections de passage des escaliers sont approximatifs.
 
 Les anciens exercices Flashover et Backdraft restent accessibles avec **Charger** depuis leurs fichiers JSON. Les exercices RAMA enregistrés en v0.24.0 gardent leur plan et leurs réglages d’origine. Pour utiliser le plan coté, charge une situation du scénario 10 depuis le catalogue.
 

@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.40.1.html';
+const file=process.argv[2] || 'dist/ECASMOKE-v1.1.0.html';
 const captures='docs/captures/v0.32.2';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
@@ -147,7 +147,7 @@ const captures='docs/captures/v0.32.2';
       await warning.getByLabel('Fermer le message').click();
       assert.equal((await saveOpenings()).get('roof'),0);
     };
-    assert.equal(await scenario.locator('option:checked').innerText(),'02 · Immeuble R+1 avec exutoire');
+    assert.equal(await scenario.locator('option:checked').innerText(),'02 · Immeuble R+2 avec exutoire');
     assert.ok(await node('.building-section').evaluate(el=>el.nextElementSibling.classList.contains('tools-section')));
     await kitchenSituation.selectOption('housing-true-true-vent-failure');
     await p.locator('.left-panel').evaluate(panel=>panel.scrollTop=0);

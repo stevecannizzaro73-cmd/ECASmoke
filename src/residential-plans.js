@@ -791,7 +791,7 @@ const residentialPlans = (() => {
         {name:"Conduit d’exutoire R-2",key:"vent-s2",type:"vent",stops:[-2,-1,0].map(floor => [floor,"vent-s2"])},
       ],
       roofVents:[1,2].map(n => ({floor:0,key:`vent-s${n}`,name:`Exutoire R-${n} · grille dans la pelouse`,width:1,outletHeight:0})),
-      openAtStart:[[-1,"vent"],[-2,"vent"]],
+      openAtStart:[-1,-2].flatMap(floor => ["vent","fire-door-north","fire-door-south"].map(key => [floor,key])),
       objectives:["Préparer un exercice sur trois niveaux avec deux portes coupe-feu par sous-sol."],
       description:"Rez posé sur deux niveaux de parking identiques, R-1 et R-2. Chaque sous-sol a son exutoire vers l’extérieur. Deux portes coupe-feu séparent les deux ailes est du parking ouest à chaque sous-sol.",
       assumptions:[

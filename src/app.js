@@ -14650,8 +14650,10 @@ Error generating stack: ` +
     Xt = (t) => (t === 0 ? "RDC" : t > 0 ? `R+${t}` : `R${t}`),
     nl = (t) => ["vertical", "roof", "lightwell"].includes(t.kind);
   const hasOwnKey = (record, key) => Object.prototype.hasOwnProperty.call(record, key);
+  // A car park ramp is a passage, not an opening that can be set.
+  const isRamp = opening => opening.kind === "vertical" && (opening.route === "ramp" || opening.id.startsWith("parking-link-"));
   const isPermanentlyOpen = (opening) =>
-    opening.kind === "lightwell" || opening.kind === "partition" || Boolean(opening.route) || opening.permanentlyOpen === true;
+    isRamp(opening) || opening.kind === "lightwell" || opening.kind === "partition" || Boolean(opening.route) || opening.permanentlyOpen === true;
   const isLiftDoor = (opening, rooms) => opening.kind === "door" && rooms.some(room =>
     room.role === "shaft" && (room.id === opening.a || room.id === opening.b));
 
@@ -14672,7 +14674,7 @@ Error generating stack: ` +
     return scenario;
   }
 
-  const isListedOpening = opening => opening.kind !== "partition" && !opening.permanentlyOpen;
+  const isListedOpening = opening => opening.kind !== "partition" && !opening.permanentlyOpen && !isRamp(opening);
   function A1(t) {
     const kitchenWidth = 2.8;
     const kitchenDepth = 4;
@@ -15055,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.40.1",
+    version: "1.1.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15212,7 +15214,7 @@ Error generating stack: ` +
       rise: 3,
     });
   }
-  const housingTitle = "Immeuble R+1 avec exutoire";
+  const housingTitle = "Immeuble R+2 avec exutoire";
   // Two flights of eight treads, a half landing on the facade and the arrival landing.
   const ENCLOSED_STAIR_DEPTH_M = 4.4;
   function Vb(t, e, n = 3) {
@@ -15765,7 +15767,7 @@ Error generating stack: ` +
       ventilation: previousResidentialSituations.ventilation,
     },
     levels: {
-      empty: emptySituation,
+      empty: {label:"A · Portes coupe-feu ouvertes, sans foyer"},
       conventional: {label:"B · Véhicule conventionnel en feu au R-2"},
       electric: {label:"C · Véhicule électrique en feu au R-2"},
     },
@@ -16038,7 +16040,9 @@ Error generating stack: ` +
       closeStartingDoors(scenario);
       for (const [floor, key] of reference.openAtStart ?? [])
         scenario.building.openings.find(item => item.id === planId(floor, "", `opening-${key}`)).fraction = 1;
-      scenario.objective="Repérer les accès et préparer un exercice sans foyer, portes fermées.";
+      scenario.objective=referenceId==="levels"
+        ? "Repérer les accès et préparer un exercice sans foyer. Les portes coupe-feu sont ouvertes, les autres portes fermées."
+        : "Repérer les accès et préparer un exercice sans foyer, portes fermées.";
       return scenario;
     }
     if (referenceId==="levels") {
@@ -22157,14 +22161,14 @@ Error generating stack: ` +
     levels: {
       description: residentialPlans.levels.description,
       prepare: "Repérer les deux portes coupe-feu, les cages et les rampes sur les trois niveaux.",
-      watch: "Les portes et les deux exutoires sont fermés. Les prises des exutoires sont ouvertes aux sous-sols. Les deux ailes est et le parking ouest forment trois volumes à chaque sous-sol.",
+      watch: "Les portes coupe-feu sont ouvertes au départ et se ferment à la main. Les autres portes et les deux exutoires sont fermés. Les prises des exutoires sont ouvertes aux sous-sols. Les deux ailes est et le parking ouest forment trois volumes à chaque sous-sol.",
       situations: Object.fromEntries(["conventional","electric"].map(key => [key, {
         objectives: [
           "Suivre les fumées et le CO depuis l’aile sud-est du R-2 vers le parking ouest, l’aile nord-est et la rampe vers le R-1.",
           "Comparer l’effet de la fermeture des portes coupe-feu et de l’ouverture de l’exutoire R-2.",
           "Fermer la porte coupe-feu sud du R-1 et vérifier que la fumée venue de la rampe ne gagne pas le reste du R-1.",
         ],
-        watch: `Le feu grandit lentement. Sa puissance maximale est atteinte vers ${Math.round(vehicleFires[key].peakSeconds/60)} min, alors que la visibilité baisse bien avant. Portes coupe-feu fermées, l’exutoire R-2 ne tire pas faute d’arrivée d’air. La fumée peut monter au R-1 par la rampe, sans porte. La porte coupe-feu sud du R-1 se ferme à la main et la retient dans l’aile sud-est du R-1. Les portes coupe-feu ouvertes au départ sont une hypothèse.`,
+        watch: `Le feu grandit lentement. Sa puissance maximale est atteinte vers ${Math.round(vehicleFires[key].peakSeconds/60)} min, alors que la visibilité baisse bien avant. Portes coupe-feu fermées, l’exutoire R-2 ne tire pas faute d’arrivée d’air. La fumée peut monter au R-1 par la rampe, sans porte. La porte coupe-feu sud du R-1 se ferme à la main et la retient dans l’aile sud-est du R-1. Les portes coupe-feu sont ouvertes au départ.`,
       }])),
     },
     ferrajo: {
@@ -22827,10 +22831,20 @@ Error generating stack: ` +
         el("svg",{width:17,height:17,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8},
           el("path",{d:path})),key!=="expand" && el("span",null,label))));
   }
+  // 3D drawing only: the isolated fire of the RAMA stands 60 cm above the floor, so its door is shorter.
+  // The top of the door stays where it is. The engine keeps its own door and volume.
+  const ramaRaise = (scenario, room) => scenario.thermalStudy === "rama" && room?.id === planId(0, "", "isolated") ? 0.6 : 0;
+  function spacePlan(scenario, ...rest) {
+    const plan = J1(scenario, ...rest);
+    if (scenario.thermalStudy !== "rama") return plan;
+    const openings = plan.building.openings.map(port => port.id === planId(0, "", "opening-isolation")
+      ? { ...port, sill: port.sill + 0.6, height: port.height - 0.6 } : port);
+    return { ...plan, building: { ...plan.building, openings } };
+  }
   // What the 3D view reads from the application. Nothing here changes the exercise or the results.
   const spaceSignatures = new WeakMap();
   const spaceView = {
-    floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
+    floorOf: R, roomOutline, roomBase, plan: spacePlan, raise: ramaRaise, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
     permanentlyOpen: isPermanentlyOpen, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
     marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible,
     smokeText: labelSmoke,
@@ -25955,7 +25969,7 @@ Error generating stack: ` +
                                       ? "Dans la situation A du RAMA, seul le foyer isolé est activé, porte fermée, avec deux palettes EURO. Règle la charge avec − et + dans l’inspecteur. Dans Foyers du RAMA, sélectionne le foyer ouvert pour l’activer séparément. Le profil Manuel permet de régler la réserve, les fumées et le CO."
                                       : currentMode==="exercise"
                                       ? "En mode Exercices, chaque scénario commence par un foyer en situation A. Le moteur simule cinq minutes puis se met en pause. La situation B, lorsqu’elle existe, propose un autre départ avec foyer."
-                                      : "En Standard, la situation A commence sans foyer, portes fermées. Les scénarios sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré. Le scénario 04 propose un feu en buanderie B ou sur la place P2.",
+                                      : "En Standard, la situation A commence sans foyer, portes fermées. Dans le scénario 06, les portes coupe-feu sont ouvertes. Les scénarios sont numérotés de 01 à 06. Les scénarios masqués restent accessibles en chargeant un exercice enregistré. Le scénario 04 propose un feu en buanderie B ou sur la place P2.",
                                   }),
                                   (0, d.jsx)("h3", { children: "Utilisation" }),
                                   (0, d.jsx)("p", {

@@ -443,7 +443,9 @@ function create(host, api, on) {
       const pieces = api.pieces(props.scenario, room);
       // The floor is open where a stair comes up.
       const arrivals = pieces.filter(arrives), holes = arrivals.map(arrivalHole);
-      const tile = new T.Mesh(polygon(outline, lift, 0.5, holes), floors[kind]); tile.receiveShadow = true; group.add(tile);
+      const raise = api.raise(props.scenario, room);
+      if (raise) group.add(box(room.width - INT, raise - 0.01, room.depth - INT, room.x + room.width / 2, lift + raise / 2 - 0.005, room.y + room.depth / 2, M.steel));
+      const tile = new T.Mesh(polygon(outline, lift + raise, 0.5, holes), floors[kind]); tile.receiveShadow = true; group.add(tile);
       const target = new T.Mesh(polygon(outline, lift), M.pick); target.userData = { type: "room", id: room.id, floor }; group.add(target); picks.push(target);
       const slab = new T.Mesh(polygon(outline, -0.16, 0.5, holes), M.slab); group.add(slab);
       if (!props.allLevels) for (const p of arrivals) {
@@ -590,7 +592,8 @@ function create(host, api, on) {
       const level = levelOf(api.floorOf(item));
       if (!level) return null;
       const room = level.plan.building.rooms.find(r => r.id === item.roomId) ?? [...rooms.values()].find(r => r.level === level && inside(r.outline, item.position.x, item.position.y))?.room;
-      return { level, y: level.y + (room ? api.roomBase(room) - level.base : 0), room };
+      const raise = api.raise(props.scenario, room);
+      return { level, y: level.y + (room ? api.roomBase(room) - level.base : 0) + raise, room, height: (room?.height ?? 2.5) - raise };
     };
     const ring = (type, item, x, y, z, r) => {
       if (props.selected.type !== type || props.selected.id !== item.id) return;
@@ -637,7 +640,7 @@ function create(host, api, on) {
         const s = new T.Sprite(new T.SpriteMaterial({ map: puff, color: "#3c3e43", transparent: true, depthWrite: false, opacity: 0 }));
         s.userData.own = true; s.renderOrder = 6; g.add(s); return s;
       });
-      flames.push({ fire, flame, light, plume, top, height: at.room?.height ?? 2.5 });
+      flames.push({ fire, flame, light, plume, top, height: at.height });
       pickBox({ type: "fire", id: fire.id, floor: at.level.floor }, 0.9, 1.1, 0.9, x, at.y + 0.5, z); ring("fire", fire, x, at.y, z, 0.62);
     }
     for (const item of shown("detectors")) {

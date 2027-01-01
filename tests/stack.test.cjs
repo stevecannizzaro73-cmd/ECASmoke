@@ -478,7 +478,7 @@ test('Every standard A starts empty with closed doors and garage while fixed lin
     assert.equal(s.fires.length,0);
     assert.equal(s.fans.length,0);
     for(const o of s.building.openings) {
-      if((preset.id==='housing-true-true' && o.id==='stair-door-0')||o.permanentlyOpen||['lightwell','partition','vertical'].includes(o.kind))assert.equal(o.fraction,1,o.id);
+      if((preset.id==='housing-true-true' && o.id==='stair-door-0')||/fire-door/.test(o.id)||o.permanentlyOpen||['lightwell','partition','vertical'].includes(o.kind))assert.equal(o.fraction,1,o.id);
       else assert.equal(o.fraction,0,o.id);
     }
   }
@@ -572,7 +572,7 @@ test('03 has its blind room on R-1 only, and the former one-storey parking still
   assert.equal(numbers.join(),'1,2,3,4,5,6,10');
 });
 
-test('03 A and B transfer products through ramps alone and stop at a closed ramp',()=>{
+test('03 A and B transfer products through ramps alone, and a ramp cannot be closed',()=>{
   const preset=catalogue.find(p=>p.id==='parking-3-false');
   for(const key of Object.keys(preset.situations).slice(0,2)){
     const scene=load(save(preset.create(key)));
@@ -587,10 +587,8 @@ test('03 A and B transfer products through ramps alone and stop at a closed ramp
       assert.ok(flow.ab>0 && flow.ba>0);
     }
     scene.building.openings.find(o=>o.id==='parking-link--2').fraction=0;
-    const closed=new Engine(scene).step(600);
-    balanced(closed);
-    assert.ok(closed.rooms['parking--2'].massG>.001);
-    assert.equal(closed.rooms['parking--1'].massG,0);
+    assert.equal(JSON.stringify(new Engine(scene).step(600).rooms),JSON.stringify(state.rooms));
+    assert.equal(load(save(scene)).building.openings.find(o=>o.id==='parking-link--2').fraction,1);
   }
 });
 
