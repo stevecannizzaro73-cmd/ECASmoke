@@ -225,6 +225,12 @@ Corrections issues de l’audit de la v0.32.2.
 - La frise partage les mesures du multigaz entre ses points de reprise pour limiter la mémoire.
 - Les tests s’exécutent sur GitHub à chaque envoi. Les versions HTML depuis la v0.32.3 sont rangées dans le dossier `claude`.
 
+- **v0.34.1** — Scénario 07 corrigé d’après les photos et les réponses de l’auteur. Les exutoires S1 et S2 sont deux conduits côte à côte. Les portes coupe-feu couvrent l’allée seulement. À S1, l’entrée P arrive dans l’aile nord-est et la rampe vers S2 part de l’aile sud-est. Le local près de la rampe a une porte de sortie.
+- **v0.34.2** — À S1, la rampe vers S2 est dessinée dans l’aile sud-est, à la place de trois places de parc.
+- **v0.34.3** — À S1 et S2, les locaux de la face ouest n’ont plus d’étiquette sur le plan. Ils restent dans la liste des volumes.
+- **v0.34.4** — À S1, la rampe vers S2 suit le tracé de l’auteur. Les locaux techniques et les gaines du noyau n’ont plus d’étiquette à S1 et S2.
+- **v0.34.5** — À S1 et S2, un bloc avec un escalier et un local borde la rampe entre les deux niveaux, d’après les photos. À S2, les locaux du noyau ont une porte double près de la rampe. Les rampes ont deux voies, soit 6 m de large dans le calcul au lieu de 5 m.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
