@@ -412,12 +412,16 @@ const residentialPlans = (() => {
     };
     // The parking sketch is not to scale. Each axis is fitted to the underground
     // outline dotted on the Rez sheet.
-    const width = 45.5;
+    const sketchWidth = 45.5;
+    // At the author's request the south aisle is wider than on the sketch, on all
+    // levels, so that the ramp to S2 is as wide as the entrance ramp.
+    const widening = 2.5;
+    const width = sketchWidth + widening;
     const X = y => (1200 - y) * 0.0929;
-    const Y = x => (x - 105) * width / 603;
+    const Y = x => (x - 105) * sketchWidth / 603 + widening * Math.min(1, Math.max(0, (x - 583) / 54));
     const at = (x, y) => [X(y), Y(x)];
     const face = 59.46;
-    const northEast = [81.53, 4.4], apex = [90.78, 36.5], bend = [65.24, 44.7];
+    const northEast = [81.53, 4.4], apex = [92.3, 42.7], bend = [65.24, 47.2];
     const outer = x => [lineX(northEast, apex, Y(x)), Y(x)];
     const north = y => [X(y), Math.max(0, lineY([face, 0], northEast, X(y)))];
     const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -597,20 +601,24 @@ const residentialPlans = (() => {
         {kind:"label",points:[[70.9,7]],label:floor === -1 ? "Entrée parking" : "Rampe vers S1"},
         ...ventMarks(floor),
       ];
+      const rampWidth = 6.3;
       if (floor === -1) {
-        // Borders of the ramp to S2, traced by the author on the S1 plan. The mouth is
-        // kept clear of the oblique stalls.
+        // The ramp to S2 follows the line traced by the author on the S1 plan, with the
+        // width of the entrance ramp. The mouth is kept clear of the oblique stalls.
         const smooth = points => [0,1].reduce(line => [line[0],
           ...line.slice(1).flatMap((point, i) => [mix(line[i],point,0.25),mix(line[i],point,0.75)]),
           line.at(-1)], points);
-        const lower = [
-          [[81.52,24.72],[81.47,27.19],[81.34,29.70],[80.87,31.30],[79.87,32.73],[78.35,33.68],[76.75,33.94]],
-          [[87.01,24.16],[87.19,25.67],[86.71,28.27],[86.19,30.22],[85.06,32.16],[83.77,33.25],[82.47,33.85],[80.74,34.42],[78.83,34.98]],
-        ].map(smooth);
+        const axis = smooth([[84.3,25.8],[84.8,28.4],[84.3,31.5],[82.3,34.5],[79.8,36.2],[77.2,37]]);
+        const border = side => axis.map((point, i) => {
+          const from = axis[Math.max(0, i - 1)], to = axis[Math.min(axis.length - 1, i + 1)];
+          const reach = side * rampWidth / 2 / Math.hypot(to[0] - from[0], to[1] - from[1]);
+          return [point[0] - (to[1] - from[1]) * reach, point[1] + (to[0] - from[0]) * reach];
+        });
+        const lower = [border(1), border(-1)];
         marks.push(
           {kind:"ramp",points:lower[0]}, {kind:"ramp",points:lower[1]},
           ...lanes(lower[1],lower[0]),
-          {kind:"label",points:[[78.1,29.78]],label:"Rampe S1 ↔ S2"},
+          {kind:"label",points:[[77.9,28.9]],label:"Rampe S1 ↔ S2"},
         );
       }
       // The rooms along the west wall and the plant rooms of the core carry no label on the plan.
@@ -759,7 +767,7 @@ const residentialPlans = (() => {
     levels: {
       title:"Bâtiment sur parking · Rez, S1, S2",
       source:"Plan du Rez et esquisse du niveau bas S3",
-      frame:[[0,0],[93.7,45.5]],
+      frame:[[0,0],[95.3,48]],
       floorLabels:{"0":"Rez","-1":"S1","-2":"S2"},
       pixelsPerMetre:1,
       origin:[0,0],
@@ -785,9 +793,9 @@ const residentialPlans = (() => {
       objectives:["Préparer un exercice sur trois niveaux avec deux portes coupe-feu par sous-sol."],
       description:"Rez posé sur deux niveaux de parking identiques, S1 et S2. Chaque sous-sol a son exutoire vers l’extérieur. Deux portes coupe-feu séparent les deux ailes est du parking ouest à chaque sous-sol.",
       assumptions:[
-        "Échelle du Rez supposée à 1:500 sur A3. L’esquisse du parking, hors échelle, est calée sur le contour souterrain en pointillé du Rez, avec un facteur propre à chaque axe.",
+        "Échelle du Rez supposée à 1:500 sur A3. L’esquisse du parking, hors échelle, est calée sur le contour souterrain en pointillé du Rez, avec un facteur propre à chaque axe. À la demande de l’auteur, le bâtiment est élargi de 2,50 m dans l’allée sud, et davantage à l’angle sud-est, sur tous les niveaux.",
         "S1 et S2 reprennent la même esquisse. Hauteur libre de 2,60 m et dénivelé de 3 m estimés. Au Rez, la position des escaliers et des ascenseurs est reportée depuis les sous-sols.",
-        "S1 a deux rampes : l’entrée P, couverte, arrive dans l’aile nord-est et la rampe vers S2 part de l’aile sud-est. Leur position est déduite des photos. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
+        "S1 a deux rampes : l’entrée P, couverte, arrive dans l’aile nord-est et la rampe vers S2 part de l’aile sud-est. Leur position est déduite des photos et leur largeur est la même. Le patio est à l’air libre. Au Rez, la position des portes est supposée.",
         "Chaque porte coupe-feu est une porte coulissante de 6 × 2,20 m sur l’allée, dans un mur en béton. Ces dimensions sont estimées sur photo.",
         "L’escalier sud-est, vu sur photo à côté de la rampe, relie S1 et S2. Sa sortie au Rez n’est pas connue et n’est pas représentée.",
         "Deux exutoires séparés débouchent par des grilles dans la pelouse, l’un depuis S2, l’autre depuis S1. Chaque exutoire mesure 1 × 1 m. La même section est appliquée à la prise et au conduit. Leur sortie est calculée au niveau du sol.",
