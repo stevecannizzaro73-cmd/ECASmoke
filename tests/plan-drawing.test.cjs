@@ -65,6 +65,29 @@ test('scenario 02 has a 4.40 m stairwell with a half-turn stair on each floor', 
   }
 });
 
+test('both car parks use the half-turn stair in every stairwell', () => {
+  for (const [id, count] of [['parking-3-false', 6], ['levels', 20]]) {
+    const scenario = presets.find(preset => preset.id === id).create();
+    const stairs = scenario.building.rooms.filter(room => room.role === 'stair');
+    assert.equal(stairs.length, count);
+    const floors = stairs.map(floorOf), top = Math.max(...floors), bottom = Math.min(...floors);
+    for (const room of stairs) {
+      const [stair, ...others] = furnish(scenario, room);
+      assert.equal(others.length, 0);
+      assert.equal(stair.kind, 'halfturn', room.id);
+      if (floorOf(room) === bottom) assert.deepEqual([stair.up, stair.down], [true, false], room.id);
+      if (floorOf(room) === top) assert.equal(stair.down, true, room.id);
+    }
+  }
+});
+
+test('RAMA stairs stop where they arrive', () => {
+  const scenario = presets.find(preset => /rama/i.test(preset.id)).create();
+  const stairs = scenario.building.rooms.filter(room => room.role === 'stair')
+    .flatMap(room => furnish(scenario, room).map(stair => [floorOf(room), stair.kind, stair.arrival].join(' ')));
+  assert.deepEqual([...stairs].sort(), ['0 flight false', '1 flight true', '1 spiral false', '2 spiral true']);
+});
+
 test('an exercise saved with the former 3 m stairwell keeps its geometry and symbol', () => {
   const scenario = housing();
   for (const floor of [0, 1]) {
@@ -78,4 +101,19 @@ test('an exercise saved with the former 3 m stairwell keeps its geometry and sym
   const stair = loaded.building.rooms.find(item => item.id === 'stair-1');
   assert.equal(stair.depth, 3);
   assert.equal(furnish(loaded, stair)[0].kind, 'stairs');
+});
+
+test('scenario 02 keeps the WC clear of the washbasin, in the proportions of scenario 01', () => {
+  const scenario = housing();
+  const flat = presets.find(preset => preset.id === 'apartment').create();
+  const model = furnish(flat, flat.building.rooms.find(room => room.id === 'bath')).find(item => item.kind === 'wc');
+  for (const floor of [0, 1, 2]) for (const side of ['west', 'east']) {
+    const pieces = furnish(scenario, scenario.building.rooms.find(room => room.id === side + '-' + floor + '-bath'));
+    assert.equal(pieces.map(item => item.kind).sort().join(), 'shower,sink,wc');
+    const [wc, sink] = ['wc', 'sink'].map(kind => pieces.find(item => item.kind === kind));
+    assert.ok(Math.abs(wc.width / wc.depth - model.width / model.depth) < 0.01);
+    const gap = Math.hypot(...[['x', 'width'], ['y', 'depth']].map(([at, size]) =>
+      Math.max(0, wc[at] - sink[at] - sink[size], sink[at] - wc[at] - wc[size])));
+    assert.ok(gap > 0.8, side + floor + ' ' + gap);
+  }
 });

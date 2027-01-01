@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright/test');
-const file = process.argv[2] || 'dist/ECASMOKE-v0.37.0.html';
+const file = process.argv[2] || 'dist/ECASMOKE-v1.1.0.html';
 const body = readFileSync(file, 'utf8').replace('  var Is = Pt(He(), 1);', `
   window.testPlan = { catalogue:Yi, floor:R, project:J1, furnish:Z1, zoom:DEFAULT_PLAN_ZOOM,
     planVolumes, roomArea, roomContains, layoutPlanLabels, planLabelCache,
@@ -103,7 +103,7 @@ async function matrix() {
     await page.goto('https://ecasmoke.test/');
     await page.evaluate(()=>document.fonts.ready);
     const results=await page.evaluate(matrix);
-    assert.equal(results.situations,26);
+    assert.equal(results.situations,27);
     assert.ok(results.external>0 && results.markers>0 && results.labels>results.external);
     console.log(results);
     page.setDefaultTimeout(4000);
@@ -118,12 +118,19 @@ async function matrix() {
     assert.equal(await items.nth(2).getAttribute('aria-pressed'),'true');
     assert.equal(await list.getAttribute('open'),null);
     const canvas=page.locator('.plan-host canvas');
-    const tag=await canvas.evaluate(c=>{
-      const layout=window.testPlan.planLabelCache.get(c.getContext('2d'));
-      return layout.labels.find(l=>l.external);
+    // Only the clicked room is captioned. Its caption leaves with the selection.
+    const captions=()=>canvas.evaluate(async c=>{
+      await new Promise(done=>setTimeout(done,120));
+      const {labels,markers,entries}=window.testPlan.planLabelCache.get(c.getContext('2d'));
+      return [...new Set([...labels,...markers].map(box=>entries[box.number-1].room.id))];
     });
-    await canvas.click({position:{x:tag.x+8,y:tag.y+8}});
-    assert.equal(await items.nth(tag.number-1).getAttribute('aria-pressed'),'true');
+    const first=await captions();
+    assert.equal(first.length,1);
+    await items.nth(5).evaluate(node=>node.click());
+    const second=await captions();
+    assert.equal(second.length,1);
+    assert.notDeepEqual(second,first);
+    await page.getByLabel('Grille',{exact:true}).waitFor({state:'detached'});
     const download=page.waitForEvent('download');
     await page.getByLabel('Exporter l’image du plan').click();
     assert.match((await download).suggestedFilename(),/-plan.png$/);
@@ -133,7 +140,7 @@ async function matrix() {
     const surface=await cellars.locator('b').innerText();
     await cellars.click();
     assert.ok((await page.locator('.room-properties').innerText()).includes(surface));
-    await page.locator('[title="Double vue"]').click();
+    await page.locator('[title="Vue 3D"]').click();
     await list.locator('summary').click();
     assert.ok(await items.first().isVisible());
     await list.locator('summary').press('Escape');
@@ -148,6 +155,6 @@ async function matrix() {
       .map(node=>[node.tagName,node.className,getComputedStyle(node).fontFamily]).slice(0,10));
     assert.deepEqual(otherFonts,[]);
     assert.deepEqual(errors,[]);
-    console.log('OK · Polices, sélection depuis Locaux et la marge, export PNG.');
+    console.log('OK · Polices, étiquette du seul local sélectionné, export PNG.');
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exitCode=1;});

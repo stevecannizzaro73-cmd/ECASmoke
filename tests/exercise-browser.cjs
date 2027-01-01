@@ -2,12 +2,13 @@ const {chromium}=require('playwright/test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require("node:fs");
 const {mkdirSync}=require('node:fs');
+const {catalogue}=require('./situation-file.cjs');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
   try{
     const page=await browser.newPage({viewport:{width:1366,height:768}});
     page.on('pageerror',err=>{console.error(err);process.exitCode=1});
-    await page.route("https://ecasmoke.test/",route=>route.fulfill({body:readFileSync(process.argv[2]||"dist/ECASMOKE-v0.37.0.html"),contentType:"text/html"}));
+    await page.route("https://ecasmoke.test/",route=>route.fulfill({body:readFileSync(process.argv[2]||"dist/ECASMOKE-v1.1.0.html"),contentType:"text/html"}));
     await page.goto("https://ecasmoke.test/");
     const mode=page.getByLabel('Mode de simulation'), scenario=page.getByLabel('Scénario',{exact:true});
     const situation=page.getByLabel('Situation de départ'), clock=page.locator('.time-display span');
@@ -21,7 +22,9 @@ const {mkdirSync}=require('node:fs');
     const standard=new Map();
     for(const id of await ids(scenario)){
       await scenario.selectOption(id);
-      standard.set(id,await situation.locator('option').allTextContents());
+      assert.equal(await situation.count(),0,id);
+      assert.match(await page.locator('.exercise-guide strong').first().textContent(),/sans foyer/i);
+      standard.set(id,Object.values(catalogue.find(item=>item.id===id).situations).map(item=>item.label));
     }
     await mode.selectOption('exercise');
     assert.equal(await mode.locator("option:checked").innerText(),"Exercices · Flux et fumée");
@@ -64,15 +67,15 @@ const {mkdirSync}=require('node:fs');
         count++;
       }
     }
-    assert.equal(count,12);
+    assert.equal(count,11);
     for(const value of ['expert','standard']){
       await mode.selectOption(value);
       assert.equal(await clock.innerText(),'00:00');
     }
-    for(const [id,labels] of standard){
+    for(const id of standard.keys()){
       await scenario.selectOption(id);
-      assert.deepEqual(await situation.locator('option').allTextContents(),labels);
+      assert.equal(await situation.count(),0,id);
     }
-    console.log('OK · 12 situations, retour, reprise et réinitialisation.');
+    console.log('OK · 11 situations, retour, reprise et réinitialisation.');
   }finally{await browser.close()}
 })();

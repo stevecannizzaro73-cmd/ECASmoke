@@ -2,7 +2,8 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v0.37.0.html')).href;
+const {situationFile}=require('./situation-file.cjs');
+const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).href;
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
@@ -37,9 +38,9 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v0.37.0.html')).
     assert.match(await equipment(),/1 F/i);
     await page.keyboard.press('Control+z');
     assert.match(await equipment(),/0 F/i);
-    // A new situation starts a new history.
+    // A new scenario starts a new history.
     await states.nth(0).click();
-    await page.getByLabel('Situation de départ').selectOption('apartment-fire');
+    await page.getByLabel('Scénario',{exact:true}).selectOption('housing-true-true');
     await page.locator('.unsaved-dialog').getByRole('button',{name:'Continuer sans enregistrer'}).click();
     assert.ok(await undo.isDisabled());
   };
@@ -72,7 +73,8 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v0.37.0.html')).
   };
   const report=async()=>{
     const page=await open({width:1440,height:900});
-    await page.getByLabel('Situation de départ').selectOption('apartment-fire');
+    await page.locator('input[type=file]').setInputFiles(situationFile('apartment','apartment-fire'));
+    await page.waitForFunction(()=>/1 F/i.test(document.querySelector('.left-panel').innerText));
     await page.getByLabel('Vitesse').selectOption({index:3}).catch(()=>{});
     await page.getByRole('button',{name:'Démarrer'}).click();
     await page.waitForTimeout(2500);
@@ -105,7 +107,8 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v0.37.0.html')).
       const start=page.getByRole('button',{name:'Démarrer'});
       await start.scrollIntoViewIfNeeded();
       const box=await start.boundingBox();
-      assert.ok(box.x>=0 && box.x+box.width<=width && box.y+box.height<=height,`${width}×${height}`);
+      assert.ok(box.x>=0 && box.x+box.width<=width && box.y+box.height<=height+1, // scrolling stops on whole pixels
+        `${width}×${height}`);
       await start.click();
       const door=page.locator('.opening-state').first(), before=await door.innerText();
       await door.click();

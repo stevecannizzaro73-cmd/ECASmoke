@@ -71,7 +71,8 @@ test('all catalogue sections place every room and vertical link once on the corr
           }
         });
         if (preset.id === 'parking-3-false') {
-          assert.deepEqual(Array.from(columns, column => column.volumes[0].name), ['Cage A', 'Parking', 'Cage B']);
+          assert.deepEqual(Array.from(columns, column => column.volumes[0]?.name).filter(Boolean),
+            ['Cage A', 'Parking', 'Cage B', ...level === -1 ? ['Local borgne'] : []]);
         }
       }
       assert.equal(roomLocations.size, building.rooms.length, label);
@@ -87,7 +88,7 @@ test('all catalogue sections place every room and vertical link once on the corr
       checked++;
     }
   }
-  assert.equal(checked, 26);
+  assert.equal(checked, 27);
 });
 
 test('door and window projections follow the plan axis in every visible room, independent of file order', () => {
@@ -128,7 +129,7 @@ test('door and window projections follow the plan axis in every visible room, in
       }
     }
   }
-  assert.equal(projections,26*43);
+  assert.equal(projections,27*43);
 });
 
 test('automatic view preserves the two sides of each dwelling and the three office window directions',()=>{

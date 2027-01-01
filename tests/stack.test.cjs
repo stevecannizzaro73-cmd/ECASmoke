@@ -102,11 +102,11 @@ test('changing outside temperature does not reset room heat, fire, oxygen or tim
   assert.ok(a.rooms['stair-0'].temperatureC>20);
   balanced(b);
 });
-test('all 26 situations survive projection, view changes, import and deterministic play',()=>{
+test('all 27 situations survive projection, view changes, import and deterministic play',()=>{
   let count=0;
   for(const preset of catalogue)for(const key in preset.situations){
     const s=preset.create(key);
-    s.view=view({mode:'both',orientation:'cross',position:.42,split:.72,numbers:false,particles:false});
+    s.view=view({mode:'3d',orientation:'cross',position:.42,split:.72,numbers:false,particles:false});
     s.environment.discharge=.57;
     const loaded=load(save(s));
     assert.deepEqual(loaded.view,s.view);
@@ -122,7 +122,7 @@ test('all 26 situations survive projection, view changes, import and determinist
     assert.deepEqual(actual,other.step(6));
     balanced(actual); count++;
   }
-  assert.equal(count,26);
+  assert.equal(count,27);
 });
 test('old JSON keeps its heights and defaults to the old starting temperature',()=>{
   const s=demo('low');
@@ -262,7 +262,8 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   assert.equal(s.situation,'rama-start');
   assert.ok(s.building.openings.every(o=>o.permanentlyOpen || o.route || o.fraction===0));
   assert.equal(s.thermalStudy,'rama');
-  assert.equal(s.view.mode,'both');
+  assert.equal(s.view.mode,'plan');
+  for(const mode of ['section','both'])assert.equal(view({mode}).mode,'plan');
   assert.equal(s.fires.length,2);
   assert.deepEqual(Array.from(s.fires.filter(f=>f.active),f=>f.roomId),['f0-isolated']);
   assert.ok(s.fires.every(f=>f.rama.pallets===2));
@@ -477,7 +478,7 @@ test('Every standard A starts empty with closed doors and garage while fixed lin
     assert.equal(s.fires.length,0);
     assert.equal(s.fans.length,0);
     for(const o of s.building.openings) {
-      if((preset.id==='housing-true-true' && o.id==='stair-door-0')||o.permanentlyOpen||['lightwell','partition','vertical'].includes(o.kind))assert.equal(o.fraction,1,o.id);
+      if((preset.id==='housing-true-true' && o.id==='stair-door-0')||/fire-door/.test(o.id)||o.permanentlyOpen||['lightwell','partition','vertical'].includes(o.kind))assert.equal(o.fraction,1,o.id);
       else assert.equal(o.fraction,0,o.id);
     }
   }
@@ -525,8 +526,8 @@ test('02 B and C start in the kitchen and on the sofa on R+1, with roof failure 
   }
 });
 
-test('03 C passes smoke to the parking until the curtain blocks it, then extracts through the duct',()=>{
-  const preset=catalogue.find(p=>p.id==='parking-1-false');
+for(const id of ['parking-3-false','parking-1-false'])test(id+' C passes smoke to the parking until the curtain blocks it, then extracts through the duct',()=>{
+  const preset=catalogue.find(p=>p.id===id);
   const scene=load(save(preset.create(Object.keys(preset.situations)[2])));
   assert.equal(scene.fans.length,0);
   assert.equal(scene.building.openings.find(o=>o.id==='entry--1').fraction,0);
@@ -544,7 +545,7 @@ test('03 C passes smoke to the parking until the curtain blocks it, then extract
   assert.ok(stopped.rooms['parking--1'].massG>0);
   scene.building.openings.find(o=>o.id==='entry--1').fraction=1;
   const sleeve=(x,y)=>({outlet:{x,y},floor:-1,length:10});
-  scene.fans=[{id:'fan-1',model:'mt236',floor:-1,position:{x:25,y:4},angle:163,active:true,
+  scene.fans=[{id:'fan-1',model:'mt236',floor:-1,position:{x:24,y:4},angle:163,active:true,
     nominalM3H:43000,speed:.8,pressurePa:80,cone:40,duct:{...sleeve(13,19),joints:[sleeve(20.5,5.4),sleeve(13,8.8)]}}];
   engine.configure(scene);
   const extracting=engine.step(100);
@@ -561,9 +562,19 @@ test('03 C passes smoke to the parking until the curtain blocks it, then extract
   assert.ok(clean.exhaustedG>0);
 });
 
-test('04 both situations transfer products through ramps alone and stop at a closed ramp',()=>{
+test('03 has its blind room on R-1 only, and the former one-storey parking still loads',()=>{
+  const scene=catalogue.find(p=>p.id==='parking-3-false').create();
+  assert.equal(scene.building.rooms.filter(room=>room.name==='Local borgne').map(room=>room.floor).join(),'-1');
+  const former=catalogue.find(p=>p.id==='parking-1-false');
+  assert.equal(former.number,null);
+  assert.equal(load(save(former.create('parking-1-false-blind'))).building.rooms.length,4);
+  const numbers=catalogue.filter(p=>p.number).map(p=>p.number);
+  assert.equal(numbers.join(),'1,2,3,4,5,6,10');
+});
+
+test('03 A and B transfer products through ramps alone, and a ramp cannot be closed',()=>{
   const preset=catalogue.find(p=>p.id==='parking-3-false');
-  for(const key of Object.keys(preset.situations)){
+  for(const key of Object.keys(preset.situations).slice(0,2)){
     const scene=load(save(preset.create(key)));
     if(!scene.fires.length)scene.fires=preset.create('parking-3-false-fire').fires;
     for(const port of scene.building.openings)if(port.kind==='door')port.fraction=0;
@@ -576,14 +587,12 @@ test('04 both situations transfer products through ramps alone and stop at a clo
       assert.ok(flow.ab>0 && flow.ba>0);
     }
     scene.building.openings.find(o=>o.id==='parking-link--2').fraction=0;
-    const closed=new Engine(scene).step(600);
-    balanced(closed);
-    assert.ok(closed.rooms['parking--2'].massG>.001);
-    assert.equal(closed.rooms['parking--1'].massG,0);
+    assert.equal(JSON.stringify(new Engine(scene).step(600).rooms),JSON.stringify(state.rooms));
+    assert.equal(load(save(scene)).building.openings.find(o=>o.id==='parking-link--2').fraction,1);
   }
 });
 
-test('05 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
+test('04 B and C have one fire, one open door and transport smoke to the requested stair only',()=>{
   for(const [key,room,door,side] of [
     ['laundry','f-1-B-laundry','f-1-opening-B-laundry-door','B'],
     ['p2','f-1-parking','f-1-opening-parking-A','A'],
@@ -778,7 +787,7 @@ test('a vehicle fire in ample air follows its published peak, time and energy',(
     close(p.co.emittedG,burnt*data.coGPerMJ,1);
   }
 });
-test('scenario 07 starts either vehicle on a parking bay at S2, survives import and rejects edited data',()=>{
+test('scenario 06 starts either vehicle on a parking bay at R-2, survives import and rejects edited data',()=>{
   const preset=catalogue.find(item=>item.id==='levels');
   for(const key of ['conventional','electric']){
     const s=load(save(preset.create(key)));
@@ -798,7 +807,7 @@ test('scenario 07 starts either vehicle on a parking bay at S2, survives import 
     assert.throws(()=>load(JSON.stringify(s)),/véhicule/);
   }
 });
-test('the smoke shafts of scenario 07 open at ground level and draw less than at 3 m',()=>{
+test('the smoke shafts of scenario 06 open at ground level and draw less than at 3 m',()=>{
   const preset=catalogue.find(item=>item.id==='levels');
   const run=change=>{
     const s=load(save(preset.create('electric')));
@@ -812,7 +821,15 @@ test('the smoke shafts of scenario 07 open at ground level and draw less than at
   const ground=run(()=>{}), high=run(vent=>{delete vent.outletHeight;});
   assert.ok(ground>0 && ground<.9*high,ground+' vs '+high);
 });
-test('closing the south fire door of S1 by hand keeps smoke from the ramp in the south-east wing',()=>{
+test('scenario 06 names its basements R-1 and R-2, also in exercises saved as S1 and S2',()=>{
+  const fresh=load(save(catalogue.find(item=>item.id==='levels').create('electric')));
+  const json=JSON.stringify(fresh);
+  assert.ok(!/\bS[12]\b/.test(json));
+  assert.match(json,/Conduit d’exutoire R-1/);
+  const old=load(json.replace(/R-([12])\b/g,'S$1'));
+  assert.equal(JSON.stringify(old),json);
+});
+test('closing the south fire door of R-1 by hand keeps smoke from the ramp in the south-east wing',()=>{
   const preset=catalogue.find(item=>item.id==='levels');
   for(const key of ['conventional','electric']){
     const s=preset.create(key);
@@ -824,7 +841,7 @@ test('closing the south fire door of S1 by hand keeps smoke from the ramp in the
     closed.building.openings.find(o=>o.id==='f-1-opening-fire-door-south').fraction=0;
     engine.configure(closed);
     const before=engine.snapshot(), after=engine.step(6000);
-    // The S2 shaft crosses S1 without opening there, so it is left out.
+    // The R-2 shaft crosses R-1 without opening there, so it is left out.
     const rest=p=>Object.entries(p.rooms).filter(([id])=>/^f-1-/.test(id)&&!/park-se|vent-s/.test(id))
       .reduce((sum,[,room])=>sum+room.massG,0);
     assert.ok(after.rooms['f-1-park-se'].massG>10*before.rooms['f-1-park-se'].massG);
@@ -832,7 +849,7 @@ test('closing the south fire door of S1 by hand keeps smoke from the ramp in the
     balanced(after);
   }
 });
-test('scenario 07 leaves out four stalls per basement and hides marks that do not match saved walls',()=>{
+test('scenario 06 leaves out four stalls per basement and hides marks that do not match saved walls',()=>{
   const s=load(save(catalogue.find(item=>item.id==='levels').create('empty')));
   for(const floor of [-2,-1]){
     const numbers=s.building.rooms.filter(room=>room.floor===floor).flatMap(room=>Array.from(room.bays??[],bay=>bay.number));

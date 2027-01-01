@@ -15,6 +15,7 @@ Le fichier [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) conserve l’export au
 - `src/index.html` contient la page et les notices de licence.
 - `src/styles.css` contient les styles et les polices embarquées.
 - `src/residential-plans.js` contient les plans des deux résidences.
+- `src/view3d.js` contient la vue 3D et `src/vendor/` la bibliothèque three.js embarquée.
 - `src/app.js` contient le JavaScript récupéré et remis en forme, avec React embarqué. Les noms issus de la minification subsistent dans le code récupéré.
 
 Après une modification, mets à jour la propriété `version` dans `src/app.js` et l’historique, puis relance la génération et copie le HTML dans le dossier `claude`. Vérifie dans le navigateur que le scénario s’affiche et que le bouton **Démarrer** fait avancer le temps simulé. Le dernier chiffre correspond à une correction, le chiffre du milieu à une évolution compatible et le premier à une évolution qui rompt la compatibilité. Les fichiers générés dans `dist/` sont ignorés par Git.
@@ -25,9 +26,25 @@ L’export d’origine est conservé dans le premier commit du dépôt, avec ses
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
+## v1.1.0
+
+Première version de la série 1. Elle réunit le plan d’architecte, la vue 3D et le catalogue renuméroté. Le scénario 02 s’appelle **Immeuble R+2 avec exutoire**. Les portes coupe-feu du scénario 06 sont ouvertes au départ et les rampes des parkings restent toujours ouvertes. Les situations de départ se choisissent en modes Exercices et Expert.
+
+## v0.40.0
+
+Les scénarios Standard sont numérotés de 01 à 06. Le parking sur un niveau est retiré et son local borgne rejoint le R-1 du parking sur trois niveaux. En 3D, le local sélectionné est entouré en rouge et un pompier tient le multigaz.
+
+## v0.39.0
+
+L’application garde deux vues, **Plan 2D** et **Vue 3D**. En 3D, un clic sur un étage de la vue **Immeuble** ouvre cet étage. Les cotes sont masquées au départ.
+
+## v0.38.0
+
+Le mode **Vue 3D** montre chaque scénario en maquette, par niveau ou pour l’immeuble entier. La fumée y est indicative, sans hauteur chiffrée. Le nom et la surface d’une pièce s’affichent quand on clique dessus. Le test `node tests/view3d-browser.cjs` vérifie la vue dans tous les scénarios.
+
 ## v0.37.0
 
-Le plan 2D prend un style d’architecte, avec cotes et hauteurs sous plafond. La cage du scénario 02 contient un escalier à demi-tour. La suite prévue (vue 3D, hauteur de fumée calculée) est décrite dans [CLAUDE.md](CLAUDE.md) et [docs/evolution](docs/evolution).
+Le plan 2D prend un style d’architecte, avec cotes et hauteurs sous plafond. La cage du scénario 02 contient un escalier à demi-tour. La suite prévue (hauteur de fumée calculée) est décrite dans [CLAUDE.md](CLAUDE.md) et [docs/evolution](docs/evolution).
 
 ## v0.34.0
 
@@ -35,24 +52,24 @@ Le CO augmente quand l’oxygène manque, les flammes s’éteignent sous 12 % d
 
 Le dossier [claude](claude) conserve le HTML de chaque version depuis la v0.32.3.
 
-Le scénario **07 · Bâtiment sur parking · Rez, S1, S2** ajoute trois niveaux superposés dans un repère commun, avec deux portes coupe-feu et un exutoire par sous-sol. La situation A démarre sans foyer. Les situations B et C placent au S2 un véhicule conventionnel ou un véhicule électrique en feu.
+Le scénario **06 · Bâtiment sur parking · Rez, R-1, R-2** ajoute trois niveaux superposés dans un repère commun, avec deux portes coupe-feu et un exutoire par sous-sol. Le mode Standard démarre sans foyer. Les situations A et B du mode Exercices placent au R-2 un véhicule conventionnel ou un véhicule électrique en feu.
 
 Un message propose d’enregistrer les réglages modifiés avant d’ouvrir un autre exercice. Le test `node tests/unsaved-browser.cjs` vérifie cette protection.
 
-[Exercices · Flux et fumée](docs/captures/v0.32.2/exercice.png) reprend les 12 situations avec foyer du mode Standard avec une pause après cinq minutes de calcul simulé. Le curseur de la frise sous le plan se déplace vers un instant passé ou à venir. Le test `node tests/timeline-browser.cjs` vérifie ce déplacement. Le test Playwright `node tests/exercise-browser.cjs` vérifie ces départs, la navigation et la réinitialisation.
+[Exercices · Flux et fumée](docs/captures/v0.32.2/exercice.png) propose les 11 situations avec foyer, avec une pause après cinq minutes de calcul simulé. Le curseur de la frise sous le plan se déplace vers un instant passé ou à venir. Le test `node tests/timeline-browser.cjs` vérifie ce déplacement. Le test Playwright `node tests/exercise-browser.cjs` vérifie ces départs, la navigation et la réinitialisation.
 
 Le rendu des fumées reste continu à travers les sorties. Le test hors ligne `node tests/outlets-browser.cjs` vérifie les pixels du plan à deux échelles.
 
-Le choix des niveaux se trouve au-dessus des outils. Dans le scénario 02, le foyer du R+1 se situe dans la cuisine B en situation B et sur le canapé du séjour A en C. L’exutoire au R+2 fonctionne en B et reste bloqué en C.
+Le choix des niveaux se trouve au-dessus des outils. Dans le scénario 02, le foyer du R+1 se situe dans la cuisine B en situation A et sur le canapé du séjour A en B. L’exutoire au R+2 fonctionne en A et reste bloqué en B.
 
-La situation C du scénario 03 démarre sans ventilateur ni manches, porte de garage fermée. Dans le scénario 04, les rampes ouvertes permettent des courants opposés entre les trois niveaux de parking.
+Le scénario 03 est un parking sur trois niveaux, avec un local borgne au R-1. Sa situation B démarre avec un feu dans ce local, sans ventilateur ni manches, porte de garage fermée. Les rampes ouvertes permettent des courants opposés entre les trois niveaux de parking.
 
 Pour extraire la fumée, ouvre la porte avec **S**, place le ventilateur avec **V** puis prolonge la manche dehors avec **A**. Mets le ventilateur en marche dans l’inspecteur. **T** pose un stop-fumée autour de la manche. Les raccourcis acceptent les deux casses.
 
-Le mode Standard propose 19 situations dans les scénarios 01 à 07. La situation A est sans foyer. La porte du palier vers la cage au RDC du scénario 02 reste ouverte au départ. Le scénario 05 propose aussi un feu en buanderie B et un feu sur la place P2. Les trois scénarios masqués restent importables. Chaque ventilateur doit être mis en marche dans l’inspecteur, même si un exercice a été enregistré avec le ventilateur actif. Les tests couvrent les 20 situations affichées, RAMA compris, et les six situations masquées.
+Le mode Standard ouvre chaque scénario, de 01 à 06, sans foyer et sans choix de situation. Les situations se choisissent en modes Exercices et Expert. La porte du palier vers la cage au RDC du scénario 02 reste ouverte au départ. En Exercices, le scénario 04 propose un feu en buanderie B et un feu sur la place P2. Les quatre scénarios masqués restent importables. Chaque ventilateur doit être mis en marche dans l’inspecteur, même si un exercice a été enregistré avec le ventilateur actif. Les tests couvrent les 18 situations affichées, RAMA compris, et les neuf situations masquées.
 
 En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.32.0/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.32.0/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 
-[HTML autonome](claude/ECASMOKE-v0.37.0.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](claude/ECASMOKE-v1.1.0.html) · [Ancienne coupe verticale, retirée en v0.39.0](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
-GitHub lance ces tests à chaque envoi. Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 26 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.
+GitHub lance ces tests à chaque envoi. Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/plan-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 26 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.

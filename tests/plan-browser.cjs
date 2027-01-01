@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.37.0.html';
+const file=process.argv[2] || 'dist/ECASMOKE-v1.1.0.html';
+const {catalogue,situationFile}=require('./situation-file.cjs');
 const captures='docs/captures/v0.32.2';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
@@ -22,6 +23,11 @@ const captures='docs/captures/v0.32.2';
     ).observe(document,{childList:true,subtree:true}));
     await p.goto(url);
     const node=css=>p.locator(css);
+    // Standard mode has no situation menu: a situation with a fire is opened from a file.
+    const openSituation=async(id,key)=>{
+      await node('input[type=file]').setInputFiles(situationFile(id,key));
+      await p.waitForTimeout(250);
+    };
     const byTitle=title=>node('[title="'+title+'"]');
     const mode=async title=>{
       await byTitle(title).click();
@@ -42,15 +48,11 @@ const captures='docs/captures/v0.32.2';
       const exercise=JSON.parse(readFileSync(await (await pending).path()));
       return new Map(exercise.building.openings.map(o=>[o.id,o.fraction]));
     };
-    const checkClick=async(leftId,rightId,index)=>{
-      const before=await saveOpenings();
-      const [left,right]=await Promise.all([leftId,rightId].map(id=>
-        node('.cut-stage [data-element="'+id+'"]').boundingBox()));
-      assert.ok(left.x+left.width/2<right.x+right.width/2,leftId+' before '+rightId);
-      const target=[left,right][index];
-      await p.mouse.click(target.x+target.width/2,target.y+target.height/2);
-      const after=await saveOpenings();
-      assert.deepEqual([...before.keys()].filter(k=>after.get(k)!==before.get(k)),[[leftId,rightId][index]]);
+    // The list names the command by what it will do.
+    const toggle=name=>p.getByLabel(new RegExp('^(Ouvrir|Fermer) : '+name+'$')).click();
+    const noSection=async()=>{
+      for(const title of ['Coupe verticale','Double vue'])assert.equal(await byTitle(title).count(),0);
+      assert.equal(await node('.vertical-cut,.view-divider,.cut-line').count(),0);
     };
     const scenario=p.getByLabel('Scénario',{exact:true});
     const plan=node('.plan-host canvas');
@@ -81,21 +83,14 @@ const captures='docs/captures/v0.32.2';
     }
     await p.keyboard.press('Control+f');
     await activeTool('S');
-    await scenario.selectOption('moliere');
-    await mode('Double vue');
-    const office='f0-opening-office-';
-    await checkClick(office+'south-west',office+'south-east',0);
-    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
-    await checkClick(office+'ne-north',office+'ne-east',1);
-    await p.getByLabel('Orientation de la coupe').selectOption('cross');
-    await checkClick(office+'south-east',office+'south-west',0);
+    await noSection();
     await scenario.selectOption('ferrajo');
-    const situation=p.getByLabel('Situation de départ');
+    assert.equal(await p.getByLabel('Situation de départ').count(),0);
     for (const [key,door,room] of [
       ['laundry','f-1-opening-B-laundry-door','B · Buanderie'],
       ['p2','f-1-opening-parking-A','Parking commun · P2'],
     ]) {
-      await situation.selectOption(key);
+      await openSituation('ferrajo',key);
       await node('.exercise-guide summary').click();
       assert.ok((await node('.exercise-guide').innerText()).includes(room));
       await capture('05-'+key);
@@ -104,18 +99,8 @@ const captures='docs/captures/v0.32.2';
       assert.equal(doors.get(door),1);
       assert.equal(doors.get('f-1-opening-parking-ramp'),0);
     }
-    await situation.selectOption('empty');
-    await mode('Double vue');
-    await p.getByLabel('Orientation de la coupe').selectOption('long');
-    await checkClick('f0-A-opening-left-day-west','f0-A-opening-left-day-north',0);
-    assert.equal(await p.getByLabel('Bâtiment affiché').inputValue(),'');
-    await scenario.selectOption('apartment');
-    await mode('Double vue');
-    await p.getByLabel('Orientation de la coupe').selectOption('auto');
-    await checkClick('d-living','d-bedroom2',1);
-    await mode('Plan 2D');
-    await scenario.selectOption('parking-1-false');
-    await situation.selectOption('parking-1-false-blind');
+    await scenario.selectOption('parking-3-false');
+    await openSituation('parking-3-false','parking-3-false-blind');
     const sleeves=node('.equipment-list button').filter({hasText:'Manche à air'});
     assert.equal(await sleeves.count(),0);
     assert.equal(await node('.equipment-list button').filter({hasText:'V1'}).count(),0);
@@ -128,7 +113,7 @@ const captures='docs/captures/v0.32.2';
     assert.equal(garage.fraction,0);
     garage.fraction=1;
     const sleeve=(x,y)=>({outlet:{x,y},floor:-1,length:10});
-    parking.fans=[{id:'fan-1',position:{x:25,y:4},floor:-1,model:'mt236',nominalM3H:43000,
+    parking.fans=[{id:'fan-1',position:{x:24,y:4},floor:-1,model:'mt236',nominalM3H:43000,
       speed:.8,angle:163,cone:40,pressurePa:80,active:false,
       duct:{...sleeve(13,19),joints:[sleeve(20.5,5.4),sleeve(13,8.8)]}}];
     await node('input[type=file]').setInputFiles({name:'parking.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(parking))});
@@ -136,7 +121,7 @@ const captures='docs/captures/v0.32.2';
     assert.equal(await sleeves.count(),3);
     await p.waitForTimeout(200);
     // The scan below reads a band of the plan framed without its dimension chains.
-    await p.getByRole('button',{name:'Cotes',exact:true}).click();
+    assert.equal(await p.getByRole('button',{name:'Cotes',exact:true}).getAttribute('aria-pressed'),'false');
     await p.waitForTimeout(100);
     const ductLine=await plan.evaluate(canvas=>{
       const {width:w,height:h}=canvas, pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
@@ -160,8 +145,6 @@ const captures='docs/captures/v0.32.2';
     await node('.equipment-list button').filter({hasText:'V1'}).click();
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await scenario.selectOption('housing-true-true');
-    const kitchenSituation=p.getByLabel('Situation de départ');
-    const roof=node('.cut-stage [data-element="roof"]');
     const failedOpening=async command=>{
       await command();
       const warning=node('.toast.error');
@@ -169,14 +152,16 @@ const captures='docs/captures/v0.32.2';
       await warning.getByLabel('Fermer le message').click();
       assert.equal((await saveOpenings()).get('roof'),0);
     };
-    assert.equal(await scenario.locator('option:checked').innerText(),'02 · Immeuble R+1 avec exutoire');
+    assert.equal(await scenario.locator('option:checked').innerText(),'02 · Immeuble R+2 avec exutoire');
     assert.ok(await node('.building-section').evaluate(el=>el.nextElementSibling.classList.contains('tools-section')));
-    await kitchenSituation.selectOption('housing-true-true-vent-failure');
+    await openSituation('housing-true-true','housing-true-true-vent-failure');
     await p.locator('.left-panel').evaluate(panel=>panel.scrollTop=0);
     await capture('02-canape');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
-    await mode('Coupe verticale');
-    await failedOpening(()=>roof.click());
+    const floor=value=>p.getByLabel('Niveau affiché').first().selectOption(value);
+    // The vent belongs to the top storey.
+    await floor('2');
+    await byTitle('Régler : Exutoire en toiture').click();
     await failedOpening(()=>p.getByLabel('Ouverture partielle',{exact:true}).press('ArrowRight'));
     await failedOpening(()=>node('.binary-buttons button').getByText('Ouvert',{exact:true}).click());
     await failedOpening(()=>p.getByLabel('Ouvrir : Exutoire en toiture',{exact:true}).click());
@@ -191,15 +176,15 @@ const captures='docs/captures/v0.32.2';
       }
     },await plan.elementHandle())).jsonValue();
     await failedOpening(()=>plan.click({position:{x:planSize.width/2,y:roofY-12}}));
-    await kitchenSituation.selectOption('housing-true-true-fire');
+    await openSituation('housing-true-true','housing-true-true-fire');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
     await p.locator('.left-panel').evaluate(panel=>panel.scrollTop=0);
     await capture('02-cuisine');
-    await mode('Coupe verticale');
-    await roof.click();
+    await floor('2');
+    await toggle('Exutoire en toiture');
     assert.equal((await saveOpenings()).get('roof'),1);
-    await roof.click();
-    await mode('Plan 2D');
+    await toggle('Exutoire en toiture');
+    await floor('1');
     await node('.equipment-list button').filter({hasText:'V1'}).click();
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await node('.play-button').click();
@@ -218,47 +203,26 @@ const captures='docs/captures/v0.32.2';
     await node('.reset-button').click();
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await fanSwitch.click();
-    await mode('Coupe verticale');
-    await node('.cut-stage [data-element="entry-0"]').click();
-    await node('.cut-stage [data-element="stair-1"] rect').first().click({position:{x:20,y:26}});
-    await mode('Plan 2D');
     await p.getByLabel('Vitesse du temps').selectOption('10');
     await node('.play-button').click();
     await p.waitForFunction(()=>Number(document.querySelector('.time-display span').innerText.split(':').at(-1))>=24);
     await node('.play-button').click();
     await capture('plan');
-    await mode('Coupe verticale');
-    assert.equal(await node('.cut-stage [data-element="stair-1"]').count(),1);
-    await node('.cut-stage [data-element="stair-1"] rect').first().click({position:{x:20,y:26}});
-    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
-    await capture('coupe');
-    const stairSmoke=level=>node('[data-element="stair-'+level+'"] [data-smoke] rect');
-    const early=Number(await stairSmoke(1).getAttribute('opacity'));
-    assert.ok(early>0 && early<.5);
-    await node('.play-button').click();
-    await p.waitForFunction(()=>Number(document.querySelector('.time-display span').innerText.split(':')[0])>=2,null,{timeout:22000});
-    await node('.play-button').click();
-    assert.ok(Number(await stairSmoke(1).getAttribute('opacity'))>early);
-    assert.ok(Number(await stairSmoke(1).getAttribute('opacity'))>Number(await stairSmoke(2).getAttribute('opacity')));
-    assert.equal(await node('[data-flow="stairs-1"]').count(),2);
-    await capture('fumee');
     await node('.reset-button').click();
-    assert.equal(await node('[data-smoke]').count(),0);
-    assert.equal(await node('[data-element="stair-0"] rect').first().getAttribute('fill'),'white');
     await node('.thermal-card summary').first().click();
     await p.getByLabel('Démonstrations').selectOption('mechanical');
     assert.equal(await fanSwitch.getAttribute('aria-checked'),'false');
     await p.getByLabel('Démonstrations').selectOption('winter');
     await node('.thermal-card summary').first().click();
     await node('.stack-card summary').click();
-    await node('.cut-stage [data-element="stair-2"]').waitFor();
+    // The examples show the whole stairwell.
+    await node('.view3d-canvas').waitFor();
+    assert.equal(await p.getByRole('button',{name:'Immeuble',exact:true}).getAttribute('aria-pressed'),'true');
     await capture('double');
-    const inlet=node('[data-element="in-0"]');
-    const flow=node('[data-flow="link-1"]');
-    assert.equal(await flow.count(),1);
-    await inlet.click();
-    assert.equal(await flow.count(),0);
-    assert.ok((await node('.right-panel').innerText()).includes('Porte basse'));
+    await mode('Plan 2D');
+    await floor('0');
+    await toggle('Porte basse · RDC');
+    assert.equal((await saveOpenings()).get('in-0'),0);
     // The lower opening can be reopened from the plan.
     const canvas=node('.plan-host canvas');
     const bounds=await canvas.boundingBox();
@@ -273,27 +237,14 @@ const captures='docs/captures/v0.32.2';
     },await canvas.elementHandle())).jsonValue();
     assert.ok(door);
     await canvas.click({position:{x:bounds.width/2,y:door}});
-    assert.equal(await flow.count(),1);
-    await canvas.click({position:{x:bounds.width/2,y:bounds.height*.64}});
-    assert.ok(await node('[data-element="stair-0"] rect[stroke-dasharray]').count());
-    await node('.view-divider').press('ArrowLeft');
-    assert.equal(await node('.view-divider').getAttribute('aria-valuenow'),'55');
-    await p.getByLabel('Orientation de la coupe').selectOption('long');
-    const line=node('.cut-line');
-    const bb=await line.boundingBox();
-    await p.mouse.move(bb.x+bb.width*.6,bb.y+6);
-    await p.mouse.down();await p.mouse.move(bb.x+bb.width*.6,bb.y+46,{steps:5});await p.mouse.up();
-    assert.ok(+(await line.getAttribute('aria-valuenow'))>50);
-    await p.getByLabel('Orientation de la coupe').selectOption('cross');
-    assert.equal(await node('.cut-line.cross').count(),1);
-    await p.getByLabel('Orientation de la coupe').selectOption('auto');
+    assert.equal((await saveOpenings()).get('in-0'),1);
     await node('.play-button').click();
-    await mode('Plan 2D');await mode('Coupe verticale');
+    await mode('Vue 3D');await mode('Plan 2D');
     await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
     await node('.play-button').click();
     const time=await node('.time-display').innerText();
     const readings=await node('.stack-card').innerText();
-    await mode('Double vue');await mode('Plan 2D');await mode('Double vue');
+    await mode('Vue 3D');await mode('Plan 2D');await mode('Vue 3D');
     assert.equal(await node('.time-display').innerText(),time);
     assert.equal(await node('.stack-card').innerText(),readings);
     await node('.stack-card button').click();
@@ -308,24 +259,24 @@ const captures='docs/captures/v0.32.2';
     await p.getByRole('button',{name:'Enregistrer',exact:true}).click();
     const filePath=await (await download).path();
     const saved=JSON.parse(readFileSync(filePath));
-    assert.equal(saved.view.mode,'both');
+    assert.equal(saved.view.mode,'3d');
     assert.equal(saved.environment.indoorC,22);
     assert.equal(saved.building.rooms[0].height,2.51);
     assert.equal(saved.environment.temperatureC,35);
     await mode('Plan 2D');
     await node('input[type=file]').setInputFiles({name:'essai.json',mimeType:'application/json',buffer:readFileSync(filePath)});
-    await node('.view-divider').waitFor();
-    assert.equal(await node('.view-divider').getAttribute('aria-valuenow'),'55');
+    await node('.view3d-canvas').waitFor();
+    // An exercise saved in a former section view opens on the plan.
+    saved.view.mode='both';
+    await node('input[type=file]').setInputFiles({name:'ancien.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
+    await node('.view3d-canvas').waitFor({state:'detached'});
+    assert.equal(await byTitle('Plan 2D').getAttribute('aria-pressed'),'true');
+    await noSection();
     await p.setViewportSize({width:1280,height:740});
-    for(const m of ['Plan 2D','Coupe verticale','Double vue']){
+    for(const m of ['Plan 2D','Vue 3D']){
       await mode(m);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
-    await node('.cut-tools summary').click();
-    await node('.cut-options').getByText('Tableau des volumes').click();
-    assert.ok(await node('.section-view').count());
-    await node('.cut-options').getByText('Tableau des volumes').click();
-    await node('.cut-tools summary').click();
     await node('.left-panel').evaluate(panel=>panel.scrollTo(0,0));
     for(const type of ['standard','expert']){
       await p.getByLabel('Mode de simulation').selectOption(type);
@@ -339,17 +290,15 @@ const captures='docs/captures/v0.32.2';
         assert.equal(await start.locator('option').count(),1);
         assert.equal(await start.inputValue(),'rama-start');
       } else {
-        assert.deepEqual((await select.locator('option').allTextContents()).filter(label=>/^\d/.test(label)).map(label=>label.slice(0,2)),['01','02','03','04','05','06','07']);
-        assert.deepEqual(ids,['apartment','housing-true-true','parking-1-false','parking-3-false','ferrajo','moliere','levels']);
+        assert.deepEqual((await select.locator('option').allTextContents()).filter(label=>/^\d/.test(label)).map(label=>label.slice(0,2)),['01','02','03','04','05','06']);
+        assert.deepEqual(ids,['apartment','housing-true-true','parking-3-false','ferrajo','moliere','levels']);
       }
       for(const id of ids){
         await select.selectOption(id);
-        const situations=p.getByLabel('Situation de départ');
-        for(const value of await situations.locator('option').evaluateAll(list=>list.map(o=>o.value))){
-          await situations.selectOption(value);
+        for(const value of Object.keys(catalogue.find(preset=>preset.id===id).situations)){
+          await openSituation(id,value);
           if(await fanSwitch.count())assert.equal(await fanSwitch.getAttribute('aria-checked'),'false',value);
-          await byTitle('Double vue').click();
-          assert.ok(await node('.cut-stage svg').isVisible(),value);
+          await byTitle('Plan 2D').click();
           assert.ok(await canvas.isVisible(),value);
         }
       }
@@ -357,8 +306,6 @@ const captures='docs/captures/v0.32.2';
     // RAMA uses two distinct stair routes and two instructor-adjustable fires.
     const expert=p.getByLabel('Scénario',{exact:true});
     await expert.selectOption('rama');
-    const cut=p.getByLabel('Orientation de la coupe');
-    assert.equal(await cut.inputValue(),'rear');
     const fireSwitch=p.getByRole('switch',{name:'Activer le foyer',exact:true});
     assert.equal(await fireSwitch.getAttribute('aria-checked'),'true');
     assert.match(await node('.right-panel h2').innerText(),/Foyer isolé/);
@@ -399,62 +346,26 @@ const captures='docs/captures/v0.32.2';
     await node('.pallet-control').getByText('3 palettes EURO').waitFor();
     await minus.click();
     await p.setViewportSize({width:1280,height:740});
-    await cut.selectOption('front');
-    assert.equal(await cut.inputValue(),'front');
-    assert.equal(await node('.cut-stage [data-element="f0-south"]').count(),1);
-    assert.equal(await node('.cut-stage [data-element="f0-north"]').count(),0);
-    const hall=node('.cut-stage [data-element="f1-hall"]');
-    // Click the actual blue-frame area beyond the south wall, independently
-    // of the shortcut's selector, to catch interception by the floor button.
-    const frame=await node('.cut-stage [data-element="0"] rect').first().boundingBox();
-    const south=await node('.cut-stage [data-element="f0-south"] rect').first().boundingBox();
-    await p.mouse.click((south.x+south.width+frame.x+frame.width)/2,frame.y+frame.height/2);
-    assert.equal(await cut.inputValue(),'rear');
-    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
-    assert.equal(await node('.right-panel h2').filter({hasText:'Caisson nord'}).count(),1);
-    assert.equal(await node('.cut-stage [data-element="f0-north"] rect[stroke-dasharray]').count(),1);
-    assert.equal(await node('.cut-stage [data-element="f0-isolated"]').count(),1);
-    const cell=node('.cut-stage [data-element="f0-isolated"]');
-    assert.match(await cell.textContent(),/Foyer isolé/);
-    const boundsCell=await cell.locator('rect').first().boundingBox();
-    const flame=await node('.cut-stage [aria-label="Foyer isolé"]').boundingBox();
-    assert.ok(flame.x>boundsCell.x+boundsCell.width/2 && flame.y>boundsCell.y+boundsCell.height/2);
-    assert.equal((await saveOpenings()).get('f0-opening-isolation'),0);
-    await cut.selectOption('front');
-    await node('.cut-stage [data-element="f0-south"] rect').first().click({position:{x:12,y:10}});
-    assert.equal(await node('.right-panel h2').filter({hasText:'Caisson sud'}).count(),1);
-    assert.match(await hall.textContent(),/Grand volume/);
-    await hall.locator('rect').first().click({position:{x:15,y:12}});
-    assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'1');
+    await p.getByLabel('Niveau affiché').first().selectOption('1');
     assert.match(await node('.room-key-list').textContent(),/Grand volume/);
-    assert.equal(await node('.right-panel h2').filter({hasText:'Grand volume'}).count(),1);
     await p.setViewportSize({width:1680,height:1000});
     await capture('rama-r1');
     await p.setViewportSize({width:1280,height:740});
-    await cut.selectOption('rear');
-    assert.equal(await node('.cut-stage [data-element="f0-north"]').count(),1);
-    assert.equal(await node('.cut-stage [data-element="rama-straight"]').count(),1);
-    assert.equal(await node('.cut-stage [data-element="rama-spiral"]').count(),1);
     await mode('Plan 2D');
     await p.getByLabel('Niveau affiché').first().selectOption('0');
     await capture('rama-rdc');
-    await mode('Coupe verticale');
-    await capture('rama-arriere');
-    await mode('Double vue');
     assert.equal(await p.getByLabel('Niveau affiché').first().inputValue(),'0');
     await node('.rama-readings summary').click();
     const green=node('.rama-readings button').last();
     await green.click();
     assert.match(await green.innerText(),/Foyer isolé · RDC/);
     assert.equal(await fireSwitch.getAttribute('aria-checked'),'true');
-    assert.equal(await cut.inputValue(),'rear');
     assert.equal(await p.getByLabel('Fumées et CO rejetés dans le local').count(),0);
     const isolation='f0-opening-isolation';
-    const symbol=node('.cut-stage [data-element="'+isolation+'"]');
     assert.equal((await saveOpenings()).get(isolation),0);
     await node('.rama-door').click();
     assert.equal((await saveOpenings()).get(isolation),1);
-    await symbol.click();
+    await node('.rama-door').click();
     assert.equal((await saveOpenings()).get(isolation),0);
     // Click the rightmost closed door on the plan, west of the green square.
     const hinge=await (await p.waitForFunction(c=>{
@@ -468,13 +379,13 @@ const captures='docs/captures/v0.32.2';
     },await canvas.elementHandle())).jsonValue();
     await canvas.click({position:hinge});
     assert.equal((await saveOpenings()).get(isolation),1);
-    await symbol.click();
+    await green.click();
+    await node('.rama-door').click();
     assert.equal((await saveOpenings()).get(isolation),0);
     await node('.rama-readings button').first().click();
     assert.equal(await fireSwitch.getAttribute('aria-checked'),'false');
     assert.match(await node('.rama-readings button').first().innerText(),/Éteint · 2 palettes EURO/);
     await fireSwitch.click();
-    assert.equal(await cut.inputValue(),'front');
     await node('.play-button').click();
     await p.waitForFunction(()=>document.querySelector('.time-display span').innerText!=='00:00');
     await node('.play-button').click();
@@ -490,6 +401,6 @@ const captures='docs/captures/v0.32.2';
     await capture('rama-double');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests,[url]);
-    console.log('OK · 3 modes, 20 situations visibles, changement d’étage, ouverture dans les deux vues, ligne, calques, comparaison, pause, écran compact, zéro requête externe.');
+    console.log('OK · Plan et vue 3D, 18 situations visibles, anciens exercices, ouvrants, comparaison, pause, écran compact, zéro requête externe.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

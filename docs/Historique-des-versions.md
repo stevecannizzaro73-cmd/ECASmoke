@@ -240,6 +240,23 @@ Corrections issues de l’audit de la v0.32.2.
 
 - **v0.37.0** — Le plan 2D adopte un dessin d’architecte. Les façades sont plus épaisses que les cloisons, le mobilier est au trait et les sols des salles d’eau sont carrelés. Les ouvrants gardent leurs couleurs d’état. La hauteur sous plafond s’ajoute au nom des locaux quand la place le permet. Le bouton **Cotes** affiche les dimensions à l’axe des murs des scénarios 01 à 04. Dans le scénario 02, la cage cloisonnée passe de 3,00 à 4,40 m de profondeur pour contenir un escalier à demi-tour, et les paliers du RDC et du R+1 de 5,00 à 3,60 m. Ces volumes changent les concentrations calculées. Les résultats des autres scénarios du catalogue sont identiques à ceux de la v0.36.2. Un exercice enregistré avant garde sa cage de 3,00 m.
 
+## v0.38
+
+- **v0.38.0** — Nouveau mode **Vue 3D** dans tous les scénarios, par niveau ou pour l’immeuble entier. Les ouvrants, les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz s’y manipulent comme sur le plan. La fumée y est indicative et aucune hauteur n’est chiffrée. La bibliothèque three.js 0.180.0 est embarquée, le fichier reste utilisable hors ligne et passe de 1,2 à 1,8 Mo. Le nom et la surface d’une pièce s’affichent seulement quand elle est sélectionnée, sur le plan comme en 3D. Le bouton **Grille** est supprimé. Les calculs sont inchangés.
+
+## v0.39
+
+- **v0.39.0** — L’application garde deux vues, **Plan 2D** et **Vue 3D**. La coupe verticale et la double vue sont retirées, avec leurs calques et leur tableau des volumes. Un exercice enregistré dans l’une de ces vues s’ouvre sur le plan. Les démonstrations s’ouvrent en 3D avec tous les niveaux, et le RAMA sur le plan. En 3D, un clic sur un étage de la vue **Immeuble** ouvre cet étage. Les cotes du plan sont masquées au départ. Dans le scénario 02, les WC des salles d’eau passent contre le mur du fond, aux proportions du scénario 01, et le lavabo est placé à côté de la porte. En 3D, les portes s’ouvrent du même côté que sur le plan. Les calculs sont inchangés.
+
+## v0.40
+
+- **v0.40.0** — Le scénario **Parking sur un niveau** est retiré du catalogue. Son local borgne est ajouté au R-1 du parking sur trois niveaux, avec sa situation C. Les scénarios Standard sont numérotés de 01 à 06 : les anciens 04, 05, 06 et 07 deviennent 03, 04, 05 et 06. RAMA garde le numéro 10. Les exercices enregistrés avec l’ancien parking s’ouvrent encore. Dans le scénario 06, les niveaux S1 et S2 s’appellent R-1 et R-2, aussi dans les exercices déjà enregistrés. En 3D, il n’y a plus de personnage dans le local sélectionné, seulement un contour rouge du volume. Un pompier apparaît avec le multigaz dans les mains. Dans le scénario 02, l’escalier monte de droite à gauche, sur le plan et en 3D. Le moteur de calcul est inchangé.
+- **v0.40.1** — RAMA en 3D : l’escalier droit est contre le mur, et les deux escaliers sont en caillebotis avec un garde-corps. L’étage d’arrivée montre l’ouverture dans le plancher et sa barrière. L’escalier hélicoïdal s’arrête au R+2. Les escaliers des scénarios 03 et 06 reprennent l’escalier à demi-tour du scénario 02, sur le plan et en 3D. Au R+1, le plan place aussi l’escalier droit contre le mur nord. Les calculs sont inchangés.
+
+## v1.1
+
+- **v1.1.0** — Première version de la série 1, choisie par l’auteur à la suite de la v0.40.1. Il n’y a pas de v1.0. Elle réunit le plan d’architecte (v0.37), la vue 3D (v0.38 et v0.39) et le catalogue renuméroté (v0.40). Le scénario 02 « Immeuble R+1 avec exutoire » devient « Immeuble R+2 avec exutoire ». Dans le scénario 06, les portes coupe-feu sont ouvertes au départ dans les trois situations, donc aussi en A. Les rampes des parkings sont toujours ouvertes et ne figurent plus parmi les ouvrants. Un exercice enregistré avec une rampe fermée se rouvre avec la rampe ouverte. Le mode Standard n’a plus de choix de situation : chaque scénario s’y ouvre sans foyer. Les situations se choisissent en modes Exercices et Expert. Dans le scénario 03, la porte entre le parking et chaque cage est décalée de 2 m vers le sud, loin de l’escalier. Dans la RAMA en 3D, le foyer isolé est surélevé de 60 cm et sa porte est plus courte. Le calcul garde la porte de 2,00 m et le volume sans surélévation. Les équations du moteur sont inchangées.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
