@@ -232,6 +232,7 @@ Corrections issues de l’audit de la v0.32.2.
 - **v0.34.5** — À S1 et S2, un bloc avec un escalier et un local borde la rampe entre les deux niveaux, d’après les photos. À S2, les locaux du noyau ont une porte double près de la rampe. Les rampes ont deux voies, soit 6 m de large dans le calcul au lieu de 5 m.
 - **v0.35.0** — Le scénario 07 propose deux situations avec foyer au S2, un véhicule conventionnel (B) et un véhicule électrique (C). Leur puissance évolue dans le temps. Puissance, énergie, suie et CO sont des moyennes d’essais publiés. Le fluorure d’hydrogène n’est pas calculé.
 - **v0.35.1** — La sortie des exutoires S1 et S2 du scénario 07 est calculée au niveau du sol, car leurs grilles sont dans la pelouse. Elle était placée 3 m plus haut, ce qui surestimait le tirage. Les exercices enregistrés avant gardent l’ancienne hauteur. La fiche des situations B et C explique la fermeture manuelle de la porte coupe-feu sud du S1.
+- **v0.36.0** — Le curseur de la frise se déplace dans les trois modes, en arrière comme en avant, à la souris, au doigt ou au clavier. Le plan suit le curseur pendant le déplacement. Après le dernier instant calculé, la simulation avance jusqu’au temps choisi. Dans la chronologie des mesures, le curseur se déplace aussi directement sur les courbes. Les calculs restent inchangés.
 
 ## Récupération de la v0.20.3
 

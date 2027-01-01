@@ -669,8 +669,8 @@ test('the time rail restores physical state and only actions through the request
   assert.equal(points[0].state.ticks,100);
 });
 
-test('the rail starts at fifteen minutes and grows in five-minute intervals',()=>{
-  assert.deepEqual([0,300,900,900.1,1200,1200.1].map(railDuration),[900,900,900,1200,1200,1500]);
+test('the rail starts at fifteen minutes and always leaves room ahead',()=>{
+  assert.deepEqual([0,300,900,900.1,1200,1200.1].map(railDuration),[900,900,1200,1200,1500,1500]);
 });
 
 test('CO yield rises without a jump as oxygen falls, up to 0.24 g/g',()=>{

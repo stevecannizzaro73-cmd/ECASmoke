@@ -1698,6 +1698,8 @@ button.opening-state:hover {
   font-variant-numeric: tabular-nums;
 }
 .exercise-timeline-measure svg {
+  cursor: ew-resize;
+  touch-action: pan-y;
   display: block;
   width: 100%;
   height: auto;
@@ -2881,11 +2883,13 @@ button:disabled {
 .time-rail input {
   flex: 1;
   min-width: 0;
-  height: 20px;
+  height: 24px;
   margin: 0;
   accent-color: var(--red);
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
 }
+.time-rail input:active { cursor: grabbing; }
 .time-rail output {
   position: absolute;
   bottom: 100%;
@@ -2894,9 +2898,16 @@ button:disabled {
   color: white;
   border-radius: 4px;
   padding: 4px 6px;
+  white-space: nowrap;
   pointer-events: none;
 }
 .time-rail + .simulation-controls { border-top: 0; }
+/* A short computation ends before the message appears. */
+.exercise-preparing.is-forward { animation: forward-appear .1s .2s both; }
+@keyframes forward-appear { from { opacity: 0; } }
+/* Equal digits keep the button still while the time changes. */
+.exercise-preparing > div { font-variant-numeric: tabular-nums; }
+.exercise-preparing .button { margin-top: 12px; }
 .exercise-preparing {
   position: fixed;
   inset: 0;
@@ -2919,19 +2930,19 @@ button:disabled {
   padding: 0;
   border: 0;
   background:
-    repeating-linear-gradient(to right, transparent 0 calc(var(--interval) - 1px), var(--muted) calc(var(--interval) - 1px) var(--interval)) center / calc(100% - 12px) 8px no-repeat,
-    linear-gradient(to right, var(--red) var(--position), var(--red-light) var(--position) var(--available), var(--border) var(--available)) center / calc(100% - 12px) 4px no-repeat;
+    repeating-linear-gradient(to right, transparent 0 calc(var(--interval) - 1px), var(--muted) calc(var(--interval) - 1px) var(--interval)) center / calc(100% - 18px) 8px no-repeat,
+    linear-gradient(to right, var(--red) var(--position), var(--red-light) var(--position) var(--available), var(--border) var(--available)) center / calc(100% - 18px) 4px no-repeat;
 }
 .time-rail input::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--red);
 }
 .time-rail input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 0;
   background: var(--red);

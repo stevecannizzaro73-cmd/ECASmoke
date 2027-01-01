@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.35.1",
+    version: "0.36.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -21830,6 +21830,11 @@ Error generating stack: ` +
     const x = time => 32 + 206 * (time - start) / Math.max(0.1, end - start);
     const actions = history.actions.filter(action => action.time >= start && action.time <= end);
     const recent = actions.filter(action => action.time <= selected.time).slice(-3);
+    const readAt = event => {
+      const box = event.currentTarget.getBoundingClientRect();
+      const time = start + ((event.clientX - box.left) * 240 / box.width - 32) * (end - start) / 206;
+      setReadTime(time >= end ? null : Math.max(start, time));
+    };
     return (0, d.jsxs)(d.Fragment, {
       children: [
         rooms.length > 1 && (0, d.jsxs)("label", {
@@ -21885,6 +21890,14 @@ Error generating stack: ` +
               }),
               (0, d.jsxs)("svg", {
                 viewBox: "0 0 240 46", role: "img", "aria-label": `Évolution · ${title}`,
+                onPointerDown: event => {
+                  if (event.button !== 0) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  readAt(event);
+                },
+                onPointerMove: event => {
+                  if (event.currentTarget.hasPointerCapture(event.pointerId)) readAt(event);
+                },
                 children: [
                   (0, d.jsx)("path", { className: "exercise-chart-grid", d: "M32 4H238M32 23.5H238M32 43H238" }),
                   (0, d.jsx)("text", { className: "exercise-chart-axis", x: 29, y: 8, children: yt(upper, upper < 100 ? 1 : 0) }),
@@ -23180,28 +23193,66 @@ Error generating stack: ` +
       }
     }
   }
+  // Always leave room ahead of the last computed instant.
   function railDuration(end) {
-    return Math.max(900,Math.ceil(end/300)*300);
+    return Math.max(900,(Math.floor(end/300)+1)*300);
   }
   function TimeRail({time,end,seek,busy,pause}) {
     const [preview,setPreview]=tt.useState(null);
+    const input=tt.useRef(null), frame=tt.useRef(0), dragging=tt.useRef(false), refocus=tt.useRef(false);
     const current=preview ?? time;
     const limit=railDuration(end);
-    const commit=()=>{
-      if(preview!==null)seek(preview);
+    const ahead=current>end+1e-6;
+    tt.useEffect(()=>()=>cancelAnimationFrame(frame.current),[]);
+    // The page is inert while the simulation is computed, which drops the keyboard focus.
+    tt.useLayoutEffect(()=>{
+      if(busy || !refocus.current)return;
+      refocus.current=false;
+      input.current.focus();
+    },[busy]);
+    const move=value=>{
+      const target=dragging.current && Math.abs(value-end)<limit*0.01 ? end : value;
+      setPreview(target);
+      // Show computed instants during the drag. Later ones are computed on release.
+      cancelAnimationFrame(frame.current);
+      const shown=Math.min(target,end);
+      if(Math.abs(shown-time)>0.05)frame.current=requestAnimationFrame(()=>seek(shown));
+    };
+    const release=()=>{
+      cancelAnimationFrame(frame.current);
+      dragging.current=false;
       setPreview(null);
+    };
+    const commit=()=>{
+      if(preview!==null && Math.abs(preview-time)>0.05) {
+        refocus.current=preview>end;
+        seek(preview);
+      }
+      release();
     };
     return el("div",{className:"time-rail"},
       el("span",null,"00:00"),
-      el("input",{type:"range",min:0,max:limit,step:0.1,value:current,
+      el("input",{ref:input,type:"range",min:0,max:limit,step:0.1,value:current,
         style:{"--position":100*current/limit+"%","--available":100*end/limit+"%","--interval":100*300/limit+"%"},
-        disabled:busy || end===0,"aria-label":"Frise du temps simulé","aria-valuetext":Bo(current),
-        title:"Glisser pour revenir à un instant de la simulation",
-        onPointerDown:event=>{pause();event.currentTarget.setPointerCapture(event.pointerId);},
-        onChange:event=>setPreview(Math.min(end,+event.target.value)),
-        onPointerUp:commit,onKeyUp:commit,onBlur:commit,onPointerCancel:()=>setPreview(null)}),
+        disabled:busy,"aria-label":"Frise du temps simulé",
+        "aria-valuetext":Bo(current)+(ahead ? " · à calculer" : ""),
+        title:"Glisser pour aller à un instant. Après le dernier instant calculé, la simulation avance jusqu’au temps choisi.",
+        onPointerDown:event=>{
+          if(event.button!==0)return;
+          pause();
+          dragging.current=true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        },
+        onKeyDown:event=>{
+          if(event.key!=="End")return;
+          event.preventDefault();
+          pause();
+          move(end);
+        },
+        onChange:event=>{pause();move(+event.target.value);},
+        onPointerUp:commit,onKeyUp:commit,onBlur:commit,onPointerCancel:release}),
       el("span",null,Bo(limit)),
-      preview!==null && el("output",{style:{left:(5+90*current/limit)+"%"}},Bo(current)));
+      preview!==null && el("output",{style:{left:(5+90*current/limit)+"%"}},Bo(current)+(ahead ? " · à calculer" : "")));
   }
 
   function P1() {
@@ -23211,6 +23262,7 @@ Error generating stack: ` +
     let l = (0, tt.useRef)(tn(t)),
       checkpoints = tt.useRef([]),
       future = tt.useRef(null),
+      fastForward = tt.useRef(null),
       [preparing,prepare] = tt.useState(t.exerciseStart ? 0 : null),
       modeSessions = (0, tt.useRef)({}),
       exerciseLog = tt.useRef({initial:t,actions:[]}),
@@ -23267,8 +23319,22 @@ Error generating stack: ` +
         exerciseLog.current.actions=exerciseLog.current.actions.filter(action=>action.tick<=tick);
       },
       seek = time => {
+        if(preparing!==null)return;
         o(false);
         const tick=Math.round(time/SIMULATION_STEP_SECONDS);
+        const last=Math.round((future.current?.end ?? n.current.time)/SIMULATION_STEP_SECONDS);
+        if(tick>last) {
+          // Continue from the last computed instant with its settings.
+          const {history,curve}=future.current ?? {history:timelineHistory,curve:qe};
+          if(future.current) {
+            n.current=restoreTick(exerciseLog.current,checkpoints.current,last);
+            future.current=null;
+            e(tn(n.current.scenario));
+          }
+          fastForward.current={from:n.current.time,ticks:tick,history,curve};
+          prepare(n.current.time);
+          return;
+        }
         future.current ??= {end:n.current.time,history:timelineHistory,curve:qe};
         const {history,curve}=future.current;
         const engine=restoreTick(exerciseLog.current,checkpoints.current,tick);
@@ -23301,7 +23367,9 @@ Error generating stack: ` +
     tt.useEffect(()=>{
       if(!busy)return;
       const engine=n.current;
-      const frames=[timelineFrame(engine.scenario,engine.snapshot())],curve=[{time:0,c:0}];
+      const forward=fastForward.current, target=forward?.ticks ?? EXERCISE_TICKS;
+      const frames=forward ? forward.history.frames.slice() : [timelineFrame(engine.scenario,engine.snapshot())];
+      const curve=forward ? forward.curve.slice() : [{time:0,c:0}];
       let timer;
       function batch(){
         if(engine!==n.current)return;
@@ -23313,15 +23381,17 @@ Error generating stack: ` +
             frames.push(frame);
             curve.push({time:frame.time,c:Math.max(...Object.values(frame.rooms).map(room=>room.smoke))});
           }
-        } while(engine.ticks<EXERCISE_TICKS && performance.now()<until);
-        if(engine.ticks<EXERCISE_TICKS){
+        } while(engine.ticks<target && performance.now()<until);
+        if(engine.ticks<target && !forward?.stopped){
           prepare(engine.time);
           timer=setTimeout(batch,0);
           return;
         }
         i(engine.snapshot());
-        Ps(curve);
-        setTimelineHistory(old=>({revision:old.revision+1,frames,actions:[]}));
+        Ps(curve.slice(-TIMELINE_HISTORY_LIMIT));
+        setTimelineHistory(old=>({revision:old.revision+1,frames:frames.slice(-TIMELINE_HISTORY_LIMIT),
+          actions:forward?.history.actions ?? []}));
+        fastForward.current=null;
         prepare(null);
       }
       timer=setTimeout(batch,0);
@@ -23434,6 +23504,7 @@ Error generating stack: ` +
         n.current = new ji(y);
         checkpoints.current=[];
         future.current=null;
+        fastForward.current=null;
         prepare(y.exerciseStart ? 0 : null);
         exerciseLog.current = {initial:tn(y),actions:[]};
         const snapshot = n.current.snapshot();
@@ -23758,7 +23829,13 @@ Error generating stack: ` +
             openScenario(scenario,presetId,initial,scenario.thermalStudy?"expert":scenario.exerciseStart?"exercise":"standard",saved);
           })},"Reprendre"),
           el("button",{className:"button",onClick:()=>setRecovered(null)},"Ignorer")),
-        busy && el("div",{className:"exercise-preparing",role:"status"},
+        busy && fastForward.current && el("div",{className:"exercise-preparing is-forward",role:"status"},
+          el("div",null,"Calcul jusqu’à "+Bo(fastForward.current.ticks*SIMULATION_STEP_SECONDS)+" · "+Bo(preparing),
+            el("progress",{value:preparing-fastForward.current.from,
+              max:fastForward.current.ticks*SIMULATION_STEP_SECONDS-fastForward.current.from}),
+            el("button",{className:"button",autoFocus:true,
+              onClick:()=>{if(fastForward.current)fastForward.current.stopped=true;}},"Arrêter ici"))),
+        busy && !fastForward.current && el("div",{className:"exercise-preparing",role:"status"},
           el("div",null,"Préparation de l’exercice · "+Bo(preparing)+" / 05:00",
             el("progress",{value:preparing,max:300}))),
         (0, d.jsxs)("header", {
@@ -24364,7 +24441,7 @@ Error generating stack: ` +
                     el(PlanRoomKey,{plan:displayedPlan,snapshot:a,selected:m,onSelect:id=>g({type:"room",id}),onHover}),
                   ],
                 }),
-                el(TimeRail,{key:timelineHistory.revision,time:a.time,busy,pause:()=>{if(u)togglePlayback();},
+                el(TimeRail,{time:a.time,busy,pause:()=>{if(u)togglePlayback();},
                   end:future.current?.end ?? a.time,seek}),
                 (0, d.jsxs)("div", {
                   className: "simulation-controls",

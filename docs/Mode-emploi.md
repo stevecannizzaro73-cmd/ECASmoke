@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.35.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.36.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -10,9 +10,11 @@ En **Exercices · Flux et fumée**, choisis une situation et laisse le calcul se
 
 La quantité de fumée, la température, le CO, l’oxygène et la réserve de combustible évoluent pendant les cinq minutes. Un foyer peut déjà avoir épuisé sa réserve. Les ventilateurs restent arrêtés jusqu’à leur mise en marche manuelle.
 
-Dans les trois modes, déplace le curseur entre la légende et les commandes pour revoir un instant déjà simulé. Relâche-le pour afficher le plan, la coupe et les mesures à cet instant. Les flèches du clavier permettent un réglage fin. La frise couvre **00:00 à 15:00**. À 05:00, le curseur se trouve au tiers du parcours. Quand le temps dépasse 15 minutes, la frise s’allonge par tranches de 5 minutes. Le curseur s’arrête au dernier instant calculé.
+Dans les trois modes, déplace le curseur entre la légende et les commandes à la souris, au doigt ou avec les flèches du clavier. Le plan, la coupe et les mesures suivent le curseur sur les instants déjà simulés, en rose sur la frise. Une simulation en cours se met en pause.
 
-Tu peux revenir à droite pour retrouver le dernier instant. **Reprendre** ou modifier la situation depuis un instant antérieur remplace la suite de l’exercice. Pour consulter uniquement les valeurs sans changer la simulation, utilise la chronologie dans l’inspecteur.
+Le curseur peut aussi aller plus loin que le dernier instant calculé, même avant d’avoir cliqué sur **Démarrer**. Relâche-le : le simulateur calcule la suite avec les réglages du dernier instant, puis s’arrête au temps choisi. **Arrêter ici** interrompt le calcul et garde le temps atteint.
+
+La frise couvre **00:00 à 15:00** et s’allonge par tranches de 5 minutes dès que le temps simulé arrive au bout. Tu peux revenir à droite ou appuyer sur **Fin** pour retrouver le dernier instant. **Reprendre** ou modifier la situation depuis un instant antérieur remplace la suite de l’exercice. Pour consulter uniquement les valeurs sans changer la simulation, utilise la **Chronologie des mesures** dans l’inspecteur. Son curseur se déplace aussi en glissant directement sur les courbes.
 
 La flèche de réinitialisation reprend les réglages actuels, ventilateurs à l’arrêt. En mode Exercices, les cinq premières minutes sont recalculées avec ces réglages. Utilise **Restaurer le départ** pour retrouver la configuration de départ.
 
