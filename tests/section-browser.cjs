@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v0.36.2.html';
+const file=process.argv[2] || 'dist/ECASMOKE-v0.37.0.html';
 const captures='docs/captures/v0.32.2';
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
@@ -135,6 +135,9 @@ const captures='docs/captures/v0.32.2';
     await sleeves.first().waitFor();
     assert.equal(await sleeves.count(),3);
     await p.waitForTimeout(200);
+    // The scan below reads a band of the plan framed without its dimension chains.
+    await p.getByRole('button',{name:'Cotes',exact:true}).click();
+    await p.waitForTimeout(100);
     const ductLine=await plan.evaluate(canvas=>{
       const {width:w,height:h}=canvas, pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
       for(let y=Math.floor(h*.64);y<h*.78;y++)for(let x=Math.floor(w*.35);x<w*.55;x++){

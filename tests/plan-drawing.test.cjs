@@ -1,0 +1,81 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+
+const source = join(__dirname, '../src');
+const app = readFileSync(join(source, 'app.js'), 'utf8');
+const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
+const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
+const { presets, project, floorOf, furnish, wallRuns, planDimensions, hasPlanDimensions, load } = runInNewContext(
+  plans + '\n' + app.slice(0, mount) +
+  '\nreturn { presets: Yi, project: J1, floorOf: R, furnish: Z1, wallRuns, planDimensions, hasPlanDimensions, load: Ho }; })();',
+);
+const housing = () => presets.find(preset => preset.id === 'housing-true-true').create();
+
+test('every wall is covered once by its facade and partition runs', () => {
+  for (const preset of presets) {
+    const scenario = preset.create();
+    for (const floor of new Set(scenario.building.rooms.map(floorOf))) {
+      const { rooms, walls } = project(scenario, floor).building;
+      for (const wall of walls) {
+        const length = Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
+        const runs = wallRuns(wall, rooms);
+        assert.equal(runs[0].from, 0);
+        runs.forEach((run, i) => i && assert.equal(run.from, runs[i - 1].to));
+        assert.ok(Math.abs(runs.at(-1).to - length) < 1e-9, preset.id + ' ' + wall.id);
+      }
+    }
+  }
+});
+
+test('facades and partitions of the three-storey block are told apart', () => {
+  const { rooms, walls } = project(housing(), 1).building;
+  const facades = id => [...wallRuns(walls.find(wall => wall.id === id), rooms)].map(run => run.facade);
+  for (const id of ['wall-north-1', 'wall-south-1', 'wall-west-1', 'wall-east-1']) assert.deepEqual(facades(id), [true], id);
+  for (const id of ['wall-split-a-1', 'wall-stair-front-1']) assert.deepEqual(facades(id), [false], id);
+});
+
+test('dimension chains add up to the overall size', () => {
+  for (const preset of presets) {
+    const scenario = preset.create();
+    if (!hasPlanDimensions(scenario)) continue;
+    for (const floor of new Set(scenario.building.rooms.map(floorOf))) {
+      const { left, right, top, bottom, across, down } = planDimensions(project(scenario, floor).building.rooms);
+      assert.deepEqual([across[0], across.at(-1), down[0], down.at(-1)], [left, right, top, bottom]);
+      for (const chain of [across, down]) assert.ok(chain.every((value, i) => !i || value > chain[i - 1]));
+    }
+  }
+});
+
+test('scenario 02 has a 4.40 m stairwell with a half-turn stair on each floor', () => {
+  const scenario = housing();
+  const room = id => scenario.building.rooms.find(item => item.id === id);
+  for (const floor of [0, 1]) {
+    assert.equal(room('stair-' + floor).depth, 4.4);
+    assert.ok(Math.abs(room('landing-' + floor).depth - 3.6) < 1e-9);
+    assert.equal(scenario.building.openings.find(port => port.id === 'stair-door-' + floor).center.y, 6.4);
+  }
+  for (const floor of [0, 1, 2]) {
+    const [stair, ...others] = furnish(scenario, room('stair-' + floor));
+    assert.equal(others.length, 0);
+    assert.equal(stair.kind, 'halfturn');
+    assert.equal(stair.up, floor < 2);
+  }
+});
+
+test('an exercise saved with the former 3 m stairwell keeps its geometry and symbol', () => {
+  const scenario = housing();
+  for (const floor of [0, 1]) {
+    const find = (list, id) => scenario.building[list].find(item => item.id === id);
+    find('rooms', 'stair-' + floor).depth = 3;
+    Object.assign(find('rooms', 'landing-' + floor), { y: 5, depth: 5 });
+    const wall = find('walls', 'wall-stair-front-' + floor);
+    wall.start.y = wall.end.y = find('openings', 'stair-door-' + floor).center.y = 5;
+  }
+  const loaded = load(JSON.stringify(scenario));
+  const stair = loaded.building.rooms.find(item => item.id === 'stair-1');
+  assert.equal(stair.depth, 3);
+  assert.equal(furnish(loaded, stair)[0].kind, 'stairs');
+});

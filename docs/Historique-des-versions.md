@@ -236,6 +236,10 @@ Corrections issues de l’audit de la v0.32.2.
 - **v0.36.1** — Scénario 07 élargi sur les trois niveaux à la demande de l’auteur : 2,50 m de plus dans l’allée sud et 6 m à l’angle sud-est. À S1, la rampe vers S2 a la même largeur que l’entrée du parking, environ 6,30 m. Les volumes des parkings augmentent, donc les fumées s’y diluent un peu plus. Les exercices enregistrés avant gardent l’ancien plan.
 - **v0.36.2** — Scénario 07 : les places 41, 51, 61 et 71 sont supprimées à S1 et S2. Les autres places gardent leur numéro. Un exercice enregistré avec un ancien plan s’ouvre sans les tracés des rampes et des places obliques, qui ne correspondraient plus à ses murs.
 
+## v0.37
+
+- **v0.37.0** — Le plan 2D adopte un dessin d’architecte. Les façades sont plus épaisses que les cloisons, le mobilier est au trait et les sols des salles d’eau sont carrelés. Les ouvrants gardent leurs couleurs d’état. La hauteur sous plafond s’ajoute au nom des locaux quand la place le permet. Le bouton **Cotes** affiche les dimensions à l’axe des murs des scénarios 01 à 04. Dans le scénario 02, la cage cloisonnée passe de 3,00 à 4,40 m de profondeur pour contenir un escalier à demi-tour, et les paliers du RDC et du R+1 de 5,00 à 3,60 m. Ces volumes changent les concentrations calculées. Les résultats des autres scénarios du catalogue sont identiques à ceux de la v0.36.2. Un exercice enregistré avant garde sa cage de 3,00 m.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.
