@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.38.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.39.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -10,7 +10,7 @@ En **Exercices · Flux et fumée**, choisis une situation et laisse le calcul se
 
 La quantité de fumée, la température, le CO, l’oxygène et la réserve de combustible évoluent pendant les cinq minutes. Un foyer peut déjà avoir épuisé sa réserve. Les ventilateurs restent arrêtés jusqu’à leur mise en marche manuelle.
 
-Dans les trois modes, déplace le curseur entre la légende et les commandes à la souris, au doigt ou avec les flèches du clavier. Le plan, la coupe et les mesures suivent le curseur sur les instants déjà simulés, en rose sur la frise. Une simulation en cours se met en pause.
+Dans les trois modes, déplace le curseur entre la légende et les commandes à la souris, au doigt ou avec les flèches du clavier. Le plan, la vue 3D et les mesures suivent le curseur sur les instants déjà simulés, en rose sur la frise. Une simulation en cours se met en pause.
 
 Le curseur peut aussi aller plus loin que le dernier instant calculé, même avant d’avoir cliqué sur **Démarrer**. Relâche-le : le simulateur calcule la suite avec les réglages du dernier instant, puis s’arrête au temps choisi. **Arrêter ici** interrompt le calcul et garde le temps atteint.
 
@@ -27,8 +27,8 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 - Les bandeaux, la barre de simulation et la légende s’affinent sur les fenêtres peu hautes pour laisser davantage de place au plan. Le plan s’ouvre à **100 %**, son cadrage de référence agrandi. Utilise **+** et **−** pour régler le zoom ou **Recentrer le plan** pour revenir à ce cadrage.
 - Au-dessus des outils, la carte du bâtiment indique le nombre de niveaux, le nombre de volumes et la surface totale. Le menu **Niveau affiché** suit l’ordre des étages du haut vers le bas. Les niveaux positifs sont au-dessus du RDC, et les sous-sols sont en dessous. Les flèches **↑** et **↓** permettent de monter et de descendre dans le menu.
 - Clique sur une pièce du plan pour afficher son nom et sa surface en m². Les autres pièces restent sans étiquette. Le texte se place à l’intérieur de la pièce et tient compte des murs, des ouvrants et des équipements. Dans les petites pièces, le nom peut être abrégé ou remplacé par un repère numéroté, avec le détail en marge quand la place le permet.
-- L’étiquette indique aussi la hauteur sous plafond (HSP) quand elle tient dans la pièce sans couvrir le mobilier. Dans les scénarios 01 à 04, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs.
-- Ouvre **Locaux** sous le plan pour retrouver tous les noms complets et les surfaces du niveau et du bâtiment affichés, même en double vue. Clique sur une ligne, un repère ou son texte en marge pour sélectionner la pièce. Utilise **Échap** pour fermer la liste. Les locaux absents de l’image du plan sont repris sous le plan lors de l’export PNG.
+- L’étiquette indique aussi la hauteur sous plafond (HSP) quand elle tient dans la pièce sans couvrir le mobilier. Dans les scénarios 01 à 04, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs. Elles sont masquées au départ.
+- Ouvre **Locaux** sous le plan pour retrouver tous les noms complets et les surfaces du niveau et du bâtiment affichés. Clique sur une ligne, un repère ou son texte en marge pour sélectionner la pièce. Utilise **Échap** pour fermer la liste. Les locaux absents de l’image du plan sont repris sous le plan lors de l’export PNG.
 - Pour les caves communicantes, le plan indique la surface totale du groupe. L’inspecteur distingue cette surface de celle de la partie sélectionnée.
 - Sélectionne un local pour lire sa hauteur sous plafond et son volume dans l’inspecteur. L’inspecteur affiche la HSP en lecture seule. Par défaut, elle vaut 2,50 m aux niveaux de logements et 2,60 m aux niveaux de parking souterrain. Les autres locaux ont leurs cotes propres.
 - Clique sur un ouvrant pour changer son état. Sélectionne-le dans la liste pour régler une ouverture partielle. Les portes, fenêtres et exutoires sont rouges quand ils sont fermés et verts quand ils sont ouverts. Les sauts-de-loup restent ouverts. Dans le scénario 05, l’inspecteur propose les réglages d’ouverture de la porte de garage.
@@ -59,7 +59,7 @@ Pour comparer les deux situations, ouvre dans chaque essai la porte d’entrée 
 
 Dans le **scénario 03**, la [situation C](captures/v0.32.0/03-local.png) démarre avec un feu dans le local borgne. La porte du local vers le parking est ouverte et la porte de garage est fermée. Aucun ventilateur ni aucune manche ne sont en place. Observe le passage de la fumée vers le parking. Pour essayer une extraction, ouvre le garage et installe toi-même le ventilateur et les manches. Le stop-fumée sur la porte du local limite le passage aux entrées d’air depuis le parking.
 
-Dans le **scénario 04**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux dans la coupe.
+Dans le **scénario 04**, les rampes ouvertes permettent la montée des fumées du R-3 au R-2 puis au R-1 lorsque les gaz du niveau inférieur sont plus chauds. Pour isoler cet effet, laisse le tirage thermique activé. En A, ajoute un foyer au R-3. En B, utilise le foyer existant et ferme les portes de la cage A. Compare les concentrations des trois niveaux en vue 3D.
 
 Dans le **scénario 05**, deux autres situations commencent au R-1 sans ventilateur.
 
@@ -98,29 +98,23 @@ Les raccourcis fonctionnent en minuscules et en majuscules. Pendant la saisie da
 
 Sélectionne le ventilateur, règle son orientation et active son interrupteur dans l’inspecteur. Chaque appareil se commande séparément. Le déplacement et la pause conservent son état. Charger, restaurer ou réinitialiser un exercice arrête tous les ventilateurs et conserve leur position, leur orientation et leur vitesse de consigne.
 
+## Choisir la vue
+
+La barre du plan propose **Plan 2D** et **Vue 3D**. Le mode plein écran agrandit la zone de simulation. Ces commandes conservent le temps de l’exercice. La coupe verticale et la double vue ont été retirées dans la v0.39.0. Un exercice enregistré dans l’une de ces vues s’ouvre sur le plan.
+
 ## Observer en 3D
 
-**Vue 3D** affiche le niveau choisi en maquette, dans tous les scénarios. Fais glisser pour tourner autour, utilise la molette ou **+** et **−** pour zoomer, et le clic droit pour déplacer la vue. Les boutons **Trois quarts**, **Rasante** et **Dessus** replacent la caméra. **Immeuble** montre tous les niveaux, écartés les uns des autres pour rester lisibles. Les murs tournés vers toi s’effacent.
+**Vue 3D** affiche le niveau choisi en maquette, dans tous les scénarios. Fais glisser pour tourner autour, utilise la molette ou **+** et **−** pour zoomer, et le clic droit pour déplacer la vue. Les boutons **Trois quarts**, **Rasante** et **Dessus** replacent la caméra. **Immeuble** montre tous les niveaux, écartés les uns des autres pour rester lisibles. Clique sur un étage pour l’ouvrir. Les murs tournés vers toi s’effacent.
 
-Les commandes sont celles du plan. Clique sur une pièce pour afficher son nom, sa surface et sa concentration de fumée, et sur une porte ou une fenêtre pour la manœuvrer. Les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz se placent sur le niveau affiché avec les outils du panneau de gauche. Le sapeur-pompier de 1,75 m donne l’échelle.
+Sur un étage, les commandes sont celles du plan. Clique sur une pièce pour afficher son nom, sa surface et sa concentration de fumée, et sur une porte ou une fenêtre pour la manœuvrer. Les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz se placent sur le niveau affiché avec les outils du panneau de gauche. Le sapeur-pompier de 1,75 m donne l’échelle.
 
-La fumée reprend l’aspect indicatif de la coupe, d’après la concentration moyenne du local. **Sa hauteur n’est pas calculée et ne doit pas être lue sur la maquette.** La vue 3D demande WebGL 2. S’il manque, un message l’indique et les autres vues restent utilisables.
+La fumée est indicative, d’après la concentration moyenne du local. **Sa hauteur n’est pas calculée et ne doit pas être lue sur la maquette.** La vue 3D demande WebGL 2. S’il manque, un message l’indique et le plan reste utilisable.
 
-## Observer la coupe
+## Suivre les fumées entre les niveaux
 
-La barre du plan propose **Plan 2D**, **Coupe verticale**, **Double vue** et **Vue 3D**. Fais glisser le séparateur pour agrandir un côté. En coupe, utilise −, le bouton de recentrage et +. Le mode plein écran agrandit la zone de simulation. Ces commandes conservent le temps de l’exercice.
-
-Choisis **Schéma auto** pour voir tous les volumes ou **A-A** et **B-B** pour déplacer la ligne pointillée en double vue. Dans chaque local, les portes et fenêtres suivent leur position sur le plan. En **Schéma auto** et en **A-A**, lis le plan de gauche à droite. En **B-B**, lis-le du haut vers le bas. Les pièces situées les unes derrière les autres sont juxtaposées en mode automatique.
-
-Les symboles au pied des locaux représentent des ouvrants projetés, parfois en dehors de la ligne de coupe. En **Double vue**, affiche le même étage et survole le symbole pour repérer son emplacement sur le plan. Agrandis la coupe avec **+** si les symboles sont très proches. Clique sur un ouvrant réglable pour le manœuvrer, sur un local pour le sélectionner ou sur un étage pour afficher son plan.
-
-Dans la coupe, les flèches bleues représentent l’air frais et les orange les fumées ou gaz chauds. Les volumes sans fumée restent blancs. Le contour bleu repère l’étage actif. Un voile gris clair apparaît sous le plafond et s’étend vers le bas en fonçant quand la concentration augmente. Il s’éclaircit lors de l’évacuation. Ce dégradé donne une indication visuelle, sans mesure de la hauteur libre de fumée.
-
-Pour observer la montée, ouvre **02 · Immeuble R+1 avec exutoire**, situation B. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Coupe verticale**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
+Pour observer la montée, ouvre **02 · Immeuble R+1 avec exutoire**, situation B. Ouvre la porte d’entrée au RDC. Active le ventilateur dans l’inspecteur puis choisis **Vue 3D** et **Immeuble**. Laisse l’exutoire fermé et compare les trois niveaux après deux minutes simulées.
 
 Dans le scénario 05, chaque bâtiment possède un séjour de chaque côté de son noyau central aux niveaux de logements. Dans le scénario 06, l’accès au monte-voitures est dégagé aux deux niveaux de parking. Les places P7 et P17 sont retirées et les autres numéros sont conservés.
-
-Ouvre **Calques → Tableau des volumes** pour retrouver la vue par niveaux. Chaque volume affiche son nom et sa concentration moyenne. Les colonnes suivent le plan de gauche à droite. Dans le scénario 02, l’appartement A est à gauche, la cage d’escalier et le palier au centre, et l’appartement B à droite. Dans le scénario 05, chaque bâtiment conserve sa colonne, avec le parking commun au centre du R-1. Clique sur un volume pour afficher son niveau et le sélectionner dans l’inspecteur. Dans les résidences, les caves communicantes et leurs couloirs sont regroupés dans la coupe. Leur concentration est la masse totale de fumée divisée par le volume total de l’ensemble.
 
 Dans le scénario 02, la cuisine et le séjour de l’appartement B forment un seul volume de 31,2 m² à chaque étage, dans toutes les situations. Les fenêtres de la cage d’escalier donnent sur l’extérieur au R+1 et au R+2. Elles sont fermées au départ. Au R-1 du scénario 05, la porte d’accès aux caves de chaque bâtiment fait face à sa porte côté parking.
 
@@ -128,18 +122,16 @@ Dans le scénario 02, la cuisine et le séjour de l’appartement B forment un s
 
 Choisis **Expert → 10 · RAMA · Caissons de formation**. Le plan coté place les deux foyers au rez-de-chaussée. Au R+1, le **Grand volume** donne sur la galerie des escaliers. Le R+1 et le R+2 restent libres pour les exercices avec foyer mobile.
 
-La situation **A · Foyer isolé** s’ouvre en double vue sur la coupe arrière, portes fermées. Seul le **foyer isolé** (carré vert) est activé. Il contient **deux palettes EURO de 25 kg**, soit 50 kg. Le foyer ouvert du caisson sud reste éteint. Un tiret apparaît dans son carré bleu. Il ne consomme rien et ne produit ni chaleur, ni fumée, ni CO.
+La situation **A · Foyer isolé** s’ouvre sur le plan du RDC, portes fermées. Seul le **foyer isolé** (carré vert) est activé. Il contient **deux palettes EURO de 25 kg**, soit 50 kg. Le foyer ouvert du caisson sud reste éteint. Un tiret apparaît dans son carré bleu. Il ne consomme rien et ne produit ni chaleur, ni fumée, ni CO.
 
-Dans la coupe **Avant · RAMA**, clique sur **Voir le caisson nord** (ou **Voir le nord** sur un petit écran) à droite du caisson sud. La coupe arrière s’affiche avec le caisson nord sélectionné et le foyer isolé visible. La porte conserve son état.
-
-Le double contour du foyer isolé représente son isolation. En coupe arrière, le foyer apparaît en bas à droite et la porte est représentée à mi-hauteur. Ces repères graphiques ne changent ni le volume utile ni les échanges calculés.
+Le double contour du foyer isolé représente son isolation. Ce repère graphique ne change ni le volume utile ni les échanges calculés.
 
 ### Régler la charge et observer les échanges
 
 1. Dans l’inspecteur du foyer isolé, utilise **−** et **+** pour modifier le nombre de palettes. La masse, l’énergie théorique et la réserve initiale sont recalculées. La barre indique le pourcentage de la réserve encore disponible. Modifier la charge en cours d’exercice conserve l’énergie déjà consommée.
 2. Clique sur **Démarrer**. Porte fermée, la fumée et le CO produits restent dans le compartiment. L’oxygène disponible diminue et la puissance effective baisse. Ouvre **Chronologie des mesures** pour suivre ces évolutions.
-3. Clique sur **Ouvrir la porte du foyer isolé** dans l’inspecteur ou sur la porte du plan ou de la coupe. Le battant s’ouvre dans le caisson nord. Observe les échanges d’air, de fumée, de CO et de chaleur entre les deux volumes. La fermeture interrompt les échanges par cette porte. Les produits déjà transférés restent présents.
-4. Déplie **Foyers du RAMA** pour comparer les apports de chaleur en kW et de particules en g/s, la concentration locale de fumée en mg/m³, le CO en ppm et la température de la couche haute en °C. La coupe affiche la température moyenne du local.
+3. Clique sur **Ouvrir la porte du foyer isolé** dans l’inspecteur ou sur la porte du plan ou de la vue 3D. Le battant s’ouvre dans le caisson nord. Observe les échanges d’air, de fumée, de CO et de chaleur entre les deux volumes. La fermeture interrompt les échanges par cette porte. Les produits déjà transférés restent présents.
+4. Déplie **Foyers du RAMA** pour comparer les apports de chaleur en kW et de particules en g/s, la concentration locale de fumée en mg/m³, le CO en ppm et la température de la couche haute en °C.
 5. Pour étudier le foyer ouvert seul, désactive le foyer isolé puis sélectionne le foyer bleu et active son interrupteur. Chaque foyer dispose de sa propre charge, réglée par défaut à deux palettes. Les deux interrupteurs peuvent rester activés pour un exercice simultané.
 
 Le profil **Manuel** permet de retrouver les réglages de réserve, de fumée et de CO du foyer. Le profil **Palette EURO** utilise uniquement les rendements du bois pour la fumée et le CO. **Enregistrer** conserve le choix et le nombre de palettes de chaque foyer. **Charger** préserve les réglages manuels des anciens exercices, y compris la situation B.
@@ -174,7 +166,7 @@ Les anciens exercices Flashover et Backdraft restent accessibles avec **Charger*
 
 Dans le panneau de gauche, ouvre **Conditions thermiques**. Règle la température extérieure, la température intérieure initiale, l’effet de cheminée et le coefficient de décharge. Les boutons **Hiver**, **Mi-saison** et **Été** proposent des valeurs modifiables. Avant de démarrer, la hauteur sous plafond du niveau affiché est réglable dans les limites des ouvrants et de l’étage suivant. Le volume est recalculé. Pendant l’exercice, un changement de température extérieure agit progressivement sur les locaux. Réinitialise pour appliquer une nouvelle température intérieure initiale.
 
-Le menu **Démonstrations** charge un nouvel exercice en double vue. Il propose l’équilibre thermique, l’hiver, le tirage inversé, l’influence de la hauteur sur deux, quatre ou huit niveaux, l’extraction mécanique et le bâtiment fermé.
+Le menu **Démonstrations** charge un nouvel exercice en vue 3D, avec tous les niveaux. Il propose l’équilibre thermique, l’hiver, le tirage inversé, l’influence de la hauteur sur deux, quatre ou huit niveaux, l’extraction mécanique et le bâtiment fermé.
 
 Ouvre **Effet de cheminée** pour lire les températures, la hauteur, la pression théorique, les débits réels et les niveaux neutres estimés. Choisis une colonne si plusieurs sont présentes. Masque **Valeurs numériques** pour interroger les participants. Le sens réel peut changer sous l’effet du vent ou d’un ventilateur. Un tiret pour le plan neutre signifie que le modèle ne peut pas le situer.
 
@@ -215,7 +207,7 @@ Pour supprimer une manche, passe en sélection avec **S** et clique sur son trac
 - **Annuler** et **Rétablir** reviennent sur les derniers réglages, avec les boutons du bandeau ou **Ctrl+Z** et **Ctrl+Maj+Z**. Le temps simulé et les fumées ne reculent pas. Utilise la frise pour revenir dans le temps.
 - Les réglages non enregistrés sont copiés dans le navigateur de l’appareil. Après une fermeture accidentelle, un bandeau propose de les reprendre. L’exercice repart alors de son début. Cette copie peut manquer en navigation privée ou si le navigateur refuse le stockage. **Enregistrer** reste la sauvegarde à conserver.
 - **Rapport** réunit le plan, les réglages, les actions, les valeurs extrêmes par volume, les courbes et les mesures du multigaz. Ajoute tes observations, puis imprime ou enregistre en PDF. Les observations s’effacent à la réinitialisation ou au changement d’exercice.
-- **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, le mode, la coupe et les calques sont conservés. Le journal des actions et les états de la frise ne sont pas enregistrés. Le mode Exercices recalcule les cinq minutes à chaque chargement.
+- **Enregistrer** sauvegarde la configuration au format JSON. **Charger** ouvre ce fichier. Les hauteurs, le climat, et la vue sont conservés. Le journal des actions et les états de la frise ne sont pas enregistrés. Le mode Exercices recalcule les cinq minutes à chaque chargement.
 - Si des réglages ne sont pas enregistrés, un message s’affiche avant l’ouverture d’un autre exercice. Tu peux annuler, continuer sans enregistrer ou enregistrer puis continuer. Changer de mode conserve les réglages tant que la page reste ouverte.
 - Dans **Effet de cheminée**, clique sur **Comparer l’effet de cheminée**. L’exercice se met en pause. Les deux relectures reprennent les mêmes changements aux mêmes instants. Au départ, le tableau présente une projection à 30 s sans nouvelle action. Compare pressions, débits, fumées, températures, retour du CO sous 20 ppm et retour au vert de la jauge. Les repères sont pédagogiques et ne suffisent jamais pour autoriser une réintégration.
 

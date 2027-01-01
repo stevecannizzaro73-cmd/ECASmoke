@@ -106,7 +106,7 @@ test('all 26 situations survive projection, view changes, import and determinist
   let count=0;
   for(const preset of catalogue)for(const key in preset.situations){
     const s=preset.create(key);
-    s.view=view({mode:'both',orientation:'cross',position:.42,split:.72,numbers:false,particles:false});
+    s.view=view({mode:'3d',orientation:'cross',position:.42,split:.72,numbers:false,particles:false});
     s.environment.discharge=.57;
     const loaded=load(save(s));
     assert.deepEqual(loaded.view,s.view);
@@ -262,7 +262,8 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   assert.equal(s.situation,'rama-start');
   assert.ok(s.building.openings.every(o=>o.permanentlyOpen || o.route || o.fraction===0));
   assert.equal(s.thermalStudy,'rama');
-  assert.equal(s.view.mode,'both');
+  assert.equal(s.view.mode,'plan');
+  for(const mode of ['section','both'])assert.equal(view({mode}).mode,'plan');
   assert.equal(s.fires.length,2);
   assert.deepEqual(Array.from(s.fires.filter(f=>f.active),f=>f.roomId),['f0-isolated']);
   assert.ok(s.fires.every(f=>f.rama.pallets===2));

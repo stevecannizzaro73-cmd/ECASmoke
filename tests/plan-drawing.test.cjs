@@ -79,3 +79,18 @@ test('an exercise saved with the former 3 m stairwell keeps its geometry and sym
   assert.equal(stair.depth, 3);
   assert.equal(furnish(loaded, stair)[0].kind, 'stairs');
 });
+
+test('scenario 02 keeps the WC clear of the washbasin, in the proportions of scenario 01', () => {
+  const scenario = housing();
+  const flat = presets.find(preset => preset.id === 'apartment').create();
+  const model = furnish(flat, flat.building.rooms.find(room => room.id === 'bath')).find(item => item.kind === 'wc');
+  for (const floor of [0, 1, 2]) for (const side of ['west', 'east']) {
+    const pieces = furnish(scenario, scenario.building.rooms.find(room => room.id === side + '-' + floor + '-bath'));
+    assert.equal(pieces.map(item => item.kind).sort().join(), 'shower,sink,wc');
+    const [wc, sink] = ['wc', 'sink'].map(kind => pieces.find(item => item.kind === kind));
+    assert.ok(Math.abs(wc.width / wc.depth - model.width / model.depth) < 0.01);
+    const gap = Math.hypot(...[['x', 'width'], ['y', 'depth']].map(([at, size]) =>
+      Math.max(0, wc[at] - sink[at] - sink[size], sink[at] - wc[at] - wc[size])));
+    assert.ok(gap > 0.8, side + floor + ' ' + gap);
+  }
+});

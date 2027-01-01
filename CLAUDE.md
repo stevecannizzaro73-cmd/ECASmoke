@@ -6,11 +6,12 @@ Simulateur pédagogique de ventilation et de fumées pour sapeurs-pompiers (cant
 
 - `src/app.js` : React embarqué, moteur et interface. Les noms courts (`J1`, `Z1`, `$b`…) viennent d’une ancienne minification. Garder les noms existants et donner des noms clairs au code nouveau.
 - `src/view3d.js` : vue 3D, affichage seul. Elle lit l’application par l’objet `spaceView` de `src/app.js`. `src/vendor/three.js` : three.js 0.180.0 embarqué, à régénérer selon `src/vendor/README.md`, jamais à la main.
+- La coupe (`VerticalSection`, `sectionGeometry`…) n’est plus affichée depuis la v0.39.0, sur décision de l’auteur. Son code reste dans `src/app.js`, et `sectionSmokeStyle` sert à la vue 3D.
 - `src/residential-plans.js`, `src/styles.css`, `src/index.html` : plans des résidences, styles, page.
 - `dist/` : résultat de la construction, ignoré par Git. `claude/` : un HTML par version publiée. Ne jamais modifier ces HTML à la main.
 - Branche de travail : `claude-code`. `main` ne contient que les HTML rangés par version. Faire les demandes de fusion vers `claude-code`.
 
-Repères dans `src/app.js` : classe `ji` (moteur, pas de 0,1 s, `snapshot()`), `$s` (réseau de débits), `Vb` (scénarios 02 à 05 d’origine), `$1` (composant du plan), `$b` (dessin du plan), `Z1` (mobilier et escaliers), `drawResidentialFurniture`, `wallRuns`, `drawPlanDimensions`, `VerticalSection` (coupe), `viewDefaults` (réglages d’affichage).
+Repères dans `src/app.js` : classe `ji` (moteur, pas de 0,1 s, `snapshot()`), `$s` (réseau de débits), `Vb` (scénarios 02 à 05 d’origine), `$1` (composant du plan), `$b` (dessin du plan), `Z1` (mobilier et escaliers), `drawResidentialFurniture`, `wallRuns`, `drawPlanDimensions`, `View3D` (vue 3D), `viewDefaults` (réglages d’affichage).
 
 ## Commandes
 

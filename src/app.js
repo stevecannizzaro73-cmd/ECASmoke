@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.38.0",
+    version: "0.39.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15617,7 +15617,7 @@ Error generating stack: ` +
     scenario.thermalStudy="rama";
     scenario.combustionMode="oxygen-limited";
     scenario.situation="rama-start";
-    scenario.view=readView({mode:"both",split:.53,orientation:"long",line:false,position:ramaSections.rear});
+    scenario.view=readView({orientation:"long",line:false,position:ramaSections.rear});
     scenario.planSource={
       reference:"Plan caisson-vierge · diapositives 1 à 3 et Coupe_Caisson_RAMA_PDF · coupes 4 et 5",
       assumptions:[
@@ -17542,7 +17542,7 @@ Error generating stack: ` +
     mode: "plan", orientation: "auto", position: 0.5, split: 0.6,
     smoke: true, particles: true, fresh: true, hot: true, pressures: false,
     temperatures: true, rates: true, names: true, line: true, neutral: true,
-    numbers: true, dimensions: true, flows: true, table: false,
+    numbers: true, dimensions: false, flows: true, table: false,
     storeys: false,
   };
   function readView(saved) {
@@ -17550,7 +17550,8 @@ Error generating stack: ` +
     for (const key of Object.keys(result)) {
       if (typeof result[key] === "boolean" && typeof saved?.[key] === "boolean") result[key] = saved[key];
     }
-    if (["plan", "section", "both", "3d"].includes(saved?.mode)) result.mode = saved.mode;
+    // Exercises saved in the former section views open on the plan.
+    if (["plan", "3d"].includes(saved?.mode)) result.mode = saved.mode;
     if (["auto", "long", "cross"].includes(saved?.orientation)) result.orientation = saved.orientation;
     if (Number.isFinite(saved?.position)) result.position = Li(saved.position, 0, 1);
     if (Number.isFinite(saved?.split)) result.split = Li(saved.split, 0.25, 0.75);
@@ -18303,8 +18304,9 @@ Error generating stack: ` +
   ];
   const furnishedBathrooms = [
     furnishing("shower", 0.10, 1.04, 0.78, 0.84),
-    furnishing("wc", 1.32, 1.03, 0.60, 0.45, { rotated: true }),
-    furnishing("sink", 1.13, 1.58, 0.75, 0.31),
+    // Same proportions as the WC of the single apartment. The washbasin has the wall beside the door.
+    furnishing("wc", 1.23, 1.17, 0.60, 0.70, { flipped: true }),
+    furnishing("sink", 0.07, 0.24, 0.33, 0.66, { rotated: true, flipped: true }),
   ];
 
   function isSingleApartmentPlan(rooms) {
@@ -19387,7 +19389,7 @@ Error generating stack: ` +
       g = displayed.building.rooms;
     (0, Wt.useLayoutEffect)(() => {
       (o(DEFAULT_PLAN_ZOOM), h({ x: 0, y: 0 }));
-    }, [t.floor, t.planBuilding, t.viewRevision, t.sectionVisible]);
+    }, [t.floor, t.planBuilding, t.viewRevision]);
     (0, Wt.useEffect)(() => {
       setDetectorPreview(null);
       setCollapsedDetectors(new Set());
@@ -19626,7 +19628,6 @@ Error generating stack: ` +
       className: `plan-host tool-${t.tool}${zoomAtRight ? " zoom-at-right" : ""}`,
       ref: n,
       children: [
-        t.sectionVisible && el(CutLine,{view:t.view,update:t.update,rooms:t.scenario.building.rooms,scale:c,offset:p}),
         (0, Et.jsx)("canvas", {
           ref: e,
           "aria-label": `Plan interactif · ${t.scenario.building.name} · ${planFloorLabel(t.scenario, t.floor)}`,
@@ -19695,7 +19696,6 @@ Error generating stack: ` +
             } else {
               let _ = w(A);
               t.planTarget.current = t.tool==="select" ? _ : w(A,true);
-              if (t.sectionVisible) t.onHover(_);
               s(
                 _?.type === "opening"
                   ? t.scenario.building.openings.find((U) => U.id === _.id).name
@@ -22050,7 +22050,7 @@ Error generating stack: ` +
   const exerciseGuides = {
     rama:{
       description:"Centre de formation RAMA · Les deux foyers sont au RDC. Le carré bleu indique le foyer ouvert du caisson sud. Le carré vert désigne le foyer isolé, accolé au caisson nord. Deux escaliers intérieurs relient les trois niveaux.",
-      objectives:["Repérer les accès, la galerie, les deux escaliers et la terrasse depuis les vues de dessus et en coupe.",
+      objectives:["Repérer les accès, la galerie, les deux escaliers et la terrasse sur le plan et en vue 3D.",
         "Comparer les températures, la fumée et l’oxygène avant et après l’ouverture de la porte du foyer isolé vers le caisson nord."],
       watch:"La porte du foyer isolé est fermée au départ. La taille du compartiment vert, certains ouvrants et la prolongation nord sont estimés. Les puissances et les rejets sont des valeurs d’exercice. Le modèle ne prédit pas le comportement du caisson réel.",
     },
@@ -22077,7 +22077,7 @@ Error generating stack: ` +
           watch: "La porte de la chambre A est fermée au R+1. Vérifier le chemin de l’air au RDC. Sans entrée d’air, le débit de l’exutoire peut rester nul malgré son ouverture.",
         },
         [failedVentSituation]: {
-          objectives: ["Suivre les fumées depuis le canapé du séjour A au R+1.", "Commander l’exutoire au R+2 et vérifier son état et son débit dans la coupe."],
+          objectives: ["Suivre les fumées depuis le canapé du séjour A au R+1.", "Commander l’exutoire au R+2 et vérifier son état et son débit dans l’inspecteur."],
           watch: "Au R+1, la porte du hall A vers le palier est ouverte et celle de l’appartement B est fermée. Vérifier le débit après la commande de l’exutoire.",
         },
       },
@@ -22108,7 +22108,7 @@ Error generating stack: ` +
     },
     "parking-3-false": {
       description: "Parking sur trois niveaux, reliés par une rampe à gauche et desservis par deux cages d’escalier.",
-      prepare: "Suivre sur la coupe les rampes et les liaisons des deux cages entre R-3 et R-1.",
+      prepare: "Suivre en vue 3D les rampes et les liaisons des deux cages entre R-3 et R-1.",
       objectives: ["Observer la propagation depuis le R-3 dans la cage A ouverte aux trois niveaux.", "Comparer les mesures aux trois niveaux et contrôler les échanges avec la cage B."],
       watch: "Distinguer une hausse de fumée dans un autre niveau d’un changement de sens du débit. La réserve de combustible limite la durée du foyer.",
     },
@@ -22151,7 +22151,7 @@ Error generating stack: ` +
         },
         stair: {
           objectives: ["Suivre les échanges entre le R-2 et la cage ouverte.", "Comparer les mesures des deux parkings pour distinguer la cage du monte-voitures."],
-          watch: "Vérifier le niveau et la liaison sélectionnés avant de comparer les débits en coupe.",
+          watch: "Vérifier le niveau et la liaison sélectionnés avant de comparer les débits.",
         },
         ventilation: {
           objectives: ["Activer le ventilateur près du monte-voitures et suivre son effet.", "Comparer le R-2, le R-1 et le RDC avec les portes de gaine ouvertes."],
@@ -22243,7 +22243,7 @@ Error generating stack: ` +
           className: smokeInShafts ? "residential-alert" : "residential-reading",
           role: "status",
           children: smokeInShafts
-            ? `Fumée calculée dans ${smokeInShafts} volume(s) de cage ou de gaine. Voir la coupe.`
+            ? `Fumée calculée dans ${smokeInShafts} volume(s) de cage ou de gaine. Voir la vue 3D.`
             : "Cages et gaines sous le repère d’affichage de 1 mg/m³.",
         }),
       ],
@@ -22769,8 +22769,6 @@ Error generating stack: ` +
 
   function ViewControls({view, update}) {
     const modes = [["plan","Plan 2D","M3 3h18v18H3z M3 11h10V3 M13 16v5"],
-      ["section","Coupe verticale","M2 9l10-6 10 6M4 8v13h16V8M4 14h16M10 14v7"],
-      ["both","Double vue","M2 4h20v16H2z M12 4v16 M2 10h6V4 M12 12h10"],
       ["3d","Vue 3D","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"]];
     const full = async event => {
       const target=event.currentTarget.closest(".main-panel");
@@ -22785,7 +22783,7 @@ Error generating stack: ` +
         el("button",{key,title:label,"aria-label":label,"aria-pressed":key==="expand"?undefined:view.mode===key,
           onClick:key==="expand"?full:()=>update({mode:key})},
         el("svg",{width:17,height:17,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8},
-          el("path",{d:path})),key===view.mode && el("span",null,label))));
+          el("path",{d:path})),key!=="expand" && el("span",null,label))));
   }
   // What the 3D view reads from the application. Nothing here changes the exercise or the results.
   const spaceSignatures = new WeakMap();
@@ -22815,6 +22813,7 @@ Error generating stack: ` +
     const allLevels = view.storeys && floors > 1;
     tt.useEffect(() => {
       if (!ECASmoke3D.supported()) { setFailed(true); return; }
+      const storeys = () => latest.current.view.storeys && latest.current.floors > 1;
       const movesOnDrop = target => target.type === "detector" ||
         (target.type === "fan" && latest.current.scenario.fans.find(fan => fan.id === target.id)?.duct);
       const move = (target, point) => latest.current.planActions.current.place(target.type, point, target.id);
@@ -22824,16 +22823,16 @@ Error generating stack: ` +
           hover(target) {
             const { planTarget, scenario } = latest.current;
             planTarget.current = target && { type: target.type, id: target.id };
-            setHint(target?.type === "opening" ? scenario.building.openings.find(port => port.id === target.id)?.name ?? "" : "");
+            setHint(target && storeys() ? "Ouvrir l’étage · " + planFloorLabel(scenario, target.floor) : target?.type === "opening" ? scenario.building.openings.find(port => port.id === target.id)?.name ?? "" : "");
           },
           drag: (target, point) => { if (!movesOnDrop(target)) move(target, point); },
           drop: (target, point) => { if (movesOnDrop(target)) move(target, point); },
-          click({ target, point, floor }) {
-            const { tool, planActions, onPick, onFloor, floor: shown } = latest.current;
+          click({ target, point }) {
+            const { tool, planActions, onPick, onStorey } = latest.current;
+            // In the whole building, a click opens the storey. Work is done on one storey at a time.
+            if (storeys()) { if (target) { setHint(""); onStorey(target); } return; }
             if (tool === "pan") return;
             if (tool === "select") { if (target) onPick(target); return; }
-            // Equipment goes on the displayed level. A click on another one displays it first.
-            if (floor !== shown) { onFloor(floor); return; }
             if (tool === "stop") { if (target?.type === "opening") planActions.current.installSmokeStop({ type: "opening", id: target.id }); }
             else if (point) planActions.current.place(tool, point);
           },
@@ -22944,7 +22943,8 @@ Error generating stack: ` +
     const demo=R1(name,1,"Comparer le tirage thermique et le flux réel entre les niveaux de la cage.");
     Object.assign(demo.environment,{temperatureC,indoorC});
     demo.stackExample=key;
-    demo.view=readView({mode:"both",pressures:true});
+    // The whole stairwell is the subject of these examples.
+    demo.view=readView({mode:"3d",storeys:true,pressures:true});
     for(let level=0;level<count;level++) {
       const room={id:"stair-"+level,name:"Cage d’escalier",floor:level,elevation:3*level,
         x:4,y:2,width:6,depth:5,height:2.5,role:"stair"};
@@ -23022,8 +23022,6 @@ Error generating stack: ` +
           view.numbers && entry("Plan neutre",col.roots.length?col.roots.map(root=>yt(root.z,2)+" m").join(", "):"—",
             "Altitude estimée où la pression relative s’annule, par rapport au RDC.")) :
           el("small",null,"Aucune colonne verticale ouverte."),
-        el("label",{className:"thermal-check"},el("input",{type:"checkbox",checked:view.neutral,
-          onChange:event=>update({neutral:event.target.checked})}),"Afficher le plan neutre"),
         compare && el("button",{className:"button",onClick:compare},"Comparer l’effet de cheminée")));
   }
 
@@ -23453,7 +23451,6 @@ Error generating stack: ` +
         if(changes.mode || changes.orientation || changes.table!==undefined)onHover(null);
         setView(previous => ({ ...previous, ...changes }));
       },
-      sectionVisible = view.mode === "section" || view.mode === "both",
       [preparationCollapsed, setPreparationCollapsed] = (0, tt.useState)(false),
       [inspectorCollapsed, setInspectorCollapsed] = (0, tt.useState)(false),
       w = view.smoke, x = view.flows,
@@ -23705,17 +23702,11 @@ Error generating stack: ` +
         setPlanBuilding(room.planBuilding ?? "");
         g({ type: "room", id });
       },
-      selectSectionItem = (type,item) => {
-        const room = t.building.rooms.find(room => room.id === (item.roomId ?? item.a ?? item.b)) ??
-          jt(t,item.position ?? item.center,R(item));
-        if (type==="opening") {
-          T(R(item));
-          if (planGroup) setPlanBuilding(item.planBuilding ?? "");
-        } else if (room) selectRoom(room.id);
-        else {T(R(item));setPlanBuilding("");}
-        g({type,id:item.id});
-        if (type === "opening" && !isPermanentlyOpen(item))
-          ht(next => next.building.openings.find(port=>port.id===item.id).fraction = item.fraction>0?0:1);
+      openStorey = ({ id, floor }) => {
+        T(floor);
+        setPlanBuilding("");
+        g({ type: "room", id });
+        updateView({ storeys: false });
       },
       pickIn3D = ({ type, id, floor }) => {
         if (floor !== S) T(floor);
@@ -24523,8 +24514,7 @@ Error generating stack: ` +
                   ],
                 }),
                 (0, d.jsxs)("div", {
-                  className: "canvas-wrapper " + (view.mode==="both"?"dual":view.mode==="section"?"section-only":view.mode==="3d"?"space-only":""),
-                  style: view.mode==="both"?{gridTemplateColumns:view.split+"fr 8px "+(1-view.split)+"fr"}:undefined,
+                  className: "canvas-wrapper " + (view.mode==="3d"?"space-only":""),
                   children: [
                     (0, d.jsx)($1, {
                       scenario: t,
@@ -24534,7 +24524,7 @@ Error generating stack: ` +
                       floor: S,
                       planBuilding: planGroup,
                       viewRevision: planViewRevision,
-                      sectionVisible, view, update:updateView, hovered, onHover, planTarget, planActions,
+                      hovered, onHover, planTarget, planActions,
                       panelsCollapsed: preparationCollapsed && inspectorCollapsed,
                       addModel: c,
                       smoke: w,
@@ -24552,19 +24542,7 @@ Error generating stack: ` +
                     }),
                     view.mode==="3d" && el(View3D,{scenario:t,state:a,selected:m,tool:r,floor:S,planBuilding:planGroup,
                       viewRevision:planViewRevision,view,update:updateView,floors:planFloors.length,scaleRoomId:selectedRoomId,
-                      planTarget,planActions,onPick:pickIn3D,onFloor:T}),
-                    view.mode==="both" && el(ViewDivider,{view,update:updateView}),
-                    sectionVisible &&
-                      (0, d.jsx)(VerticalSection, {
-                        view, update:updateView, hovered, onHover, selected:m, onItem:selectSectionItem, running:u,
-                        scenario: t,
-                        snapshot: a,
-                        floor: S,
-                        selectedRoomId: m.type === "room" ? m.id : undefined,
-                        onFloor: selectFloor,
-                        onRoom: selectRoom,
-                        parkingSection,
-                      }),
+                      planTarget,planActions,onPick:pickIn3D,onStorey:openStorey}),
                   ],
                 }),
                 (0, d.jsxs)("div", {
@@ -24733,8 +24711,6 @@ Error generating stack: ` +
                     }),
                     t.thermalStudy==="rama" && el(RamaFireSummary,{scenario:t,snapshot:a,onPick:fire=>{
                       T(R(fire));g({type:"fire",id:fire.id});s("select");
-                      if(sectionVisible && (inRamaCell(fire) || fire.roomId==="f0-south"))
-                        updateView({orientation:"long",position:inRamaCell(fire)?ramaSections.rear:ramaSections.front,table:false});
                     }}),
                     activeStudy && (0, d.jsx)(ThermalStudyInspector, {
                       study: activeStudy,
@@ -25804,13 +25780,13 @@ Error generating stack: ` +
                                     children: "Lire les étiquettes",
                                   }),
                                   (0, d.jsx)("p", {
-                                    children: "Le nom et la surface restent ensemble. Dans les petites pièces, un numéro renvoie à la marge du plan ou à la liste Locaux. Ouvre cette liste sous le plan pour lire les noms complets et sélectionner une pièce.",
+                                    children: "Clique sur une pièce pour afficher son nom et sa surface. Dans les petites pièces, un numéro renvoie à la marge du plan ou à la liste Locaux. Ouvre cette liste sous le plan pour lire les noms complets et sélectionner une pièce.",
                                   }),
                                   (0, d.jsx)("h3", {
-                                    children: "Repérer les ouvrants dans la coupe",
+                                    children: "Regarder en 3D",
                                   }),
                                   (0, d.jsx)("p", {
-                                    children: "Dans chaque local, la coupe A-A se lit de gauche à droite sur le plan et la coupe B-B du haut vers le bas. Les symboles au pied du local sont des projections. En double vue, survole une porte ou une fenêtre pour la repérer sur le plan du même niveau.",
+                                    children: "Glisse pour tourner autour de la maquette et utilise la molette pour zoomer. Immeuble montre tous les niveaux. Clique sur un étage pour l’ouvrir. Sur un étage, les portes, les fenêtres et les équipements se manipulent comme sur le plan.",
                                   }),
                                   (0, d.jsx)("h3", {
                                     children: "Manipuler le plan",
@@ -25907,7 +25883,7 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("p", {
                                     children:
-                                      "Le plan représente la concentration moyenne. En coupe, le voile de fumée s’étend sous le plafond et s’assombrit avec la concentration. Sa hauteur est illustrative. Deux courants opposés peuvent transporter les fumées dans une cage ouverte même si le débit massique net est nul. La pression relative est donnée à mi-hauteur du local. Les plans neutres sont estimés par colonne et peuvent être multiples ou absents.",
+                                      "Le plan représente la concentration moyenne. En vue 3D, le voile de fumée s’étend sous le plafond et s’assombrit avec la concentration. Sa hauteur est illustrative. Deux courants opposés peuvent transporter les fumées dans une cage ouverte même si le débit massique net est nul. La pression relative est donnée à mi-hauteur du local. Les plans neutres sont estimés par colonne et peuvent être multiples ou absents.",
                                   }),
                                   (0, d.jsx)("h3", {
                                     children: "Contrôles numériques en cours",

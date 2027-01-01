@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright/test');
-const file = process.argv[2] || 'dist/ECASMOKE-v0.38.0.html';
+const file = process.argv[2] || 'dist/ECASMOKE-v0.39.0.html';
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
@@ -119,6 +119,28 @@ const file = process.argv[2] || 'dist/ECASMOKE-v0.38.0.html';
 
     // No invented height is displayed.
     assert.match(await page.locator('.view3d-caption').innerText(), /hauteur non calculée/);
+    // In the whole building, a click opens the storey under the pointer without working anything.
+    await scenario.selectOption('housing-true-true');
+    await show();
+    const floorPicker = page.getByLabel('Niveau affiché').first(), opened = new Set(), still = await save();
+    const fractions = exercise => exercise.building.openings.map(port => port.fraction);
+    for (const dy of [-210, -120, -40, 40, 120, 190]) {
+      await button('Immeuble').click();
+      await page.waitForTimeout(400);
+      const spot = { x: middle.x, y: middle.y + dy };
+      await canvas.hover({ position: spot });
+      await page.waitForTimeout(60);
+      const hint = await page.locator('.view3d-caption').innerText();
+      await canvas.click({ position: spot });
+      await page.waitForTimeout(300);
+      if (!hint.startsWith('Ouvrir l’étage')) continue;
+      assert.equal(await button('Niveau').getAttribute('aria-pressed'), 'true');
+      const name = await floorPicker.evaluate(node => node.selectedOptions[0].textContent);
+      assert.ok(hint.endsWith(name), hint + ' / ' + name);
+      opened.add(name);
+    }
+    assert.equal(opened.size, 3, [...opened].join());
+    assert.deepEqual(fractions(await save()), fractions(still));
     // Repeated changes of mode release the graphics context.
     for (let i = 0; i < 20; i++) { await button('Plan 2D').click(); await button('Vue 3D').click(); }
     await page.waitForTimeout(400);

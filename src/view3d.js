@@ -283,7 +283,7 @@ function create(host, api, on) {
   controls.enableDamping = false; controls.maxPolarAngle = Math.PI / 2 - 0.03; controls.minDistance = 2; controls.maxDistance = 200;
   controls.touches = { ONE: T.TOUCH.ROTATE, TWO: T.TOUCH.DOLLY_PAN };
 
-  let props, levels = [], rooms = new Map(), walls = [], picks = [], staticKey, dynamicKey, size = { w: 0, h: 0 }, dirty = true, frame = 0;
+  let props, levels = [], rooms = new Map(), walls = [], picks = [], staticKey, dynamicKey, storeys = [], size = { w: 0, h: 0 }, dirty = true, frame = 0;
   let bounds = { x0: 0, x1: 1, y0: 0, y1: 1, z1: 3 }, touched = false, preset = "iso", lastTime = -1, flames = [], blades = [];
   const render = () => { dirty = true; };
   controls.addEventListener("change", render);
@@ -397,6 +397,10 @@ function create(host, api, on) {
         item.position.y += lift; group.add(item);
       }
       const cx = room.x + room.width / 2, cz = room.y + room.depth / 2;
+      if (props.allLevels) { // the full volume, so that a click on a facade finds its storey
+        const volume = new T.Mesh(new T.BoxGeometry(room.width, room.height, room.depth), M.pick);
+        volume.position.set(cx, lift + room.height / 2, cz); volume.userData = target.userData; group.add(volume); storeys.push(volume);
+      }
       let anchor = [cx, cz], best = -1, spot = null, near = Infinity;
       for (let a = 0.5; a < 20; a++) for (let b = 0.5; b < 20; b++) {
         const x = room.x + a * room.width / 20, z = room.y + b * room.depth / 20;
@@ -424,7 +428,7 @@ function create(host, api, on) {
   }
 
   function buildFixed() {
-    clear(fixed); rooms = new Map(); walls = []; picks = [];
+    clear(fixed); rooms = new Map(); walls = []; picks = []; storeys = [];
     const all = props.allLevels;
     const numbers = all ? [...new Set(props.scenario.building.rooms.map(api.floorOf))].sort((a, b) => a - b) : [props.floor];
     levels = numbers.map((floor, i) => {
@@ -512,7 +516,7 @@ function create(host, api, on) {
           if (open < 1) { const a = panel((w - 0.1) * (1 - open), colour); a.position.x = -(w - 0.1) * open / 2; g.add(a); }
         } else {
           const toA = p.b === null || (p.a !== null && p.swingInto === p.a);
-          leaf.position.x = w / 2 - 0.05; leaf.rotation.y = open * Math.PI / 2 * (toA ? 1 : -1);
+          leaf.position.x = w / 2 - 0.05; leaf.rotation.y = open * Math.PI / 2 * (toA ? -1 : 1);
           const a = panel(w - 0.1, colour); a.position.x = -(w - 0.1) / 2; leaf.add(a);
         }
         if (p.smokeStop !== undefined) g.add(box(w - 0.08, h * p.smokeStop, 0.07, 0, h - h * p.smokeStop / 2, 0.1, M.red));
@@ -729,6 +733,11 @@ function create(host, api, on) {
   function ground(floor) { plane.constant = -(levelOf(floor)?.y ?? 0); return ray.ray.intersectPlane(plane, spot) ? { x: spot.x, y: spot.z } : null; }
   function hitTest(event) {
     aim(event);
+    if (props.allLevels) {
+      const storey = ray.intersectObjects(storeys, false)[0]?.object.userData;
+      const room = storey && ray.intersectObjects(picks.filter(o => o.userData.floor === storey.floor), false)[0];
+      return { target: room?.object.userData ?? storey ?? null, floor: storey?.floor ?? props.floor, point: null };
+    }
     const items = moving.children.filter(o => o.userData.type), hit = ray.intersectObjects(items, false);
     const equipment = hit.find(h => h.object.userData.type !== "opening") ?? hit[0];
     const room = ray.intersectObjects(picks, false)[0];
@@ -745,7 +754,7 @@ function create(host, api, on) {
   };
   const move = event => {
     if (!press) {
-      if (event.target === canvas && event.pointerType === "mouse") { const { target } = hitTest(event); canvas.style.cursor = target && target.type !== "room" ? "pointer" : ""; on.hover(target); }
+      if (event.target === canvas && event.pointerType === "mouse") { const { target } = hitTest(event); canvas.style.cursor = target && (props.allLevels || target.type !== "room") ? "pointer" : ""; on.hover(target); }
       return;
     }
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) press.moved = true;

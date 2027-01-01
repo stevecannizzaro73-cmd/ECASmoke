@@ -2794,7 +2794,7 @@ button:disabled {
 .view-divider:hover:after,.view-divider:focus:after { background:var(--flow); }
 .main-panel:fullscreen,.main-panel.expanded-cut { background:white; height:100vh; width:100vw; }
 .main-panel.expanded-cut { position:fixed; inset:0; z-index:200; }
-@media(max-width:1220px){.view-switch span { display:none; }}
+@media(max-width:760px){.view-switch span { display:none; }}
 .thermal-card { border-bottom:1px solid var(--border); flex:none; font-size:var(--type-label); }
 .thermal-card summary { padding:11px 15px; cursor:pointer; font-size:var(--type-section); font-weight:650; }
 .thermal-body { display:grid; gap:10px; padding:2px 15px 14px; }

@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright/test');
-const file = process.argv[2] || 'dist/ECASMOKE-v0.38.0.html';
+const file = process.argv[2] || 'dist/ECASMOKE-v0.39.0.html';
 const body = readFileSync(file, 'utf8').replace('  var Is = Pt(He(), 1);', `
   window.testPlan = { catalogue:Yi, floor:R, project:J1, furnish:Z1, zoom:DEFAULT_PLAN_ZOOM,
     planVolumes, roomArea, roomContains, layoutPlanLabels, planLabelCache,
@@ -140,7 +140,7 @@ async function matrix() {
     const surface=await cellars.locator('b').innerText();
     await cellars.click();
     assert.ok((await page.locator('.room-properties').innerText()).includes(surface));
-    await page.locator('[title="Double vue"]').click();
+    await page.locator('[title="Vue 3D"]').click();
     await list.locator('summary').click();
     assert.ok(await items.first().isVisible());
     await list.locator('summary').press('Escape');

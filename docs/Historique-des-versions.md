@@ -244,6 +244,10 @@ Corrections issues de l’audit de la v0.32.2.
 
 - **v0.38.0** — Nouveau mode **Vue 3D** dans tous les scénarios, par niveau ou pour l’immeuble entier. Les ouvrants, les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz s’y manipulent comme sur le plan. La fumée y est indicative et aucune hauteur n’est chiffrée. La bibliothèque three.js 0.180.0 est embarquée, le fichier reste utilisable hors ligne et passe de 1,2 à 1,8 Mo. Le nom et la surface d’une pièce s’affichent seulement quand elle est sélectionnée, sur le plan comme en 3D. Le bouton **Grille** est supprimé. Les calculs sont inchangés.
 
+## v0.39
+
+- **v0.39.0** — L’application garde deux vues, **Plan 2D** et **Vue 3D**. La coupe verticale et la double vue sont retirées, avec leurs calques et leur tableau des volumes. Un exercice enregistré dans l’une de ces vues s’ouvre sur le plan. Les démonstrations s’ouvrent en 3D avec tous les niveaux, et le RAMA sur le plan. En 3D, un clic sur un étage de la vue **Immeuble** ouvre cet étage. Les cotes du plan sont masquées au départ. Dans le scénario 02, les WC des salles d’eau passent contre le mur du fond, aux proportions du scénario 01, et le lavabo est placé à côté de la porte. En 3D, les portes s’ouvrent du même côté que sur le plan. Les calculs sont inchangés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

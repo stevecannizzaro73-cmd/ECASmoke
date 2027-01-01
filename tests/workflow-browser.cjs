@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v0.38.0.html')).href;
+const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v0.39.0.html')).href;
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
@@ -105,7 +105,8 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v0.38.0.html')).
       const start=page.getByRole('button',{name:'Démarrer'});
       await start.scrollIntoViewIfNeeded();
       const box=await start.boundingBox();
-      assert.ok(box.x>=0 && box.x+box.width<=width && box.y+box.height<=height,`${width}×${height}`);
+      assert.ok(box.x>=0 && box.x+box.width<=width && box.y+box.height<=height+1, // scrolling stops on whole pixels
+        `${width}×${height}`);
       await start.click();
       const door=page.locator('.opening-state').first(), before=await door.innerText();
       await door.click();
