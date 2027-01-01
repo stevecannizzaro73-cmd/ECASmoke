@@ -269,9 +269,15 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   assert.ok(s.fires.every(f=>f.rama.pallets===2));
   assert.equal(s.building.rooms.length,9);
   for(const r of s.building.rooms) {
-    close(r.height,2.39);
-    close(r.elevation,2.591*r.floor);
+    const raise=r.id==='f0-isolated' ? .6 : 0;
+    close(r.height,2.39-raise);
+    close(r.elevation,2.591*r.floor+raise);
   }
+  const cell=s.building.rooms.find(r=>r.id==='f0-isolated'), cellDoor=s.building.openings.find(o=>o.id==='f0-opening-isolation');
+  close(cell.width*cell.depth*cell.height,2.24*2.24*1.79);
+  assert.equal(cellDoor.a,cell.id);
+  close(cell.elevation+cellDoor.sill,.6);
+  close(cellDoor.height,1.4);
   const front=geometry(s,{...s.view,position:.72}), rear=geometry(s,s.view);
   close(front.byRoom.get('f1-hall').w/front.scale,7.115);
   close(front.byRoom.get('f2-tower').w/front.scale,2.24);

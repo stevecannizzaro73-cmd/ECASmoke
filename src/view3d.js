@@ -359,19 +359,35 @@ function create(host, api, on) {
     group.clear();
   }
   const angles = { iso: [-0.62, 0.86], low: [-0.5, 1.32], top: [0, 0.02] };
+  // On a narrow screen, the buttons cover the bottom of the view and the smoke gauge its top.
+  // The building is centred in the height left free between them.
+  function frameCamera() {
+    const { w } = size, h = Math.max(1, size.h);
+    let top = 0, bottom = 0;
+    if (w < 560) {
+      const frame = host.getBoundingClientRect();
+      const covers = [...(host.parentElement?.querySelectorAll(".view3d-tools,.view3d-caption") ?? [])].map(item => item.getBoundingClientRect().top);
+      top = 84; bottom = covers.length ? clamp(frame.bottom - Math.min(...covers), 0, h) : 0;
+      if (h - top - bottom < h * 0.3) top = bottom = 0;
+    }
+    camera.aspect = w / h;
+    camera.setViewOffset(w, h, 0, (bottom - top) / 2, w, h);
+    return top || bottom ? { x: 0.92, low: -1 + 2 * (bottom + 6) / h, high: 1 - 2 * (top + 6) / h } : { x: 0.88, low: -0.84, high: 0.84 };
+  }
   function fit(azimuth, polar) {
     const { x0, x1, y0, y1, z1 } = bounds, target = new T.Vector3((x0 + x1) / 2, z1 * 0.35, (y0 + y1) / 2);
     const dir = new T.Vector3().setFromSphericalCoords(1, polar, azimuth), corners = [];
     for (const x of [x0, x1]) for (const y of [0, z1]) for (const z of [y0, y1]) corners.push(new T.Vector3(x, y, z));
-    camera.aspect = size.w / Math.max(1, size.h); camera.updateProjectionMatrix();
-    let near = 1, far = 400;
+    const free = frameCamera();
+    let near = 1, far = 560;
     for (let i = 0; i < 24; i++) {
       const d = (near + far) / 2;
       camera.position.copy(target).addScaledVector(dir, d); camera.lookAt(target); camera.updateMatrixWorld();
-      const ok = corners.every(c => { const p = c.clone().project(camera); return p.z < 1 && Math.abs(p.x) < 0.88 && Math.abs(p.y) < 0.84; });
+      const ok = corners.every(c => { const p = c.clone().project(camera); return p.z < 1 && Math.abs(p.x) < free.x && p.y > free.low && p.y < free.high; });
       if (ok) far = d; else near = d;
     }
     camera.position.copy(target).addScaledVector(dir, far);
+    controls.maxDistance = Math.min(580, Math.max(200, far * 1.25)); // the largest building needs more than 200 m on a phone
     controls.target.copy(target); controls.update(); render();
   }
   const azimuth = () => controls.getAzimuthalAngle(), polar = () => controls.getPolarAngle();
@@ -392,7 +408,10 @@ function create(host, api, on) {
       const height = w.height ?? Math.max(1, ...(near.length ? near : plan.building.rooms).map(r => api.roomBase(r) - base + r.height));
       const holes = ports.filter(p => p.wallId === w.id).map(p => {
         const at = (p.center.x - w.start.x) * ux + (p.center.y - w.start.y) * uy;
-        return { from: at - p.width / 2, to: at + p.width / 2, y0: p.sill, y1: p.sill + p.height };
+        // A sill is measured from the floor of its room, which can be raised above the level.
+        const room = plan.building.rooms.find(r => r.id === p.a) ?? plan.building.rooms.find(r => r.id === p.b);
+        const sill = p.sill + (room ? api.roomBase(room) - base : 0);
+        return { from: at - p.width / 2, to: at + p.width / 2, y0: sill, y1: sill + p.height };
       });
       runs.forEach((run, i) => {
         const thick = run.side ? EXT : INT;
@@ -443,9 +462,8 @@ function create(host, api, on) {
       const pieces = api.pieces(props.scenario, room);
       // The floor is open where a stair comes up.
       const arrivals = pieces.filter(arrives), holes = arrivals.map(arrivalHole);
-      const raise = api.raise(props.scenario, room);
-      if (raise) group.add(box(room.width - INT, raise - 0.01, room.depth - INT, room.x + room.width / 2, lift + raise / 2 - 0.005, room.y + room.depth / 2, M.steel));
-      const tile = new T.Mesh(polygon(outline, lift + raise, 0.5, holes), floors[kind]); tile.receiveShadow = true; group.add(tile);
+      if (lift > 0.01) group.add(box(room.width - INT, lift - 0.01, room.depth - INT, room.x + room.width / 2, lift / 2 - 0.005, room.y + room.depth / 2, M.steel));
+      const tile = new T.Mesh(polygon(outline, lift, 0.5, holes), floors[kind]); tile.receiveShadow = true; group.add(tile);
       const target = new T.Mesh(polygon(outline, lift), M.pick); target.userData = { type: "room", id: room.id, floor }; group.add(target); picks.push(target);
       const slab = new T.Mesh(polygon(outline, -0.16, 0.5, holes), M.slab); group.add(slab);
       if (!props.allLevels) for (const p of arrivals) {
@@ -592,8 +610,7 @@ function create(host, api, on) {
       const level = levelOf(api.floorOf(item));
       if (!level) return null;
       const room = level.plan.building.rooms.find(r => r.id === item.roomId) ?? [...rooms.values()].find(r => r.level === level && inside(r.outline, item.position.x, item.position.y))?.room;
-      const raise = api.raise(props.scenario, room);
-      return { level, y: level.y + (room ? api.roomBase(room) - level.base : 0) + raise, room, height: (room?.height ?? 2.5) - raise };
+      return { level, y: level.y + (room ? api.roomBase(room) - level.base : 0), room, height: room?.height ?? 2.5 };
     };
     const ring = (type, item, x, y, z, r) => {
       if (props.selected.type !== type || props.selected.id !== item.id) return;
@@ -800,7 +817,7 @@ function create(host, api, on) {
   }
   const resize = new ResizeObserver(([entry]) => {
     size = { w: entry.contentRect.width, h: entry.contentRect.height }; if (!size.w || !size.h) return;
-    renderer.setSize(size.w, size.h); camera.aspect = size.w / size.h; camera.updateProjectionMatrix();
+    renderer.setSize(size.w, size.h); frameCamera();
     if (props && !touched) fit(...angles[preset]); render();
   });
   resize.observe(host);

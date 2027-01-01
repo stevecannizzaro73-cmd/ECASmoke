@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright/test');
-const file = process.argv[2] || 'dist/ECASMOKE-v1.1.0.html';
+const file = process.argv[2] || 'dist/ECASMOKE-v1.1.1.html';
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
@@ -149,6 +149,32 @@ const file = process.argv[2] || 'dist/ECASMOKE-v1.1.0.html';
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(400);
     assert.ok((await canvas.boundingBox()).width <= 390);
+    // The largest building stays whole on a phone: nothing is drawn along the edges, nor under the buttons.
+    await page.getByLabel('Mode de simulation').selectOption('standard');
+    await page.waitForTimeout(300);
+    await scenario.selectOption({ index: 5 });
+    await show();
+    for (const name of ['Dessus', 'Trois quarts']) {
+      await button(name).click();
+      await page.waitForTimeout(500);
+      await page.addStyleTag({ content: '.view3d-tools,.view3d-caption,.view3d-labels,.plan-top-overlays{opacity:0!important}' });
+      const box = await canvas.boundingBox(), tools = await page.locator('.view3d-caption').boundingBox();
+      const shot = (await canvas.screenshot()).toString('base64');
+      const drawn = await page.evaluate(async ([data, low]) => {
+        const image = new Image(); image.src = 'data:image/png;base64,' + data; await image.decode();
+        const c = document.createElement('canvas'); c.width = image.width; c.height = image.height;
+        const g = c.getContext('2d'); g.drawImage(image, 0, 0);
+        const { data: pixels } = g.getImageData(0, 0, c.width, c.height);
+        const dark = { inside: 0, edge: 0, covered: 0 };
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+          if (pixels[4 * (y * c.width + x)] > 190) continue;
+          dark[x < 4 || x >= c.width - 4 ? 'edge' : y > low ? 'covered' : 'inside']++;
+        }
+        return dark;
+      }, [shot, tools.y - box.y + 4]);
+      assert.ok(drawn.inside > 500, name + ' ' + JSON.stringify(drawn));
+      assert.equal(drawn.edge + drawn.covered, 0, name + ' ' + JSON.stringify(drawn));
+    }
     assert.deepEqual(requests, [url]);
     assert.deepEqual(errors, []);
     console.log('OK · Vue 3D hors ligne, ' + views + ' vues, sélection, ouvrants, foyer et changement de mode.');

@@ -15057,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.1.0",
+    version: "1.1.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15592,7 +15592,8 @@ Error generating stack: ` +
   }
   // Plan caisson-vierge, slides 1–3. Clear spans in metres, walls represented
   // by shared edges. Only the vertical dimensions still use maritime defaults.
-  const ramaModule = { short:5.86, long:9.80, width:2.24, upper:7.315-.20, height:2.39, pitch:2.591 };
+  const ramaModule = { short:5.86, long:9.80, width:2.24, upper:7.315-.20, height:2.39, pitch:2.591,
+    cellRaise:.60, cellDoor:1.40 };
   const ramaHallName = "Grand volume";
   const ramaIsolationDoor = "f0-opening-isolation";
   const inRamaCell = fire => fire.roomId==="f0-isolated";
@@ -15624,6 +15625,7 @@ Error generating stack: ` +
       reference:"Plan caisson-vierge · diapositives 1 à 3 et Coupe_Caisson_RAMA_PDF · coupes 4 et 5",
       assumptions:[
         "Cotes intérieures en mètres. Les parois communes sont représentées sans épaisseur.",
+        "Foyer isolé surélevé de 60 cm, sous le même plafond, avec une porte de 1,40 m de haut.",
         "HSP et dénivelé standard. Largeur du foyer isolé, longueur de la prolongation nord et porte estimées.",
         "Les foyers bleu et vert sont au RDC. Les emplacements mobiles aux étages sont libres.",
       ],
@@ -15681,6 +15683,11 @@ Error generating stack: ` +
       door("terrace","Porte écurie vers la terrasse","tower",null,tower,1.91,.98),
       shutter("front","Volet sud du caisson","tower",upper-.69,short),
     ]);
+    // The isolated fire stands on a raised floor under the same ceiling. Its sill is
+    // measured from that floor, so the top of the door stays 2 m above the passage.
+    const cell=scenario.building.rooms.find(room=>room.id==="f0-isolated");
+    Object.assign(cell,{elevation:ramaModule.cellRaise,height:Math.round((height-ramaModule.cellRaise)*1000)/1000});
+    scenario.building.openings.find(port=>port.id===ramaIsolationDoor).height=ramaModule.cellDoor;
     // Both ends of each internal stair share the same plan coordinates.
     for(const [floor,key,name,x,y,width] of [
       [0,"straight","Escalier droit",3.46,1.12,.8],
@@ -20119,9 +20126,7 @@ Error generating stack: ` +
       const members = group?.rooms ?? [room];
       const area = members.reduce((sum,item)=>sum+roomArea(item),0);
       const name = group?.name ?? room.name;
-      const heights = new Set(members.map(item=>item.height));
       entries.push({room, members, name, number:entries.length+1,
-        ceiling:heights.size===1 ? "HSP "+yt(room.height,2)+" m" : "",
         area:area.toLocaleString("fr-CH",{maximumFractionDigits:1})+" m²"});
     }
     return entries;
@@ -20298,18 +20303,13 @@ Error generating stack: ` +
       if(!Gi(shape.bounds,viewport))continue;
       const candidates=roomLabelTitles(name);
       let best;
-      const place=(title,ceiling)=>labelWithinRoom(shape,{title,ceiling,number:entry.number,
-        width:4+Math.max(...[...title.map(text=>width(text,PLAN_NAME_FONT)),width(area,PLAN_MEASUREMENT_FONT),
-          ceiling?width(ceiling,PLAN_MEASUREMENT_FONT):0,smokeWidth]),
-        depth:(title.length+1+(ceiling?1:0)+(smokeWidth?1:0))*PLAN_LABEL_LINE_HEIGHT+2,
+      const place=title=>labelWithinRoom(shape,{title,number:entry.number,
+        width:4+Math.max(...[...title.map(text=>width(text,PLAN_NAME_FONT)),width(area,PLAN_MEASUREMENT_FONT),smokeWidth]),
+        depth:(title.length+1+(smokeWidth?1:0))*PLAN_LABEL_LINE_HEIGHT+2,
       },viewport,occupied,shape.furniture,clearance);
       for(const title of candidates) {
-        const result=place(title,"");
-        if(!result)continue;
-        // The ceiling height is added only where it covers no furniture and keeps the full name.
-        const detailed=entry.ceiling && title===candidates[0] && place(title,entry.ceiling);
-        best=detailed && !detailed.backdrop ? detailed : result;
-        break;
+        best=place(title);
+        if(best)break;
       }
       if(best){
         if(room.role==="parking")best.backdrop=true;
@@ -20405,7 +20405,7 @@ Error generating stack: ` +
     }
     for(const marker of result.markers)numberTag(marker.number,marker.x+marker.width/2,marker.y+8);
     for(const label of result.labels) {
-      const {x,y,width,depth,number,title,ceiling,external,backdrop}=label;
+      const {x,y,width,depth,number,title,external,backdrop}=label;
       const entry=entries[number-1];
       if(external)numberTag(number,x+8,y+8);
       else if(backdrop || entry.smoke) {
@@ -20413,7 +20413,7 @@ Error generating stack: ` +
         context.fillRect(x,y,width,depth);
       }
       context.textAlign=external?"left":"center";
-      const lines=[...title,entry.area,...(ceiling?[ceiling]:[]),...(entry.smoke?[entry.smoke]:[])];
+      const lines=[...title,entry.area,...(entry.smoke?[entry.smoke]:[])];
       lines.forEach((text,index)=>{
         context.font=index<title.length?PLAN_NAME_FONT:PLAN_MEASUREMENT_FONT;
         context.fillStyle=index<title.length?"#0b0b0e":"#343436";
@@ -22837,20 +22837,10 @@ Error generating stack: ` +
         el("svg",{width:17,height:17,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8},
           el("path",{d:path})),key!=="expand" && el("span",null,label))));
   }
-  // 3D drawing only: the isolated fire of the RAMA stands 60 cm above the floor, so its door is shorter.
-  // The top of the door stays where it is. The engine keeps its own door and volume.
-  const ramaRaise = (scenario, room) => scenario.thermalStudy === "rama" && room?.id === planId(0, "", "isolated") ? 0.6 : 0;
-  function spacePlan(scenario, ...rest) {
-    const plan = J1(scenario, ...rest);
-    if (scenario.thermalStudy !== "rama") return plan;
-    const openings = plan.building.openings.map(port => port.id === planId(0, "", "opening-isolation")
-      ? { ...port, sill: port.sill + 0.6, height: port.height - 0.6 } : port);
-    return { ...plan, building: { ...plan.building, openings } };
-  }
   // What the 3D view reads from the application. Nothing here changes the exercise or the results.
   const spaceSignatures = new WeakMap();
   const spaceView = {
-    floorOf: R, roomOutline, roomBase, plan: spacePlan, raise: ramaRaise, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
+    floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
     permanentlyOpen: isPermanentlyOpen, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
     marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible,
     smokeText: labelSmoke,
