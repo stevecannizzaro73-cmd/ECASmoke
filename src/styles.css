@@ -2769,6 +2769,26 @@ button:disabled {
 .view-switch button[aria-pressed=true] { background:var(--red); color:white; }
 .canvas-wrapper.dual { display:grid; grid-template-rows:minmax(0,1fr); }
 .canvas-wrapper.section-only .plan-host { visibility:hidden; position:absolute; inset:0; pointer-events:none; }
+/* Vue 3D. Le plan reste monté derrière elle et prête sa jauge, son multigaz et son vent. */
+.canvas-wrapper.space-only .plan-host { visibility:hidden; position:absolute; inset:0; z-index:2; pointer-events:none; background:none; }
+.canvas-wrapper.space-only .plan-top-overlays { visibility:visible; }
+.view3d { position:relative; flex:1; min-width:0; background:#f2f4f6; color:#16181c; overflow:hidden; }
+.view3d-host { position:absolute; inset:0; overflow:hidden; }
+.view3d-canvas { position:absolute; inset:0; display:block; touch-action:none; outline-offset:-3px; }
+.view3d-labels { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.view3d-label { position:absolute; left:0; top:0; text-align:center; font-size:var(--type-label); line-height:16px; white-space:nowrap; }
+.view3d-label b { display:block; font-weight:650; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff; }
+.view3d-label i { display:block; font-style:normal; font-weight:550; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff; }
+.view3d-label span { display:inline-block; padding:0 7px; border-radius:4px; background:#16181c; color:#fff; font-weight:600; font-variant-numeric:tabular-nums; }
+.view3d-label[hidden],.view3d-label span[hidden] { display:none; }
+.view3d-tools { position:absolute; z-index:3; left:14px; bottom:14px; right:14px; display:flex; flex-wrap:wrap; gap:6px; pointer-events:none; }
+.view3d-tools > div { display:flex; overflow:hidden; background:#fff; border:1px solid #dbdbdb; border-radius:8px; pointer-events:auto; }
+.view3d-tools button { min-height:31px; min-width:31px; padding:0 9px; justify-content:center; background:#fff; color:#343436; font-size:var(--type-label); font-weight:600; }
+.view3d-tools [aria-label="Orientation et zoom"] button { font-size:18px; line-height:1; }
+.view3d-tools button:hover { background:#ececed; }
+.view3d-tools button[aria-pressed=true] { background:#16181c; color:#fff; }
+.view3d-caption { position:absolute; z-index:3; right:14px; bottom:54px; padding:2px 7px; border-radius:5px; background:#ffffffd9; color:#545456; font-size:var(--type-caption); pointer-events:none; }
+.view3d-failed { padding:24px; max-width:46ch; line-height:1.5; }
 .view-divider { cursor:col-resize; touch-action:none; background:var(--surface); display:grid; place-items:center; }
 .view-divider:after { content:""; background:#a9acaf; width:3px; height:32px; border-radius:4px; }
 .view-divider:hover:after,.view-divider:focus:after { background:var(--flow); }
@@ -3003,5 +3023,7 @@ button:disabled {
   .tool-grid { grid-template-columns:repeat(3,1fr); }
   .button,.view-switch button,.view-controls button,.opening-state { min-height:40px; }
   .button.icon-only,.view-switch button { min-width:40px; }
+  .view3d-tools button { min-height:40px; min-width:40px; }
+  .view3d-caption { bottom:108px; left:14px; right:auto; }
   .exercise-report article { padding:18px; overflow-x:auto; }
 }

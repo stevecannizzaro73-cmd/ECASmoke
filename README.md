@@ -15,6 +15,7 @@ Le fichier [ECASMOKE-v0.20.3.html](ECASMOKE-v0.20.3.html) conserve l’export au
 - `src/index.html` contient la page et les notices de licence.
 - `src/styles.css` contient les styles et les polices embarquées.
 - `src/residential-plans.js` contient les plans des deux résidences.
+- `src/view3d.js` contient la vue 3D et `src/vendor/` la bibliothèque three.js embarquée.
 - `src/app.js` contient le JavaScript récupéré et remis en forme, avec React embarqué. Les noms issus de la minification subsistent dans le code récupéré.
 
 Après une modification, mets à jour la propriété `version` dans `src/app.js` et l’historique, puis relance la génération et copie le HTML dans le dossier `claude`. Vérifie dans le navigateur que le scénario s’affiche et que le bouton **Démarrer** fait avancer le temps simulé. Le dernier chiffre correspond à une correction, le chiffre du milieu à une évolution compatible et le premier à une évolution qui rompt la compatibilité. Les fichiers générés dans `dist/` sont ignorés par Git.
@@ -25,9 +26,13 @@ L’export d’origine est conservé dans le premier commit du dépôt, avec ses
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
+## v0.38.0
+
+Le mode **Vue 3D** montre chaque scénario en maquette, par niveau ou pour l’immeuble entier. La fumée y est indicative, sans hauteur chiffrée. Le nom et la surface d’une pièce s’affichent quand on clique dessus. Le test `node tests/view3d-browser.cjs` vérifie la vue dans tous les scénarios.
+
 ## v0.37.0
 
-Le plan 2D prend un style d’architecte, avec cotes et hauteurs sous plafond. La cage du scénario 02 contient un escalier à demi-tour. La suite prévue (vue 3D, hauteur de fumée calculée) est décrite dans [CLAUDE.md](CLAUDE.md) et [docs/evolution](docs/evolution).
+Le plan 2D prend un style d’architecte, avec cotes et hauteurs sous plafond. La cage du scénario 02 contient un escalier à demi-tour. La suite prévue (hauteur de fumée calculée) est décrite dans [CLAUDE.md](CLAUDE.md) et [docs/evolution](docs/evolution).
 
 ## v0.34.0
 
@@ -53,6 +58,6 @@ Le mode Standard propose 19 situations dans les scénarios 01 à 07. La situatio
 
 En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.32.0/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.32.0/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 
-[HTML autonome](claude/ECASMOKE-v0.37.0.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](claude/ECASMOKE-v0.38.0.html) · [Coupe verticale et captures](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
 GitHub lance ces tests à chaque envoi. Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/section-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics dans la coupe aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 26 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.

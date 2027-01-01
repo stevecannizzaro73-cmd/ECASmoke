@@ -240,6 +240,10 @@ Corrections issues de l’audit de la v0.32.2.
 
 - **v0.37.0** — Le plan 2D adopte un dessin d’architecte. Les façades sont plus épaisses que les cloisons, le mobilier est au trait et les sols des salles d’eau sont carrelés. Les ouvrants gardent leurs couleurs d’état. La hauteur sous plafond s’ajoute au nom des locaux quand la place le permet. Le bouton **Cotes** affiche les dimensions à l’axe des murs des scénarios 01 à 04. Dans le scénario 02, la cage cloisonnée passe de 3,00 à 4,40 m de profondeur pour contenir un escalier à demi-tour, et les paliers du RDC et du R+1 de 5,00 à 3,60 m. Ces volumes changent les concentrations calculées. Les résultats des autres scénarios du catalogue sont identiques à ceux de la v0.36.2. Un exercice enregistré avant garde sa cage de 3,00 m.
 
+## v0.38
+
+- **v0.38.0** — Nouveau mode **Vue 3D** dans tous les scénarios, par niveau ou pour l’immeuble entier. Les ouvrants, les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz s’y manipulent comme sur le plan. La fumée y est indicative et aucune hauteur n’est chiffrée. La bibliothèque three.js 0.180.0 est embarquée, le fichier reste utilisable hors ligne et passe de 1,2 à 1,8 Mo. Le nom et la surface d’une pièce s’affichent seulement quand elle est sélectionnée, sur le plan comme en 3D. Le bouton **Grille** est supprimé. Les calculs sont inchangés.
+
 ## Récupération de la v0.20.3
 
 Les sources de l’interface, du moteur et des plans ont été extraites du fichier `ECASMOKE-v0.20.3.html` fourni par l’auteur. Le dépôt conserve cet exemplaire à sa racine. La commande de compilation régénère un HTML identique à cet exemplaire. Le mode d’emploi et cet historique ont été reconstitués séparément.

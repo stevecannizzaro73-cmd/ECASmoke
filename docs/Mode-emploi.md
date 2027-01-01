@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v0.37.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v0.38.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -26,8 +26,8 @@ Choisis le **Mode de simulation**, un **Scénario** et sa **Situation de départ
 - Utilise les flèches en haut des panneaux latéraux pour replier ou rouvrir chacun d’eux. Quand le panneau de préparation est replié, le choix du niveau reste accessible au-dessus du plan dans les scénarios à plusieurs étages.
 - Les bandeaux, la barre de simulation et la légende s’affinent sur les fenêtres peu hautes pour laisser davantage de place au plan. Le plan s’ouvre à **100 %**, son cadrage de référence agrandi. Utilise **+** et **−** pour régler le zoom ou **Recentrer le plan** pour revenir à ce cadrage.
 - Au-dessus des outils, la carte du bâtiment indique le nombre de niveaux, le nombre de volumes et la surface totale. Le menu **Niveau affiché** suit l’ordre des étages du haut vers le bas. Les niveaux positifs sont au-dessus du RDC, et les sous-sols sont en dessous. Les flèches **↑** et **↓** permettent de monter et de descendre dans le menu.
-- Le plan affiche le nom et la surface en m² à la même taille. L’étiquette se place à l’intérieur de la pièce et tient compte des murs, des ouvrants et des équipements. Dans les petites pièces, le nom peut être abrégé ou remplacé par un repère numéroté. Quand la place le permet, le détail figure en marge.
-- Le plan indique aussi la hauteur sous plafond (HSP) quand elle tient dans la pièce sans couvrir le mobilier. Dans les scénarios 01 à 04, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs.
+- Clique sur une pièce du plan pour afficher son nom et sa surface en m². Les autres pièces restent sans étiquette. Le texte se place à l’intérieur de la pièce et tient compte des murs, des ouvrants et des équipements. Dans les petites pièces, le nom peut être abrégé ou remplacé par un repère numéroté, avec le détail en marge quand la place le permet.
+- L’étiquette indique aussi la hauteur sous plafond (HSP) quand elle tient dans la pièce sans couvrir le mobilier. Dans les scénarios 01 à 04, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs.
 - Ouvre **Locaux** sous le plan pour retrouver tous les noms complets et les surfaces du niveau et du bâtiment affichés, même en double vue. Clique sur une ligne, un repère ou son texte en marge pour sélectionner la pièce. Utilise **Échap** pour fermer la liste. Les locaux absents de l’image du plan sont repris sous le plan lors de l’export PNG.
 - Pour les caves communicantes, le plan indique la surface totale du groupe. L’inspecteur distingue cette surface de celle de la partie sélectionnée.
 - Sélectionne un local pour lire sa hauteur sous plafond et son volume dans l’inspecteur. L’inspecteur affiche la HSP en lecture seule. Par défaut, elle vaut 2,50 m aux niveaux de logements et 2,60 m aux niveaux de parking souterrain. Les autres locaux ont leurs cotes propres.
@@ -98,9 +98,17 @@ Les raccourcis fonctionnent en minuscules et en majuscules. Pendant la saisie da
 
 Sélectionne le ventilateur, règle son orientation et active son interrupteur dans l’inspecteur. Chaque appareil se commande séparément. Le déplacement et la pause conservent son état. Charger, restaurer ou réinitialiser un exercice arrête tous les ventilateurs et conserve leur position, leur orientation et leur vitesse de consigne.
 
+## Observer en 3D
+
+**Vue 3D** affiche le niveau choisi en maquette, dans tous les scénarios. Fais glisser pour tourner autour, utilise la molette ou **+** et **−** pour zoomer, et le clic droit pour déplacer la vue. Les boutons **Trois quarts**, **Rasante** et **Dessus** replacent la caméra. **Immeuble** montre tous les niveaux, écartés les uns des autres pour rester lisibles. Les murs tournés vers toi s’effacent.
+
+Les commandes sont celles du plan. Clique sur une pièce pour afficher son nom, sa surface et sa concentration de fumée, et sur une porte ou une fenêtre pour la manœuvrer. Les foyers, les ventilateurs, les manches, les stop-fumée et les multigaz se placent sur le niveau affiché avec les outils du panneau de gauche. Le sapeur-pompier de 1,75 m donne l’échelle.
+
+La fumée reprend l’aspect indicatif de la coupe, d’après la concentration moyenne du local. **Sa hauteur n’est pas calculée et ne doit pas être lue sur la maquette.** La vue 3D demande WebGL 2. S’il manque, un message l’indique et les autres vues restent utilisables.
+
 ## Observer la coupe
 
-La barre du plan propose **Plan 2D**, **Coupe verticale** et **Double vue**. Fais glisser le séparateur pour agrandir un côté. En coupe, utilise −, le bouton de recentrage et +. Le mode plein écran agrandit la zone de simulation. Ces commandes conservent le temps de l’exercice.
+La barre du plan propose **Plan 2D**, **Coupe verticale**, **Double vue** et **Vue 3D**. Fais glisser le séparateur pour agrandir un côté. En coupe, utilise −, le bouton de recentrage et +. Le mode plein écran agrandit la zone de simulation. Ces commandes conservent le temps de l’exercice.
 
 Choisis **Schéma auto** pour voir tous les volumes ou **A-A** et **B-B** pour déplacer la ligne pointillée en double vue. Dans chaque local, les portes et fenêtres suivent leur position sur le plan. En **Schéma auto** et en **A-A**, lis le plan de gauche à droite. En **B-B**, lis-le du haut vers le bas. Les pièces situées les unes derrière les autres sont juxtaposées en mode automatique.
 
@@ -172,7 +180,7 @@ Ouvre **Effet de cheminée** pour lire les températures, la hauteur, la pressio
 
 ## Lancer et analyser la simulation
 
-Clique sur **Démarrer**, puis utilise **Pause**, **Reprendre** et **Vitesse du temps**. Sur le plan, les flèches de flux sont vertes pour la ventilation naturelle et bleues pour les flux liés à un ventilateur. Le bouton **Flux** contrôle leur affichage. **Fumées** affiche ou replie la texture de fumée. **Grille** active le quadrillage du plan.
+Clique sur **Démarrer**, puis utilise **Pause**, **Reprendre** et **Vitesse du temps**. Sur le plan, les flèches de flux sont vertes pour la ventilation naturelle et bleues pour les flux liés à un ventilateur. Le bouton **Flux** contrôle leur affichage. **Fumées** affiche ou replie la texture de fumée.
 
 Quand **Fumées** est activé, un panache apparaît aux ouvrants par lesquels sort de l’air enfumé. La fumée reste visible au passage du mur, sous les contours de l’ouvrant. Son opacité suit la concentration de fumée, lisible en mg/m³ dans l’inspecteur de l’ouvrant. Le panache part dans le sens de la sortie et s’infléchit avec la direction et la vitesse du vent. À un exutoire, il monte au-dessus de l’ouvrant avant de dériver dans le vent. Un contre-courant peut produire un panache lorsque de l’air enfumé sort par le même ouvrant.
 

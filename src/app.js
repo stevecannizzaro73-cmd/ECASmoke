@@ -15055,7 +15055,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "0.37.0",
+    version: "0.38.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -17542,14 +17542,15 @@ Error generating stack: ` +
     mode: "plan", orientation: "auto", position: 0.5, split: 0.6,
     smoke: true, particles: true, fresh: true, hot: true, pressures: false,
     temperatures: true, rates: true, names: true, line: true, neutral: true,
-    numbers: true, grid: false, dimensions: true, flows: true, table: false,
+    numbers: true, dimensions: true, flows: true, table: false,
+    storeys: false,
   };
   function readView(saved) {
     const result = { ...viewDefaults };
     for (const key of Object.keys(result)) {
       if (typeof result[key] === "boolean" && typeof saved?.[key] === "boolean") result[key] = saved[key];
     }
-    if (["plan", "section", "both"].includes(saved?.mode)) result.mode = saved.mode;
+    if (["plan", "section", "both", "3d"].includes(saved?.mode)) result.mode = saved.mode;
     if (["auto", "long", "cross"].includes(saved?.orientation)) result.orientation = saved.orientation;
     if (Number.isFinite(saved?.position)) result.position = Li(saved.position, 0, 1);
     if (Number.isFinite(saved?.split)) result.split = Li(saved.split, 0.25, 0.75);
@@ -19603,6 +19604,15 @@ Error generating stack: ` +
         }
         t.onChange(_);
       };
+    const installSmokeStop = target => {
+      const next = tn(t.scenario), door = next.building.openings.find(port => port.id === target.id);
+      if (!canInstallSmokeStop(t.scenario, door)) return;
+      door.smokeStop = door.smokeStop ?? 0.75;
+      t.onChange(next);
+      t.onSelect(target);
+    };
+    // The 3D view places and moves equipment with the same rules as the plan.
+    t.planActions.current = { place: O, installSmokeStop };
     const toggleDetector = id => {
       setCollapsedDetectors(previous => {
         const next = new Set(previous);
@@ -19645,14 +19655,7 @@ Error generating stack: ` +
               return;
             }
             if (t.tool === "stop") {
-              if (E?.type === "opening") {
-                let _ = tn(t.scenario),
-                  U = _.building.openings.find((q) => q.id === E.id);
-                canInstallSmokeStop(t.scenario, U) &&
-                  ((U.smokeStop = U.smokeStop ?? 0.75),
-                  t.onChange(_),
-                  t.onSelect(E));
-              }
+              if (E?.type === "opening") installSmokeStop(E);
               return;
             }
             if (t.tool === "detector") {
@@ -20324,21 +20327,25 @@ Error generating stack: ` +
     return {labels,markers};
   }
 
-  function drawPlanVolumeLabels(context,plan,snapshot,layout,X,Y,pieces,showFlux) {
+  // Only the selected room is captioned, so that smoke and equipment stay readable.
+  const selectedVolumes = (entries,selected) => selected.type==="room" ?
+    entries.filter(entry=>entry.members.some(room=>room.id===selected.id)) : [];
+  function drawPlanVolumeLabels(context,plan,snapshot,layout,X,Y,pieces,showFlux,selected) {
     context.save();
     const cache=planLabelCache.get(context);
     const samePlan=cache?.scenario===layout.scenario && cache?.entries &&
       cache.rooms.length===plan.building.rooms.length && cache.rooms.every((room,i)=>room===plan.building.rooms[i]);
     const entries=samePlan ? cache.entries : planVolumes(plan.building);
+    const captioned=selectedVolumes(entries,selected);
     context.font=PLAN_MEASUREMENT_FONT;
-    for(const entry of entries) {
+    for(const entry of captioned) {
       entry.smoke=labelSmoke(entry,snapshot);
       entry.smokeWidth=entry.smoke?Math.ceil(context.measureText(entry.smoke).width/8)*8:0;
     }
     const signature=JSON.stringify([layout.size,layout.scale,layout.offset,layout.overlays,showFlux,
-      document.fonts.status,entries.map(e=>[e.room.id,e.smokeWidth])]);
+      document.fonts.status,captioned.map(e=>[e.room.id,e.smokeWidth])]);
     const result=samePlan && cache.signature===signature ? cache :
-      {...layoutPlanLabels(context,plan,entries,layout,X,Y,pieces,showFlux),scenario:layout.scenario,rooms:plan.building.rooms,entries,signature};
+      {...layoutPlanLabels(context,plan,captioned,layout,X,Y,pieces,showFlux),scenario:layout.scenario,rooms:plan.building.rooms,entries,signature};
     planLabelCache.set(context,result);
     context.textAlign="center";
     context.textBaseline="middle";
@@ -20637,21 +20644,6 @@ Error generating stack: ` +
         r.closePath(),
         r.fill());
     };
-    if (e.grid && o > 0) {
-      const spacing = (o >= 6 ? 1 : 5) * o;
-      r.strokeStyle = "rgba(73, 86, 104, 0.25)";
-      r.lineWidth = 1;
-      r.beginPath();
-      for (let x = f.x % spacing; x < u.w; x += spacing) {
-        r.moveTo(x, 0);
-        r.lineTo(x, u.h);
-      }
-      for (let y = f.y % spacing; y < u.h; y += spacing) {
-        r.moveTo(0, y);
-        r.lineTo(u.w, y);
-      }
-      r.stroke();
-    }
     if(e.scenario.thermalStudy==="rama")ramaLandings(r,e.floor,s,m,o);
     const dimensioned = e.dimensions && hasPlanDimensions(e.scenario) && o > 0;
     const planMarks = matchingPlanMarks(e.scenario, e.floor);
@@ -21158,7 +21150,7 @@ Error generating stack: ` +
       overlays.push({x:s(left),y:m(bottom),width:(right-left)*o,depth:52+FACADE_THICKNESS_M*o/2},
         {x:s(right),y:m(top),width:52+FACADE_THICKNESS_M*o/2,depth:(bottom-top)*o});
     }
-    drawPlanVolumeLabels(r, i, l, {...n,overlays,scenario:e.scenario}, s, m, furnishingsByRoom, e.flux);
+    drawPlanVolumeLabels(r, i, l, {...n,overlays,scenario:e.scenario}, s, m, furnishingsByRoom, e.flux, a);
     if (e.hovered) {
       const {type,id}=e.hovered;
       const room=i.building.rooms.find(room=>room.id===id);
@@ -22778,7 +22770,8 @@ Error generating stack: ` +
   function ViewControls({view, update}) {
     const modes = [["plan","Plan 2D","M3 3h18v18H3z M3 11h10V3 M13 16v5"],
       ["section","Coupe verticale","M2 9l10-6 10 6M4 8v13h16V8M4 14h16M10 14v7"],
-      ["both","Double vue","M2 4h20v16H2z M12 4v16 M2 10h6V4 M12 12h10"]];
+      ["both","Double vue","M2 4h20v16H2z M12 4v16 M2 10h6V4 M12 12h10"],
+      ["3d","Vue 3D","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"]];
     const full = async event => {
       const target=event.currentTarget.closest(".main-panel");
       try {
@@ -22793,6 +22786,81 @@ Error generating stack: ` +
           onClick:key==="expand"?full:()=>update({mode:key})},
         el("svg",{width:17,height:17,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8},
           el("path",{d:path})),key===view.mode && el("span",null,label))));
+  }
+  // What the 3D view reads from the application. Nothing here changes the exercise or the results.
+  const spaceSignatures = new WeakMap();
+  const spaceView = {
+    floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
+    permanentlyOpen: isPermanentlyOpen, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
+    marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible,
+    smokeText: labelSmoke,
+    // Same indicative profile as the vertical section. No layer height is computed.
+    layer: (room, reading) => sectionSmokeStyle(reading?.massG > 1e-6 ? reading.concentration : 0),
+    pieces(scenario, room) {
+      const lowest = Math.min(...scenario.building.rooms.map(R));
+      return Z1(scenario, room).map(piece => piece.kind === "halfturn" ? { ...piece, down: R(room) > lowest } : piece);
+    },
+    // Everything but the opening states, so that the model is rebuilt only when the building changes.
+    signature(scenario) {
+      if (!spaceSignatures.has(scenario)) spaceSignatures.set(scenario, JSON.stringify([scenario.name, scenario.thermalStudy, scenario.residentialPlan,
+        scenario.building.rooms, scenario.building.walls, scenario.building.openings.map(({ fraction, smokeStop, ...port }) => port)]));
+      return spaceSignatures.get(scenario);
+    },
+  };
+  function View3D(props) {
+    const { scenario, state, selected, tool, floor, view, update, floors } = props;
+    const host = tt.useRef(null), model = tt.useRef(null), latest = tt.useRef(props);
+    const [failed, setFailed] = tt.useState(false), [angle, setAngle] = tt.useState("iso"), [hint, setHint] = tt.useState("");
+    latest.current = props;
+    const allLevels = view.storeys && floors > 1;
+    tt.useEffect(() => {
+      if (!ECASmoke3D.supported()) { setFailed(true); return; }
+      const movesOnDrop = target => target.type === "detector" ||
+        (target.type === "fan" && latest.current.scenario.fans.find(fan => fan.id === target.id)?.duct);
+      const move = (target, point) => latest.current.planActions.current.place(target.type, point, target.id);
+      try {
+        model.current = ECASmoke3D.create(host.current, spaceView, {
+          lost: () => setFailed(true),
+          hover(target) {
+            const { planTarget, scenario } = latest.current;
+            planTarget.current = target && { type: target.type, id: target.id };
+            setHint(target?.type === "opening" ? scenario.building.openings.find(port => port.id === target.id)?.name ?? "" : "");
+          },
+          drag: (target, point) => { if (!movesOnDrop(target)) move(target, point); },
+          drop: (target, point) => { if (movesOnDrop(target)) move(target, point); },
+          click({ target, point, floor }) {
+            const { tool, planActions, onPick, onFloor, floor: shown } = latest.current;
+            if (tool === "pan") return;
+            if (tool === "select") { if (target) onPick(target); return; }
+            // Equipment goes on the displayed level. A click on another one displays it first.
+            if (floor !== shown) { onFloor(floor); return; }
+            if (tool === "stop") { if (target?.type === "opening") planActions.current.installSmokeStop({ type: "opening", id: target.id }); }
+            else if (point) planActions.current.place(tool, point);
+          },
+        });
+      } catch (error) { console.error(error); setFailed(true); }
+      return () => { model.current?.dispose(); model.current = null; latest.current.planTarget.current = null; };
+    }, []);
+    tt.useEffect(() => {
+      model.current?.update({ scenario, state, floor, planBuilding: props.planBuilding, allLevels, revision: props.viewRevision, selected,
+        scaleRoomId: props.scaleRoomId, tool, smoke: view.smoke, flux: view.flows,
+        label: `Vue 3D · ${scenario.building.name} · ${allLevels ? "Tous les niveaux" : planFloorLabel(scenario, floor)}` });
+    });
+    const turn = (label, text, action) => el("button", { title: label, "aria-label": label, onClick: action }, text);
+    if (failed) return el("div", { className: "view3d" }, el("p", { className: "view3d-failed", role: "status" },
+      "La vue 3D ne peut pas s’afficher, car WebGL 2 n’est pas disponible dans ce navigateur. Le plan 2D et la coupe restent utilisables."));
+    return el("section", { className: "view3d tool-" + tool, "aria-label": "Vue 3D" },
+      el("div", { className: "view3d-host", ref: host }),
+      el("div", { className: "view3d-tools" },
+        el("div", { role: "group", "aria-label": "Angle de vue" }, ...[["iso", "Trois quarts"], ["low", "Rasante"], ["top", "Dessus"]].map(([key, label]) =>
+          el("button", { key, "aria-pressed": angle === key, onClick: () => { setAngle(key); model.current?.preset(key); } }, label))),
+        el("div", { role: "group", "aria-label": "Orientation et zoom" },
+          turn("Tourner à gauche", "⟲", () => model.current?.turn(-0.4)), turn("Tourner à droite", "⟳", () => model.current?.turn(0.4)),
+          turn("Éloigner", "−", () => model.current?.zoom(1.18)), turn("Rapprocher", "+", () => model.current?.zoom(0.85))),
+        floors > 1 && el("div", { role: "group", "aria-label": "Niveaux affichés" },
+          el("button", { "aria-pressed": !allLevels, onClick: () => update({ storeys: false }) }, "Niveau"),
+          el("button", { "aria-pressed": allLevels, onClick: () => update({ storeys: true }) }, "Immeuble"))),
+      el("div", { className: "view3d-caption" }, hint || "Fumée indicative, hauteur non calculée"));
   }
   function ViewDivider({view,update}) {
     return el("div",{className:"view-divider",role:"separator",tabIndex:0,"aria-label":"Largeur du plan",
@@ -23377,6 +23445,7 @@ Error generating stack: ` +
       }),
       [c, p] = (0, tt.useState)("batfan"),
       planTarget = tt.useRef(null),
+      planActions = tt.useRef(null),
       [hovered, setHovered] = tt.useState(null),
       onHover = item => setHovered(old => old?.id===item?.id && old?.type===item?.type ? old : item),
       [view, setView] = (0, tt.useState)(() => readView(t.view)),
@@ -23384,10 +23453,10 @@ Error generating stack: ` +
         if(changes.mode || changes.orientation || changes.table!==undefined)onHover(null);
         setView(previous => ({ ...previous, ...changes }));
       },
-      sectionVisible = view.mode !== "plan",
+      sectionVisible = view.mode === "section" || view.mode === "both",
       [preparationCollapsed, setPreparationCollapsed] = (0, tt.useState)(false),
       [inspectorCollapsed, setInspectorCollapsed] = (0, tt.useState)(false),
-      w = view.smoke, x = view.flows, gridVisible = view.grid,
+      w = view.smoke, x = view.flows,
       [U, q] = (0, tt.useState)(null),
       [X, k] = (0, tt.useState)("use"),
       [L, et] = (0, tt.useState)(""),
@@ -23648,6 +23717,15 @@ Error generating stack: ` +
         if (type === "opening" && !isPermanentlyOpen(item))
           ht(next => next.building.openings.find(port=>port.id===item.id).fraction = item.fraction>0?0:1);
       },
+      pickIn3D = ({ type, id, floor }) => {
+        if (floor !== S) T(floor);
+        g({ type, id });
+        if (type === "opening" && !isPermanentlyOpen(t.building.openings.find(port => port.id === id)))
+          ht(next => {
+            const port = next.building.openings.find(item => item.id === id);
+            port.fraction = port.fraction > 0 ? 0 : 1;
+          });
+      },
       resetPlanView = () => {
         setView(readView());
         setPlanViewRevision(revision => revision + 1);
@@ -23780,7 +23858,7 @@ Error generating stack: ` +
         const drawn=planLabelCache.get(y.getContext("2d"));
         const visible=new Set(drawn?.labels.map(label=>label.number));
         const extra=planVolumes(displayedPlan.building).filter(entry=>!visible.has(entry.number));
-        const lines=extra.map(entry=>[entry.number+" · "+entry.name,entry.area,labelSmoke(entry,a)].filter(Boolean).join("   "));
+        const lines=extra.map(entry=>[entry.name,entry.area,labelSmoke(entry,a)].filter(Boolean).join("   "));
         const measure=y.getContext("2d");
         measure.save();
         measure.font=PLAN_MEASUREMENT_FONT;
@@ -24445,7 +24523,7 @@ Error generating stack: ` +
                   ],
                 }),
                 (0, d.jsxs)("div", {
-                  className: "canvas-wrapper " + (view.mode==="both"?"dual":view.mode==="section"?"section-only":""),
+                  className: "canvas-wrapper " + (view.mode==="both"?"dual":view.mode==="section"?"section-only":view.mode==="3d"?"space-only":""),
                   style: view.mode==="both"?{gridTemplateColumns:view.split+"fr 8px "+(1-view.split)+"fr"}:undefined,
                   children: [
                     (0, d.jsx)($1, {
@@ -24456,12 +24534,11 @@ Error generating stack: ` +
                       floor: S,
                       planBuilding: planGroup,
                       viewRevision: planViewRevision,
-                      sectionVisible, view, update:updateView, hovered, onHover, planTarget,
+                      sectionVisible, view, update:updateView, hovered, onHover, planTarget, planActions,
                       panelsCollapsed: preparationCollapsed && inspectorCollapsed,
                       addModel: c,
                       smoke: w,
                       flux: x,
-                      grid: gridVisible,
                       dimensions: view.dimensions,
                       onSelect: g,
                       onChange: ef,
@@ -24473,6 +24550,9 @@ Error generating stack: ` +
                         Yo.current = y;
                       },
                     }),
+                    view.mode==="3d" && el(View3D,{scenario:t,state:a,selected:m,tool:r,floor:S,planBuilding:planGroup,
+                      viewRevision:planViewRevision,view,update:updateView,floors:planFloors.length,scaleRoomId:selectedRoomId,
+                      planTarget,planActions,onPick:pickIn3D,onFloor:T}),
                     view.mode==="both" && el(ViewDivider,{view,update:updateView}),
                     sectionVisible &&
                       (0, d.jsx)(VerticalSection, {
@@ -24619,20 +24699,9 @@ Error generating stack: ` +
                           ],
                         }),
                         el("button",{className:"grid-control "+(view.dimensions?"enabled":""),"aria-pressed":view.dimensions,
-                          "aria-label":"Cotes",title:"Afficher ou masquer les cotes du plan",disabled:!hasPlanDimensions(t),
+                          "aria-label":"Cotes",title:"Afficher ou masquer les cotes du plan",disabled:!hasPlanDimensions(t)||view.mode==="3d",
                           onClick:()=>updateView({dimensions:!view.dimensions})},
                           el(G,{name:"ruler",size:17}),el("span",null,"Cotes")),
-                        (0, d.jsxs)("button", {
-                          className: `grid-control ${gridVisible ? "enabled" : ""}`,
-                          "aria-pressed": gridVisible,
-                          "aria-label": "Grille",
-                          title: "Afficher ou masquer la grille",
-                          onClick: () => updateView({ grid: !gridVisible }),
-                          children: [
-                            (0, d.jsx)(G, { name: "grid", size: 17 }),
-                            (0, d.jsx)("span", { children: "Grille" }),
-                          ],
-                        }),
                       ],
                     }),
                   ],

@@ -5,6 +5,7 @@ Simulateur pédagogique de ventilation et de fumées pour sapeurs-pompiers (cant
 ## Organisation
 
 - `src/app.js` : React embarqué, moteur et interface. Les noms courts (`J1`, `Z1`, `$b`…) viennent d’une ancienne minification. Garder les noms existants et donner des noms clairs au code nouveau.
+- `src/view3d.js` : vue 3D, affichage seul. Elle lit l’application par l’objet `spaceView` de `src/app.js`. `src/vendor/three.js` : three.js 0.180.0 embarqué, à régénérer selon `src/vendor/README.md`, jamais à la main.
 - `src/residential-plans.js`, `src/styles.css`, `src/index.html` : plans des résidences, styles, page.
 - `dist/` : résultat de la construction, ignoré par Git. `claude/` : un HTML par version publiée. Ne jamais modifier ces HTML à la main.
 - Branche de travail : `claude-code`. `main` ne contient que les HTML rangés par version. Faire les demandes de fusion vers `claude-code`.
@@ -39,7 +40,7 @@ Les tests `*-browser.cjs` demandent Playwright (1.63.0 en intégration continue)
 ## Évolution en cours : vue 3D et hauteur de fumée
 
 1. **Plan 2D d’architecte et escalier du scénario 02** : fait en v0.37.0.
-2. **Vue 3D** : à faire. Reprendre `docs/evolution/maquette-3d/view3d.js` (three.js 0.180.0). L’embarquer dans le HTML pour rester hors ligne, environ 0,6 Mo de plus. Nouveau mode à côté de Plan 2D, Coupe et Double vue. Pas de hauteur chiffrée à cette étape.
+2. **Vue 3D** : faite en v0.38.0, dans tous les scénarios, sans hauteur chiffrée. Le nom et la surface d’une pièce s’affichent seulement quand elle est sélectionnée, sur le plan et en 3D.
 3. **Calcul à deux couches, un local** : module séparé du moteur actuel, sans modifier ses résultats.
 4. **Calcul, tout le bâtiment** : portes, couloir, cage, exutoire, stop-fumée, ventilateur.
 5. **Affichage** : bande de hauteur, et « volume mélangé » avec visibilité dans les cages et les locaux balayés par un ventilateur.
