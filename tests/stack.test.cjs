@@ -9,10 +9,10 @@ const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
 const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise, restoreTick, checkpoint, railDuration,
   compareMetrics, createFire, resizeLevel, airDensity, solve, sectionSmokeStyle, smokeGaugeState,
-  oxygenResponse, coYieldFactor, visibilityMetres } = runInNewContext(
+  vehicleFires, createVehicleFire, oxygenResponse, coYieldFactor, visibilityMetres } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
   'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,restoreTick,checkpoint,railDuration,'+
-  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
+  'compareMetrics,createFire:D1,resizeLevel,airDensity,solve:$s,sectionSmokeStyle,smokeGaugeState,vehicleFires,createVehicleFire,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -102,7 +102,7 @@ test('changing outside temperature does not reset room heat, fire, oxygen or tim
   assert.ok(a.rooms['stair-0'].temperatureC>20);
   balanced(b);
 });
-test('all 24 situations survive projection, view changes, import and deterministic play',()=>{
+test('all 26 situations survive projection, view changes, import and deterministic play',()=>{
   let count=0;
   for(const preset of catalogue)for(const key in preset.situations){
     const s=preset.create(key);
@@ -122,7 +122,7 @@ test('all 24 situations survive projection, view changes, import and determinist
     assert.deepEqual(actual,other.step(6));
     balanced(actual); count++;
   }
-  assert.equal(count,24);
+  assert.equal(count,26);
 });
 test('old JSON keeps its heights and defaults to the old starting temperature',()=>{
   const s=demo('low');
@@ -753,4 +753,82 @@ test('checkpoints share recorded samples but stay independent from later steps',
   assert.equal(JSON.stringify(restored.snapshot()),JSON.stringify(engine.snapshot()));
   assert.equal(JSON.stringify(restored.detectorHistory.sessions),JSON.stringify(engine.detectorHistory.sessions));
   assert.equal(segment.samples.length,count);
+});
+test('a vehicle fire in ample air follows its published peak, time and energy',()=>{
+  for(const [key,data] of Object.entries(vehicleFires)){
+    const s=demo('sealed');
+    const room=s.building.rooms[0];
+    Object.assign(room,{width:100,depth:100,height:10});
+    s.building.rooms=[room];s.building.walls=[];s.building.openings=[];s.fans=[];s.detectors=[];
+    s.environment.extinctionOxygen=0;
+    s.fires=[createVehicleFire(key,{x:room.x+1,y:room.y+1},room.id,room.floor??0)];
+    const engine=new Engine(s);
+    let peak=0,peakAt=0,p;
+    for(let t=20;t<=7200;t+=20){
+      p=engine.step(200);
+      const kw=p.combustion.fires['fire-1'].powerKW;
+      if(kw>peak){peak=kw;peakAt=t;}
+    }
+    // The room still loses a little oxygen, which lowers the effective power by a few per cent.
+    assert.ok(peak>.9*data.powerKW && peak<=data.powerKW,key+' '+peak);
+    assert.ok(Math.abs(peakAt-data.peakSeconds)<=60,key+' '+peakAt);
+    const burnt=p.combustion.consumedOxygenKg*13.1;
+    assert.ok(burnt>.9*data.fuelMJ && burnt<=data.fuelMJ+1e-6,key+' '+burnt);
+    close(p.emittedG,burnt*data.sootGPerMJ,1e-3);
+    close(p.co.emittedG,burnt*data.coGPerMJ,1);
+  }
+});
+test('scenario 07 starts either vehicle on a parking bay at S2, survives import and rejects edited data',()=>{
+  const preset=catalogue.find(item=>item.id==='levels');
+  for(const key of ['conventional','electric']){
+    const s=load(save(preset.create(key)));
+    const [fire]=s.fires;
+    assert.equal(s.fires.length,1);
+    assert.equal(fire.vehicle,key);
+    const room=s.building.rooms.find(item=>item.id===fire.roomId);
+    assert.equal(room.floor,-2);
+    assert.ok(room.bays.some(b=>fire.position.x>b.x&&fire.position.x<b.x+b.width&&fire.position.y>b.y&&fire.position.y<b.y+b.depth));
+    const open=s.building.openings.filter(o=>o.kind==='door'&&o.fraction>0).map(o=>o.id);
+    assert.equal(open.filter(id=>/fire-door/.test(id)).length,4);
+    const engine=new Engine(s);
+    const p=engine.step(6000);
+    assert.equal(p.combustion.fires['fire-1'].phase,'Croissance');
+    balanced(p);
+    fire.powerKW=9000;
+    assert.throws(()=>load(JSON.stringify(s)),/véhicule/);
+  }
+});
+test('the smoke shafts of scenario 07 open at ground level and draw less than at 3 m',()=>{
+  const preset=catalogue.find(item=>item.id==='levels');
+  const run=change=>{
+    const s=load(save(preset.create('electric')));
+    const vents=s.building.openings.filter(o=>o.kind==='roof');
+    assert.deepEqual(Array.from(vents,o=>o.outletHeight),[0,0]);
+    for(const vent of vents){vent.fraction=1;change(vent);}
+    const temperatures=s.building.rooms.map(room=>/park-se|vent/.test(room.id)?60:15);
+    const {flows}=solve(s,temperatures);
+    return flows.find(f=>f.id==='f0-opening-roof-vent-s2').actualNet;
+  };
+  const ground=run(()=>{}), high=run(vent=>{delete vent.outletHeight;});
+  assert.ok(ground>0 && ground<.9*high,ground+' vs '+high);
+});
+test('closing the south fire door of S1 by hand keeps smoke from the ramp in the south-east wing',()=>{
+  const preset=catalogue.find(item=>item.id==='levels');
+  for(const key of ['conventional','electric']){
+    const s=preset.create(key);
+    const wing=s.building.rooms.find(room=>room.id==='f-2-park-ne');
+    Object.assign(s.fires[0],{roomId:wing.id,position:{x:wing.bays[0].x+1,y:wing.bays[0].y+1}});
+    const engine=new Engine(s);
+    engine.step(3000);
+    const closed=structuredClone(s);
+    closed.building.openings.find(o=>o.id==='f-1-opening-fire-door-south').fraction=0;
+    engine.configure(closed);
+    const before=engine.snapshot(), after=engine.step(6000);
+    // The S2 shaft crosses S1 without opening there, so it is left out.
+    const rest=p=>Object.entries(p.rooms).filter(([id])=>/^f-1-/.test(id)&&!/park-se|vent-s/.test(id))
+      .reduce((sum,[,room])=>sum+room.massG,0);
+    assert.ok(after.rooms['f-1-park-se'].massG>10*before.rooms['f-1-park-se'].massG);
+    assert.ok(rest(after)<=rest(before)+1e-9);
+    balanced(after);
+  }
 });
