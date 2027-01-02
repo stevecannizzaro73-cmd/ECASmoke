@@ -4,7 +4,7 @@ Simulateur pédagogique de ventilation pour les sapeurs-pompiers. Les résultats
 
 ## Ouvrir l’application
 
-Ouvre [la version 1.1.0](claude/ECASMOKE-v1.1.0.html) dans un navigateur. Le fichier peut être copié seul sur un autre ordinateur et ouvert hors ligne.
+Ouvre [la version 1.1.2](claude/ECASMOKE-v1.1.2.html) dans un navigateur. Le fichier peut être copié seul sur un autre ordinateur et ouvert hors ligne.
 
 Les versions sont rangées dans deux dossiers :
 
