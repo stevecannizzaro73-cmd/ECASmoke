@@ -15446,8 +15446,9 @@ Error generating stack: ` +
     return { kind: "ramp", x, y, width, depth, rise: 3, path,
       up: ramps.some(port => port.a === room.id), down: ramps.some(port => port.b === room.id) };
   }
-  // North row beside the covered ramp. Cars may park on the slab above the turn.
-  const rampStalls = (ramp, room) => (ramp.up ? [10.5, 13, 15.5] : [0.25, 4.9, 10.6]).map(x => room.x + x);
+  // North row beside the covered ramp. Cars may park on the slab above the turn, and below the light well,
+  // whose sill is 1.6 m high.
+  const rampStalls = (ramp, room) => (ramp.up ? [10.5, 13, 15.5] : [0, 2.5, 5, 10.6]).map(x => room.x + x);
   // Vehicles go up and down the same lane, so each arrow has two heads.
   function drawTurningRamp(context, piece, scale) {
     const { left, right, middle, open, covered } = piece.path, last = left.length - 1;
@@ -18567,8 +18568,7 @@ Error generating stack: ` +
         for (let r of ["north", "south"]) {
           if (r === "north" && ramp?.path.covered) {
             for (const x of rampStalls(ramp, e)) {
-              const stall = { x, y: e.y, width: PARKING_STALL_WIDTH, depth: 5 };
-              if (!l.some(zone => Gi(stall, zone))) n.push({ ...stall, kind: "stall", back: r, label: `P${++h}` });
+              n.push({ x, y: e.y, width: PARKING_STALL_WIDTH, depth: 5, kind: "stall", back: r, label: `P${++h}` });
             }
             continue;
           }
