@@ -105,6 +105,7 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.2.html')).h
     const page=await open({width:1440,height:900});
     const mode=page.getByLabel('Mode de simulation'), height=page.locator('input[aria-label="HSP · RDC"]');
     const state=page.locator('.opening-state').first();
+    const ready=()=>page.locator('.exercise-preparing').waitFor({state:'detached'});
     const settings=async()=>{if(!await height.isVisible())await page.locator('.thermal-card summary').first().click();};
     await settings();
     const before=Number(await height.inputValue()), door=await state.innerText();
@@ -115,8 +116,9 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.2.html')).h
     await mode.selectOption('exercise');
     await settings();
     assert.equal(Number(await height.inputValue()),before+.01,'the exercise takes the height');
+    await ready(); // the height is locked while the first five minutes are computed
     await height.press('ArrowRight');
-    await page.locator('.exercise-preparing').waitFor({state:'detached'});
+    await ready();
     const own=await state.innerText();
     await mode.selectOption('standard');
     await settings();
