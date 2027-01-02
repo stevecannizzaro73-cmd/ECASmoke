@@ -23557,7 +23557,7 @@ Error generating stack: ` +
   const isPermanentlyOpen = (opening) =>
     isRamp(opening) || opening.kind === "lightwell" || opening.kind === "partition" || Boolean(opening.route) || opening.permanentlyOpen === true;
   // Cellar doors are made of spaced wooden slats, like the partitions beside them: closed, they still let air and smoke through.
-  // Doors saved before v1.6.0 carry no porosity and stay solid.
+  // Doors saved before v1.6.1 carry no porosity and stay solid.
   const isSlattedDoor = opening => opening.kind === "door" && opening.porosity > 0;
   // Share of the opening left free: full where the leaf is open, the gaps between the slats elsewhere.
   function openingFreeShare(opening) {
@@ -23968,7 +23968,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.6.0",
+    version: "1.6.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -24776,9 +24776,12 @@ Error generating stack: ` +
   const ferrajoGarageId = planId(-1, "", "opening-parking-ramp");
   const canInstallSmokeStop = (scenario, opening) => opening.kind === "door" &&
     !(scenario.residentialPlan === "ferrajo" && opening.id === ferrajoGarageId);
-  const CELLAR_POROSITY = 0.1;
-  const cellarPartitionNote = "Les cloisons de caves en bois à claire-voie laissent passer la fumée même portes fermées. La section libre est estimée à 10 % sur une hauteur de 2 m.";
-  const cellarDoorNote = "Les portes de cave sont aussi en bois à claire-voie. Fermées, elles laissent passer l’air, la fumée et la chaleur par une section libre estimée à 10 %.";
+  const CELLAR_POROSITY = 0.4;
+  // Exercises saved before the cellar partitions existed were completed with this free share. They keep their results.
+  const FORMER_CELLAR_POROSITY = 0.1;
+  const cellarPartitionNote = "Les cloisons de caves en bois à claire-voie laissent passer la fumée même portes fermées. La section libre est estimée à 40 % sur une hauteur de 2 m.";
+  const formerCellarNote = cellarPartitionNote.replace("40 %", "10 %");
+  const cellarDoorNote = "Les portes de cave sont aussi en bois à claire-voie. Fermées, elles laissent passer l’air, la fumée et la chaleur par une section libre estimée à 40 %.";
 
   function planTransform(reference, level, [x, y]) {
     return [
@@ -24905,7 +24908,16 @@ Error generating stack: ` +
       assumptions.push(cellarDoorNote);
   }
 
-  function addCellarPartitions(scenario) {
+  // Gives the last building on screen the cellars of the current version.
+  function renewCellars(scenario) {
+    for (const opening of scenario.building.openings) if (opening.kind === "partition") opening.porosity = CELLAR_POROSITY;
+    if (Array.isArray(scenario.planSource?.assumptions)) scenario.planSource.assumptions = scenario.planSource.assumptions
+      .filter(note => note !== cellarDoorNote.replace("40 %", "10 %"))
+      .map(note => note === formerCellarNote ? cellarPartitionNote : note);
+    addSlattedCellarDoors(scenario);
+  }
+
+  function addCellarPartitions(scenario, porosity = CELLAR_POROSITY) {
     const { rooms, walls, openings } = scenario.building;
     const cellarRooms = rooms.filter(isCellarSpace);
     for (const wall of walls) {
@@ -24943,7 +24955,7 @@ Error generating stack: ` +
           id: _1(scenario, "cellar-partition"), name: "Cloison de cave en bois à claire-voie",
           kind: "partition", floor, planBuilding: wall.planBuilding, wallId: wall.id,
           center, normal, a: a.id, b: b.id, width, height: Math.min(a.height, b.height, 2),
-          sill: 0, fraction: 1, porosity: CELLAR_POROSITY, leakageArea: 0,
+          sill: 0, fraction: 1, porosity, leakageArea: 0,
         });
       }
     }
@@ -30582,8 +30594,8 @@ Error generating stack: ` +
     ));
     for (const room of rooms)
       if (room.role === "room" && corridorIds.has(room.id)) room.role = "cellar-corridor";
-    addCellarPartitions(scenario);
-    if (Array.isArray(assumptions) && !assumptions.includes(cellarPartitionNote)) assumptions.push(cellarPartitionNote);
+    addCellarPartitions(scenario, FORMER_CELLAR_POROSITY);
+    if (Array.isArray(assumptions) && !assumptions.includes(formerCellarNote)) assumptions.push(formerCellarNote);
   }
   function Fb() {
     try {
@@ -30592,7 +30604,7 @@ Error generating stack: ` +
       if (t) {
         // The last building on screen follows the current cellars. An imported file keeps its own doors.
         const scenario = loadScenarioForLibrary(t);
-        addSlattedCellarDoors(scenario);
+        renewCellars(scenario);
         return scenario;
       }
     } catch {}

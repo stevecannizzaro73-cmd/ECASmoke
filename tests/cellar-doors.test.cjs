@@ -1,4 +1,4 @@
-// Cellar doors are slatted: closed, they still let air, smoke and heat through (v1.6.0).
+// Cellar doors are slatted: closed, they still let air, smoke and heat through (v1.6.1).
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -16,6 +16,7 @@ function burningCellar(solid, open = 0) {
   const room = scenario.building.rooms.find(item => item.id === 'f-1-A-cave04');
   scenario.fires.push(fire(scenario, { x: room.x + room.width / 2, y: room.y + room.depth / 2 }, room.id, -1));
   for (const port of scenario.building.openings) if (slatted(port)) { port.fraction = open; if (solid) delete port.porosity; }
+  if (solid) for (const port of scenario.building.openings) if (port.kind === 'partition') port.porosity = 0.1;
   return scenario;
 }
 
@@ -41,10 +42,11 @@ test('a closed cellar door lets smoke and heat into the corridor, less than an o
   assert.ok(flow.actualAB > 0 && flow.actualBA > 0, 'air goes both ways between the slats');
   assert.equal(closed.rooms['f-1-A-stair'].massG, 0, 'the closed stair door stays tight');
 });
-test('a saved exercise keeps its doors, solid before v1.6.0 and slatted since', () => {
+test('a saved exercise keeps its doors, solid before v1.6.1 and slatted since', () => {
   for (const solid of [true, false]) {
     const scenario = burningCellar(solid), reopened = load(save(scenario));
     assert.equal(reopened.building.openings.filter(slatted).length, solid ? 0 : 14);
+    assert.ok(reopened.building.openings.filter(port => port.kind === 'partition').every(port => port.porosity === (solid ? 0.1 : 0.4)));
     assert.deepEqual(new Engine(reopened).step(30), new Engine(scenario).step(30));
   }
   const wrong = JSON.parse(save(burningCellar(false)));
