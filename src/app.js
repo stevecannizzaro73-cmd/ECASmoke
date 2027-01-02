@@ -14788,7 +14788,7 @@ Error generating stack: ` +
       version: 1,
       name: "Appartement · foyer dans la chambre",
       building: {
-        name: "Appartement de plain-pied",
+        name: "Appartement",
         rooms: [
           {
             id: "living",
@@ -15057,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.5.0",
+    version: "1.5.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16270,10 +16270,10 @@ Error generating stack: ` +
   const numberedScenarioTitle = (number, title) => `${String(number).padStart(2, "0")} · ${title}`;
   const apartmentPreset = withStartingSituations({
     id: "apartment",
-    title: "Appartement — initiation",
+    title: "Appartement",
     create: () => {
       const scenario = Bi();
-      scenario.name = "Appartement · initiation";
+      scenario.name = "Appartement";
       scenario.difficulty = 1;
       scenario.fires[0].powerKW = 500;
       scenario.fires[0].smokeGPS = 0.3;
@@ -21543,6 +21543,7 @@ Error generating stack: ` +
   const legacyExercisePresets = new Map([
     ["Appartement · foyer dans la chambre", "apartment"],
     ["Appartement · initiation", "apartment"],
+    ["Appartement", "apartment"],
     ["Immeuble · cage cloisonnée · sans exutoire", "housing-true-false"],
     ["Immeuble · cage cloisonnée · exutoire toiture", "housing-true-true"],
     ["Immeuble · cage ouverte · sans exutoire", "housing-false-false"],
