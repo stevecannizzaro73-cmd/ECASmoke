@@ -87,7 +87,7 @@ test('the ramp of scenario 03 faces the garage door between the light wells and 
     const scenario = preset.create(situation), ports = scenario.building.openings;
     const garage = ports.find(port => port.id === 'entry--1');
     const wells = ports.filter(port => port.kind === 'lightwell').map(port => port.center.x);
-    for (const [floor, up, down, count] of [[-1, false, true, 8], [-2, true, true, 10], [-3, true, false, 10]]) {
+    for (const [floor, up, down, count] of [[-1, false, true, 10], [-2, true, true, 10], [-3, true, false, 10]]) {
       const room = scenario.building.rooms.find(item => item.id === 'parking-' + floor);
       const pieces = furnish(scenario, room), ramps = pieces.filter(piece => piece.kind === 'ramp');
       assert.equal(ramps.length, 1);

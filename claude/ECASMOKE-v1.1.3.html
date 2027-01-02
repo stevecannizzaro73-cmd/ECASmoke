@@ -24073,9 +24073,9 @@ Error generating stack: ` +
     return { kind: "ramp", x, y, width, depth, rise: 3, path,
       up: ramps.some(port => port.a === room.id), down: ramps.some(port => port.b === room.id) };
   }
-  // North row beside the covered ramp. Cars may park on the slab above the turn, and below the light well,
-  // whose sill is 1.6 m high.
-  const rampStalls = (ramp, room) => (ramp.up ? [10.5, 13, 15.5] : [0, 2.5, 5, 10.6]).map(x => room.x + x);
+  // North row beside the covered ramp. Cars may park on the slab above the turn, below the light wells,
+  // whose sills are 1.6 m high, and beside the door of the blind room.
+  const rampStalls = (ramp, room) => [...ramp.up ? [] : [0, 2.5, 5], 10.5, 13, 15.5].map(x => room.x + x);
   // Vehicles go up and down the same lane, so each arrow has two heads.
   function drawTurningRamp(context, piece, scale) {
     const { left, right, middle, open, covered } = piece.path, last = left.length - 1;
