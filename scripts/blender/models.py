@@ -17,7 +17,7 @@ from mathutils.bvhtree import BVHTree
 ROOT = Path(__file__).resolve().parents[2]
 COLOURS = {  # couleur, rugosité ; reprises telles quelles par la vue 3D
     "fabric": ("#a9b0b5", 1), "cushion": ("#c9805a", 1), "pale": ("#dedad2", 1), "linen": ("#f7f6f3", 1), "duvet": ("#8ea3b4", 1),
-    "oak": ("#c69c6d", .6), "walnut": ("#8a6244", .6), "lacquer": ("#f1f0ec", .45), "stone": ("#5d6166", .35), "black": ("#1d2024", .25),
+    "oak": ("#c69c6d", .6), "walnut": ("#8a6244", .6), "cellar": ("#8a5a36", .7), "lacquer": ("#f1f0ec", .45), "stone": ("#5d6166", .35), "black": ("#1d2024", .25),
     "steel": ("#a9b0b7", .35), "ceramic": ("#ffffff", .18), "leaf": ("#5f8a4e", .8), "leafDark": ("#476f3d", .8), "pot": ("#d9d3c8", .8), "soil": ("#4c3d31", 1),
     "rug": ("#d9d2c5", 1), "rugEdge": ("#b3a995", 1), "shade": ("#fbf3e2", .9), "concrete": ("#c9ccd0", .9), "nosing": ("#8b9197", .8),
     "screen": ("#14171b", .12), "state": ("#da1b28", .5), "glass": ("#a9cfe6", .1),
@@ -248,10 +248,10 @@ def garage(m):
 
 def fence(m):
     """Lame verticale de cave, 2 m de haut, et lisse horizontale de 1 m."""
-    m.box("oak", -.035, -.011, .03, .07, .022, 1.97, .002)
+    m.box("cellar", -.035, -.011, .03, .07, .022, 1.97, .002)
 
 
-def fence_rail(m): m.box("oak", -.5, .011, 0, 1, .03, .07, .002)
+def fence_rail(m): m.box("cellar", -.5, .011, 0, 1, .03, .07, .002)
 
 
 def straight_stairs(m, width=4.0, depth=2.0, rise=1.71, n=9):

@@ -372,6 +372,10 @@ p {
   background: #fae9ea;
   color: #b3262c;
 }
+.opening-state.is-wood {
+  background: #f3ebe4;
+  color: #7a4c2b;
+}
 button.opening-state:hover {
   filter: brightness(0.96);
 }
