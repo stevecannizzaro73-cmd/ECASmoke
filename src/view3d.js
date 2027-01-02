@@ -16,9 +16,6 @@ const M = {
   glass: new T.MeshStandardMaterial({ color: "#a9cfe6", transparent: true, opacity: 0.45, roughness: 0.15, depthWrite: false }),
   pick: new T.MeshBasicMaterial({ visible: false }),
   steel: mat("#8d949c", { metalness: 0.3, roughness: 0.5 }), fan: mat("#216ba5"), red: mat("#da1b28"), yellow: mat("#f2b705"),
-  carPaint: mat("#9aa6b2", { metalness: 0.25, roughness: 0.38, side: T.DoubleSide }), carGlass: mat("#1f262e", { metalness: 0.1, roughness: 0.12, side: T.DoubleSide }),
-  carTrim: mat("#22262b"), carRim: mat("#c3c8ce", { metalness: 0.35, roughness: 0.35 }), carLamp: mat("#f4f7fa", { roughness: 0.15 }), carTail: mat("#b5141f", { roughness: 0.25 }),
-  carSeam: new T.LineBasicMaterial({ color: "#4b545e" }), tyre: mat("#1b1d20"),
   figure: mat("#2c3a4d"), skin: mat("#c9ab90"), sleeve: mat("#e8b23a", { side: T.DoubleSide }),
   flameOut: new T.MeshBasicMaterial({ color: "#f0641e", transparent: true, opacity: 0.8, depthWrite: false }),
   flameIn: new T.MeshBasicMaterial({ color: "#ffd25e", transparent: true, opacity: 0.95, depthWrite: false }),
@@ -86,105 +83,45 @@ const box = (w, h, d, x, y, z, m) => {
   return mesh;
 };
 
-// A five-door car, front towards -z. Two lofted skins (body, cabin) carry the paint, the glass and the
-// seams; lamps, wheels and trim are added on top. Built once for each type, then cloned.
+// The car made with Blender (src/car3d.js), front towards -z: one mesh for each material, with its contact
+// shadow in the vertex colours. Built once for each type, then cloned.
 const carModels = {};
+let carBytes = null, carMaterials = null;
 function car(vehicle) {
-  return (carModels[vehicle] ??= buildCar(vehicle === "electric")).clone();
+  carBytes ??= Uint8Array.from(atob(ECASmokeCar.data), c => c.charCodeAt(0)).buffer;
+  carMaterials ??= buildCarMaterials();
+  return (carModels[vehicle] ??= buildCar(vehicle)).clone();
 }
-function buildCar(electric) {
-  const g = new T.Group();
-  const curve = points => z => { // smooth between the given stations
-    let i = 0; while (i < points.length - 2 && z > points[i + 1][0]) i++;
-    const [a, b] = [points[i], points[i + 1]], t = clamp((z - a[0]) / (b[0] - a[0]), 0, 1);
-    return a[1] + (b[1] - a[1]) * t * t * (3 - 2 * t);
-  };
-  const line = points => z => {
-    let i = 0; while (i < points.length - 2 && z > points[i + 1][0]) i++;
-    const [a, b] = [points[i], points[i + 1]];
-    return a[1] + (b[1] - a[1]) * clamp((z - a[0]) / (b[0] - a[0]), 0, 1);
-  };
-  // rows[i][j] are points of the skin. Shared normals keep the surface smooth across materials.
-  const skin = (rows, materialOf) => {
-    const n = rows[0].length, out = rows.flat(2), faces = new Map();
-    for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < n - 1; j++) {
-      const m = materialOf(i, j), a = i * n + j, list = faces.get(m) ?? faces.set(m, []).get(m);
-      list.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
-    }
-    const whole = new T.BufferGeometry(); whole.setAttribute("position", new T.Float32BufferAttribute(out, 3));
-    whole.setIndex([...faces.values()].flat()); whole.computeVertexNormals();
-    for (const [material, index] of faces) {
-      const part = new T.BufferGeometry(); part.setAttribute("position", whole.attributes.position); part.setAttribute("normal", whole.attributes.normal); part.setIndex(index);
-      const mesh = new T.Mesh(part, material); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
-    }
-  };
-  const mirrored = half => [...half.map(([x, y, z]) => [x, y, z]), ...half.slice(0, -1).reverse().map(([x, y, z]) => [-x, y, z])];
-  const stations = (from, to, step, extra) => [...new Set([...Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => +(from + i * step).toFixed(3)), ...extra])].sort((a, b) => a - b);
-
-  const axles = [-1.34, 1.3], arch = 0.385, radius = 0.325;
-  const half = curve([[-2.15, 0.66], [-1.95, 0.81], [-1.55, 0.885], [-0.6, 0.9], [1.3, 0.9], [1.85, 0.85], [2.15, 0.72]]);
-  const top = curve([[-2.15, 0.66], [-2.0, 0.755], [-1.5, 0.86], [-0.9, 0.94], [0.6, 0.95], [1.7, 0.98], [2.05, 0.97], [2.15, 0.88]]);
-  const floor = line([[-2.15, 0.27], [-1.8, 0.2], [1.8, 0.2], [2.15, 0.3]]);
-  const sill = z => axles.reduce((low, axle) => Math.abs(z - axle) < arch ? Math.max(low, 0.32 + Math.sqrt(arch ** 2 - (z - axle) ** 2)) : low, floor(z));
-  const section = z => {
-    const w = half(z), h = top(z), b = sill(z), y = t => b + (h - b) * t;
-    return [[w * 0.95, b, z], [w * 0.985, y(0.16), z], [w, y(0.42), z], [w * 0.985, y(0.66), z], [w * 0.955, y(0.84), z], [w * 0.9, y(0.95), z], [w * 0.8, h, z], [w * 0.45, h + 0.022, z], [0, h + 0.03, z]];
-  };
-  const zs = stations(-2.15, 2.15, 0.05, axles.flatMap(a => [a - arch, a - arch + 0.006, a - arch + 0.025, a + arch - 0.025, a + arch - 0.006, a + arch]));
-  const nose = (z, out) => mirrored(section(z).map(([x, y]) => [x * 0.5, 0.25 * 0.5 + y * 0.75 - 0.01, out]));
-  skin([nose(-2.15, -2.2), ...zs.map(z => mirrored(section(z))), nose(2.15, 2.19)], () => M.carPaint);
-  for (const [z, out] of [[-2.15, -2.2], [2.15, 2.19]]) { // closes both bumpers
-    const rim = nose(z, out), mid = rim.map(([, y, d]) => [0, y, d]);
-    skin(z < 0 ? [mid, rim] : [rim, mid], () => M.carPaint);
-  }
-
-  const roof = curve([[-0.98, 0.93], [-0.62, 1.16], [-0.16, 1.4], [0.45, 1.475], [1.2, 1.425], [1.5, 1.33], [1.98, 0.97]]);
-  const cabin = z => {
-    const h = roof(z), b = 0.9, y = t => b + (h - b) * t, w = v => 0.815 - Math.max(0, v - 0.92) * 0.42 - 0.1 * clamp((z - 1.1) / 0.9, 0, 1) ** 2;
-    const lip = h - Math.min(0.05, (h - b) * 0.3), side = t => [w(b + (lip - b) * t), b + (lip - b) * t, z];
-    return [side(0), side(0.12), side(0.55), side(1), [w(h) - 0.035, h - 0.012, z], [w(h) - 0.09, h, z], [w(h) * 0.45, h + 0.018, z], [0, h + 0.024, z]];
-  };
-  const posts = [-0.72, 0.36, 0.43, 1.18, 1.25, 1.62, -0.9, -0.2, 1.42, 1.84];
-  const cs = stations(-0.98, 1.98, 0.06, posts).filter(z => z <= 1.98);
-  const between = (z, a, b) => z > a && z < b;
-  skin(cs.map(z => mirrored(cabin(z))), (i, j) => {
-    const z = (cs[i] + cs[i + 1]) / 2, k = Math.min(j, 13 - j);
-    if (k === 1 || k === 2) return between(z, -0.72, 0.36) || between(z, 0.43, 1.18) || between(z, 1.25, 1.62) ? M.carGlass : between(z, 0.3, 1.3) ? M.carTrim : M.carPaint;
-    if (k >= 5) return between(z, -0.9, -0.2) || between(z, 1.42, 1.84) ? M.carGlass : M.carPaint;
-    return k === 0 && between(z, -0.72, 1.62) ? M.carTrim : M.carPaint;
-  });
-
-  // Seams of the doors, the bonnet and the tailgate, drawn just above the skin.
-  const onSide = (z, t) => { const rows = section(z), y = sill(z) + (top(z) - sill(z)) * t; let i = 0; while (i < 5 && y > rows[i + 1][1]) i++;
-    const [a, b] = [rows[i], rows[i + 1]]; return [a[0] + (b[0] - a[0]) * clamp((y - a[1]) / (b[1] - a[1]), 0, 1) + 0.004, y, z]; };
-  const seam = points => { for (const s of [-1, 1]) g.add(new T.Line(new T.BufferGeometry().setFromPoints(points.map(([x, y, z]) => new T.Vector3(s * x, y, z))), M.carSeam)); };
-  const steps = [0.06, 0.2, 0.35, 0.5, 0.65, 0.8, 0.94];
-  seam(steps.map(t => onSide(-0.82, t))); seam(steps.map(t => onSide(0.4, t))); seam([0.5, 0.65, 0.8, 0.94].map(t => onSide(1.28, t)));
-  seam(Array.from({ length: 15 }, (_, i) => onSide(-0.82 + i * 0.12, 0.06)));
-  seam(Array.from({ length: 9 }, (_, i) => { const z = -2.02 + i * 0.13; return [half(z) * 0.8, top(z) + 0.006, z]; }));
-
-  const add = (w, h, d, x, y, z, m, turn = 0) => { const b = box(w, h, d, x, y, z, m); b.rotation.y = turn; b.castShadow = false; g.add(b); return b; };
-  for (const s of [-1, 1]) {
-    const lamp = new T.Mesh(new T.SphereGeometry(1, 20, 12), M.carLamp); lamp.scale.set(0.2, 0.062, 0.1); lamp.position.set(s * 0.58, 0.665, -2.1); lamp.rotation.y = s * -0.35; g.add(lamp);
-    const tail = new T.Mesh(new T.SphereGeometry(1, 20, 12), M.carTail); tail.scale.set(0.17, 0.085, 0.08); tail.position.set(s * 0.62, 0.8, 2.12); tail.rotation.y = s * 0.35; g.add(tail);
-    const mirror = new T.Mesh(new T.SphereGeometry(1, 16, 12), M.carPaint); mirror.scale.set(0.1, 0.07, 0.075); mirror.position.set(s * 0.95, 1.0, -0.62); mirror.castShadow = true; g.add(mirror);
-    add(0.1, 0.025, 0.04, s * 0.87, 0.965, -0.62, M.carTrim);
-    for (const z of [0.2, 1.08]) add(0.02, 0.025, 0.16, s * (onSide(z, 0.74)[0] + 0.006), onSide(z, 0.74)[1], z, M.carTrim);
-    add(0.04, 0.07, 1.75, s * 0.85, 0.215, -0.02, M.carTrim);
-    for (const z of axles) {
-      const wheel = new T.Group(); wheel.position.set(s * 0.775, radius, z); g.add(wheel);
-      const round = (r, w, x, m, sides = 32) => { const c = new T.Mesh(new T.CylinderGeometry(r, r, w, sides), m); c.rotation.z = Math.PI / 2; c.position.x = s * x; wheel.add(c); return c; };
-      round(radius, 0.19, 0, M.tyre).castShadow = true; round(0.235, 0.012, 0.093, M.carRim); round(0.205, 0.008, 0.099, M.tyre);
-      for (let i = 0; i < 5; i++) { const spoke = new T.Group(); spoke.rotation.x = i * Math.PI * 2 / 5; spoke.add(box(0.016, 0.2, 0.05, s * 0.1, 0.105, 0, M.carRim)); wheel.add(spoke); }
-      round(0.045, 0.024, 0.1, M.carRim, 16);
-    }
-  }
-  add(1.4, 0.42, 3.7, 0, 0.46, 0, M.carTrim); // dark underbody seen through the wheel arches
-  add(0.78, 0.085, 0.03, 0, 0.36, -2.19, M.carTrim);
-  if (!electric) { add(0.62, 0.1, 0.03, 0, 0.55, -2.195, M.carTrim); add(0.09, 0.045, 0.06, 0.5, 0.27, 2.17, M.carRim); }
-  add(0.52, 0.11, 0.015, 0, electric ? 0.49 : 0.455, -2.21, M.white); add(0.52, 0.11, 0.015, 0, 0.6, 2.2, M.white);
-  add(0.9, 0.09, 0.03, 0, 0.36, 2.18, M.carTrim);
+function buildCar(vehicle) {
+  const g = new T.Group(), { models, wheels } = ECASmokeCar;
+  const wheel = new T.Group(); for (const part of models.wheel) wheel.add(carPart(part));
+  for (const [x, y, z] of wheels) { const placed = wheel.clone(); placed.position.set(x, y, z); placed.rotation.y = x < 0 ? Math.PI : 0; g.add(placed); }
+  for (const part of [...models.common, ...models[vehicle]]) g.add(carPart(part));
   return g;
+}
+function carPart([name, at, n, t]) {
+  const position = Float32Array.from(new Int16Array(carBytes, at, n * 3), v => v / 10000), index = Array.from(new Uint16Array(carBytes, at + n * 6, t));
+  const normal = Float32Array.from(new Int8Array(carBytes, at + n * 6 + t * 2, n * 3), v => v / 127), shade = new Uint8Array(carBytes, at + n * 9 + t * 2, n), color = new Float32Array(n * 3);
+  shade.forEach((v, i) => color.fill(0.25 + 0.75 * v / 255, i * 3, i * 3 + 3));
+  const shape = new T.BufferGeometry(); shape.setIndex(index);
+  for (const [key, values] of [["position", position], ["normal", normal], ["color", color]]) shape.setAttribute(key, new T.Float32BufferAttribute(values, 3));
+  const mesh = new T.Mesh(shape, carMaterials[name]); mesh.castShadow = ["paint", "tyre", "trim"].includes(name); mesh.receiveShadow = true;
+  return mesh;
+}
+function buildCarMaterials() {
+  // A garage for the reflections: bright strips on the ceiling, pale walls, darker floor.
+  const c = document.createElement("canvas"); c.width = 512; c.height = 256;
+  const g = c.getContext("2d"), sky = g.createLinearGradient(0, 0, 0, 256);
+  for (const [at, colour] of [[0, "#dfe5ea"], [0.3, "#c3ccd4"], [0.49, "#8d979f"], [0.51, "#5d6369"], [1, "#3a3e43"]]) sky.addColorStop(at, colour);
+  g.fillStyle = sky; g.fillRect(0, 0, 512, 256); g.fillStyle = "#ffffff";
+  for (let x = 20; x < 512; x += 128) g.fillRect(x, 44, 74, 20);
+  const reflection = new T.CanvasTexture(c); reflection.mapping = 303; // equirectangular reflection
+  reflection.colorSpace = T.SRGBColorSpace;
+  const made = (color, roughness, metalness, envMapIntensity, extra) => mat(color, { roughness, metalness, envMap: reflection, envMapIntensity, vertexColors: true, ...extra });
+  return { paint: made("#8796a5", 0.24, 0.55, 1.1), glass: made("#12171c", 0.04, 0.3, 1.1), trim: made("#1b1d20", 0.6, 0, 0.5), gap: made("#22272c", 0.9, 0, 0.1),
+    chrome: made("#d8dde1", 0.15, 0.9, 1.2), lens: made("#20262c", 0.08, 0.3, 1.2), light: made("#ffffff", 0.2, 0, 1, { emissive: "#dfe9f2", emissiveIntensity: 0.55 }),
+    lamp: made("#c0121e", 0.15, 0, 1, { emissive: "#7a0810", emissiveIntensity: 0.5 }), plate: made("#f4f5f4", 0.5, 0, 0.5),
+    tyre: made("#1a1b1d", 0.85, 0, 0.3), rim: made("#b9bfc5", 0.25, 0.75, 1.1), disc: made("#6c7278", 0.4, 0.7, 0.8) };
 }
 
 // Models made with Blender (src/models3d.js): furniture, openings and stairs, fitted to the sizes of the plan.
@@ -1097,7 +1034,7 @@ function create(host, api, on) {
     for (const { fire, flame, light, plume, top, height } of flames) {
       const reading = state.combustion?.fires[fire.id], power = reading?.powerKW ?? 0;
       const lit = power > 0 && !reading.embers || (fire.rama && api.ramaFlame(fire, state));
-      flame.visible = lit;
+      flame.visible = Boolean(lit);
       // Heskestad flame height for a 0.6 m source, capped under the ceiling.
       const h = clamp(0.235 * Math.max(power, 40) ** 0.4 - 0.6, 0.45, height - top);
       flame.children.forEach((c, i) => { const f = 0.8 + 0.2 * Math.sin(state.time * (7 + i) + i * 2); c.scale.set(0.9 + h * 0.35, h * f * (i > 2 ? 0.55 : i ? 0.72 : 1), 0.9 + h * 0.35); });

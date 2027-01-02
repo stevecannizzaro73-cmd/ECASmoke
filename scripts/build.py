@@ -24,6 +24,7 @@ def build():
         (b"<!-- ECASMOKE_STYLES -->", b"style", (SOURCE / "styles.css").read_bytes()),
         (b"<!-- ECASMOKE_RESIDENTIAL_PLANS -->", b"script", (SOURCE / "residential-plans.js").read_bytes()),
         (b"<!-- ECASMOKE_THREE -->", b"script", (SOURCE / "vendor" / "three.js").read_bytes()),
+        (b"<!-- ECASMOKE_CAR3D -->", b"script", (SOURCE / "car3d.js").read_bytes()),
         (b"<!-- ECASMOKE_MODELS3D -->", b"script", (SOURCE / "models3d.js").read_bytes()),
         (b"<!-- ECASMOKE_VIEW3D -->", b"script", (SOURCE / "view3d.js").read_bytes()),
         (b"<!-- ECASMOKE_SCRIPT -->", b"script", app),

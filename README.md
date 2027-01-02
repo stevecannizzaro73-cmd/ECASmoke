@@ -36,7 +36,7 @@ Essai sur le scénario 02 : en 3D, le mobilier, les portes, les fenêtres, l’e
 
 ## v1.3.0
 
-Dans les parkings, un foyer placé est une voiture en feu, conventionnelle ou électrique au choix dans l’inspecteur. Elle est dessinée autour du symbole sur le plan et modélisée en 3D.
+Dans les parkings, un foyer placé est une voiture en feu, conventionnelle ou électrique au choix dans l’inspecteur. Elle est dessinée autour du symbole sur le plan. Depuis la v1.3.1, son modèle 3D est fait avec Blender.
 
 ## v1.2.0
 
