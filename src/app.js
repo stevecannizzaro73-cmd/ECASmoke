@@ -15057,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.1.4",
+    version: "1.2.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16286,7 +16286,34 @@ Error generating stack: ` +
   const propaneCoReference = "https://github.com/firemodels/fds/blob/master/Manuals/FDS_User_Guide/FDS_User_Guide.tex#L4839-L4845";
   // Convert the FDS example's 0.02 kg CO/kg fuel and 46,460 kJ/kg to g CO/kJ.
   const propaneCoGPerKJ = 1000 * 0.02 / 46460;
-  function createPropaneCoSource(fire) {
+  // Upholstered furniture, the standard fire of every room except parkings and the RAMA.
+  // Soot: 0.07 kg/kg, the value BRANZ SR185 recommends for upholstered furniture (measured
+  // mean 0.027 to 0.040). CO: 0.04 kg/kg, same report. Both over its 20 MJ/kg.
+  // Extinction: sofas went out at 18 to 19 % O₂ measured at the base of the fire, and kitchen
+  // cabinets at 16 % (NCJRS 230164). The engine only knows the room average, hence 16 %.
+  const upholstery = { name:"Mobilier rembourré", heatMJPerKg:20, sootGPerMJ:3.5, coGPerMJ:2, extinctionOxygen:16 };
+  const usesUpholstery = fire => fire.fuel === "upholstery" && fire.rama === undefined && fire.vehicle === undefined;
+  const upholsterySmokeGPS = powerKW => upholstery.sootGPerMJ * powerKW / 1000;
+  function furnishFire(fire) {
+    fire.fuel = "upholstery";
+    fire.smokeGPS = upholsterySmokeGPS(fire.powerKW);
+    return fire;
+  }
+  // Older exercises carry no fuel and keep their former yields and limit.
+  function furnishFires(scenario) {
+    for (const fire of scenario.fires) {
+      const room = scenario.building.rooms.find(item => item.id === fire.roomId);
+      if (!fire.rama && !fire.vehicle && room?.role !== "parking") furnishFire(fire);
+    }
+    return scenario;
+  }
+  const nominalCoGPerKJ = fire => usesUpholstery(fire) ? upholstery.coGPerMJ / 1000 : propaneCoGPerKJ;
+  function createCoSource(fire) {
+    if (usesUpholstery(fire)) return {
+      fireId: fire.id,
+      emissionGPerS: fire.powerKW * nominalCoGPerKJ(fire),
+      reference: `BRANZ SR185, mobilier rembourré. Rendement de 0,04 kg/kg et chaleur de combustion de 20 MJ/kg. Débit de CO fixe calculé pour une puissance de référence de ${fire.powerKW} kW.`,
+    };
     return {
       fireId: fire.id,
       emissionGPerS: fire.powerKW * propaneCoGPerKJ,
@@ -16335,7 +16362,7 @@ Error generating stack: ` +
       create: situation => createResidentialScenario(id, situation),
     })),
     ramaPreset,
-  ].map(preset => {
+  ].map(preset => ({...preset, create: key => furnishFires(preset.create(key))})).map(preset => {
     if (hiddenPresets.has(preset.id)) return {...preset, number:null, title:"Archive · "+preset.title};
     const number = preset.id === ramaPreset.id ? 10 : ++standardNumber;
     return {...preset, number, title:numberedScenarioTitle(number,preset.title)};
@@ -17034,6 +17061,8 @@ Error generating stack: ` +
     AMBIENT_OXYGEN_KG_M3 * 1000 / OXYGEN_MOLAR_MASS_G_PER_MOL / AMBIENT_OXYGEN_MOLE_FRACTION;
   const HEAT_KJ_PER_KG_OXYGEN = 13100;
   const DEFAULT_FUEL_MJ = 600;
+  // Covers upholstered furniture at the highest manual power, 3 000 kW.
+  const MAX_SMOKE_GPS = 12;
   const MAX_FUEL_MJ = 100000;
   const SIMULATION_STEP_SECONDS = 0.1;
   const UPPER_LAYER_FRACTION = 0.3;
@@ -17057,7 +17086,11 @@ Error generating stack: ` +
   const DEFAULT_EXTINCTION_OXYGEN = 12;
   const FLAME_RECOVERY_OXYGEN = 2;
   const EMBER_POWER_FRACTION = 0.02;
-  const extinctionOxygen = environment => environment.extinctionOxygen ?? DEFAULT_EXTINCTION_OXYGEN;
+  // A limit set by the user applies to every fire. Otherwise it depends on the fuel.
+  const extinctionOxygen = (environment, fire) => environment.extinctionOxygen ??
+    (fire && usesUpholstery(fire) ? upholstery.extinctionOxygen : DEFAULT_EXTINCTION_OXYGEN);
+  const extinctionLimits = scenario => [...new Set((scenario.fires.length ? scenario.fires : [undefined])
+    .map(fire => extinctionOxygen(scenario.environment, fire)))].sort((a, b) => b - a);
   function oxygenResponse(oxygenPercent, oxygenRatio, limit) {
     const flame = Li((oxygenPercent - limit) / FLAME_RECOVERY_OXYGEN, 0, 1);
     const embers = limit > 0 ? EMBER_POWER_FRACTION * oxygenRatio : 0;
@@ -17181,7 +17214,7 @@ Error generating stack: ` +
   }
 
   function burnFires(
-    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, sourceRates, emitProducts, extinctionLimit,
+    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, sourceRates, emitProducts, environment,
   ) {
     // Allocate the same fraction of the remaining oxygen to each competing fire.
     const oxygenRatios = state.oxygen.map((mass, index) =>
@@ -17207,7 +17240,7 @@ Error generating stack: ` +
       }
       const oxygenRatio = oxygenRatios[room];
       const oxygenPercent = oxygenVolumePercent(state.oxygen[room], volumes[room]);
-      const { factor: oxygenFactor, embers } = oxygenResponse(oxygenPercent, oxygenRatio, extinctionLimit);
+      const { factor: oxygenFactor, embers } = oxygenResponse(oxygenPercent, oxygenRatio, extinctionOxygen(environment, fire));
       const requestedEnergy = Math.min(
         remainingEnergy,
         fire.powerKW * activeSeconds * factor * oxygenFactor,
@@ -17238,7 +17271,8 @@ Error generating stack: ` +
         const burningSeconds = energy / fire.powerKW;
         smokeMass = fire.smokeGPS * burningSeconds * (2 - oxygenRatio);
         coMass = (sourceRates.get(fire.id) ??
-          fire.powerKW * propaneCoGPerKJ * coYieldFactor(oxygenPercent, PROPANE_CO_G_PER_KG)) * burningSeconds;
+          fire.powerKW * nominalCoGPerKJ(fire) * coYieldFactor(oxygenPercent, usesUpholstery(fire)
+            ? upholstery.coGPerMJ * upholstery.heatMJPerKg : PROPANE_CO_G_PER_KG)) * burningSeconds;
       }
       emitted += smokeMass;
       state.fuelUsedKJ.set(fire.id, usedEnergy + energy);
@@ -17523,7 +17557,7 @@ Error generating stack: ` +
           });
           this.emitted += burnFires(
             combustion, e.fires, o, l, this.time + m * s, s, g, S, upperHeatChanges, sourceRates, emitProducts,
-            extinctionOxygen(e.environment),
+            e.environment,
           );
           const heatLoss = Math.exp(-s / 180);
           const layerMixing = Math.exp(-s / LAYER_MIXING_SECONDS);
@@ -17974,7 +18008,8 @@ Error generating stack: ` +
         s.vehicle !== void 0 && (typeof s.vehicle !== "string" || !hasOwnKey(vehicleFires, s.vehicle) ||
           ["powerKW", "fuelMJ"].some(key => s[key] !== vehicleFires[s.vehicle][key])) && n("type de véhicule"),
         i(s.powerKW, 0, s.vehicle ? 1e4 : 3e3, "puissance du feu"),
-        i(s.smokeGPS, 0, s.vehicle ? 20 : 10, "débit de fumée"),
+        s.fuel !== void 0 && s.fuel !== "upholstery" && n("type de combustible"),
+        i(s.smokeGPS, 0, s.vehicle ? 20 : MAX_SMOKE_GPS, "débit de fumée"),
         s.fuelMJ !== void 0 && i(s.fuelMJ, 0, MAX_FUEL_MJ, "réserve de combustible"),
         i(s.delay, 0, 3600, "délai du foyer"),
         typeof s.active != "boolean" && n("état du foyer"));
@@ -19741,6 +19776,7 @@ Error generating stack: ` +
             if (_.fires.length >= 20) return;
             X=D1(_, U, q.id, t.floor);
             if(_.thermalStudy==="rama")X.rama=defaultRamaFire();
+            else if(q.role!=="parking")furnishFire(X);
             _.fires.push(X);
           }
           ((X.position = U),
@@ -21890,6 +21926,18 @@ Error generating stack: ` +
         "Moyennes d’essais publiés sur des voitures. Un véhicule réel peut s’en écarter nettement."));
   }
 
+  function UpholsteryFireData({fire,environment}) {
+    return el("section",{className:"parameter-group"},
+      el("h3",null,"MOBILIER REMBOURRÉ"),
+      el("div",{className:"room-data"},...[
+        ["Suie",yt(upholstery.sootGPerMJ,1)+" g/MJ"],
+        ["CO à l’air libre",yt(upholstery.coGPerMJ,1)+" g/MJ"],
+        ["Extinction sous",yt(extinctionOxygen(environment,fire),1)+" % d’O₂"],
+      ].map(([label,value])=>el("div",{key:label},el("span",null,label),el("b",null,value)))),
+      el("p",{className:"inspector-hint"},
+        "Valeurs publiées pour des canapés et des fauteuils. Un meuble réel peut s’en écarter nettement."));
+  }
+
   function RamaFuelSettings({fire,edit,reading}) {
     const wood=usesPallets(fire);
     const count=fire.rama.pallets ?? defaultRamaFire().pallets;
@@ -23170,7 +23218,8 @@ Error generating stack: ` +
         scenario.thermalStudy!=="rama" && el(HeightSlider,{key:"height-"+floor,name:"HSP · "+Xt(floor),value:height,min:range.min,max:range.max,
           late:Boolean(scenario.exerciseStart),apply:resize,disabled:!resizable||range.min>=range.max}),
         slider("Coefficient Cd",env.discharge,.1,1,.01,"",discharge=>edit({discharge})),
-        slider("Extinction sous O₂",extinctionOxygen(env),0,18,.5," %",limit=>edit({extinctionOxygen:limit})),
+        slider("Extinction sous O₂",extinctionLimits(scenario)[0],0,18,.5," %",limit=>edit({extinctionOxygen:limit})),
+        env.extinctionOxygen===undefined && el("small",null,"Réglage automatique : 16 % pour le mobilier rembourré, 12 % pour les autres foyers."),
         el("small",null,"Sous cette limite, il ne reste que des braises. À 0 %, l’extinction est désactivée."),
         started && el("small",null,scenario.thermalStudy==="rama"?"Réinitialiser pour appliquer l’intérieur initial.":resizable?"Réinitialiser pour appliquer l’intérieur initial. Changer la hauteur recalcule les cinq premières minutes.":"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
         el("label",null,"Démonstrations",el("select",{"aria-label":"Démonstrations",value:"",
@@ -23440,7 +23489,7 @@ Error generating stack: ` +
             rooms.find(item => item.id === fire.roomId)?.name + " · " + yt(fire.powerKW) + " kW nominaux · " + (fire.active ? "activé" : "arrêté"))),
           ...scenario.fans.map((fan, index) => el("li", { key: fan.id }, "Ventilateur " + (index + 1) + " · " +
             (Dl.find(model => model.id === fan.model)?.name ?? "Personnalisé") + " · " + (fan.active ? "en marche à " + yt(fan.speed * 100) + " %" : "à l’arrêt"))),
-          el("li", null, "Vent " + yt(env.windMPS, 1) + " m/s · extérieur " + yt(env.temperatureC, 1) + " °C · extinction sous " + yt(extinctionOxygen(env), 1) + " % d’O₂")),
+          el("li", null, "Vent " + yt(env.windMPS, 1) + " m/s · extérieur " + yt(env.temperatureC, 1) + " °C · extinction sous " + extinctionLimits(scenario).map(limit => yt(limit, 1)).join(" et ") + " % d’O₂")),
         el("h2", null, "Actions"),
         history.actions.length ? el("table", null,
           el("thead", null, el("tr", null, el("th", null, "Temps"), el("th", null, "Action"))),
@@ -25213,6 +25262,7 @@ Error generating stack: ` +
                             edit:changes=>ht(scenario=>
                             Object.assign(scenario.fires.find(f=>f.id===Qt.id).rama,changes))}),
                           Qt.vehicle && el(VehicleFireData,{fire:Qt,reading:fireReading}),
+                          usesUpholstery(Qt) && el(UpholsteryFireData,{fire:Qt,environment:t.environment}),
                           (0, d.jsxs)("div", {
                             className: "parameter-group",
                             children: [
@@ -25228,16 +25278,17 @@ Error generating stack: ` +
                                 unit: "kW",
                                 onChange: (y) =>
                                   ht((M) => {
-                                    M.fires.find(
-                                      (H) => H.id === Qt.id,
-                                    ).powerKW = y;
+                                    const fire = M.fires.find((H) => H.id === Qt.id);
+                                    fire.powerKW = y;
+                                    // The soot yield of furniture is per MJ: smoke follows the power.
+                                    if (usesUpholstery(fire)) fire.smokeGPS = upholsterySmokeGPS(y);
                                   }),
                               }),
                               !usesPallets(Qt) && !Qt.vehicle && (0, d.jsx)(ll, {
                                 label: "Fumée nominale",
                                 value: Qt.smokeGPS,
                                 min: 0,
-                                max: 10,
+                                max: MAX_SMOKE_GPS,
                                 step: 0.05,
                                 unit: "g/s",
                                 onChange: (y) =>
@@ -25281,7 +25332,7 @@ Error generating stack: ` +
                                 title: fireCoSource?.reference,
                                 children: fireCoSource
                                   ? `Débit fixe du profil · ${yt(fireCoSource.emissionGPerS, 4)} g/s`
-                                  : `Profil d’exercice automatique · ${yt(Qt.powerKW * propaneCoGPerKJ, 4)} g/s à la puissance réglée et à l’air libre (exemple propane du guide NIST FDS). Le rendement augmente quand l’oxygène baisse.`,
+                                  : `Profil d’exercice automatique · ${yt(Qt.powerKW * nominalCoGPerKJ(Qt), 4)} g/s à la puissance réglée et à l’air libre (${usesUpholstery(Qt) ? "mobilier rembourré" : "exemple propane du guide NIST FDS"}). Le rendement augmente quand l’oxygène baisse.`,
                               }),
                               (0, d.jsx)("button", {
                                 className: "button",
@@ -25292,7 +25343,7 @@ Error generating stack: ` +
                                     scenario.coModel.sources = scenario.coModel.sources.filter(source => source.fireId !== Qt.id);
                                     if (!scenario.coModel.sources.length) delete scenario.coModel;
                                   } else {
-                                    (scenario.coModel ??= { sources: [] }).sources.push(createPropaneCoSource(Qt));
+                                    (scenario.coModel ??= { sources: [] }).sources.push(createCoSource(Qt));
                                   }
                                 }),
                               }),
@@ -26065,7 +26116,7 @@ Error generating stack: ` +
                                     children: "Limites à retenir",
                                   }),
                                   (0, d.jsx)("p", {
-                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. Sous 12 % vol. d’oxygène, réglables dans Conditions thermiques, les flammes s’arrêtent et des braises subsistent à 2 % de la puissance au plus. Entre 18 et 12 % vol., le rendement en CO passe progressivement de sa valeur à l’air libre à 0,24 g par gramme de combustible, moyenne d’essais après embrasement généralisé. Un débit de CO fixé à la main ne suit pas cette loi. La visibilité est estimée pour un repère réfléchissant à partir des suies. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
+                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. Sous 16 % vol. d’oxygène pour le mobilier rembourré et 12 % pour les autres foyers, réglables dans Conditions thermiques, les flammes s’arrêtent et des braises subsistent à 2 % de la puissance au plus. Entre 18 et 12 % vol., le rendement en CO passe progressivement de sa valeur à l’air libre à 0,24 g par gramme de combustible, moyenne d’essais après embrasement généralisé. Le foyer standard représente du mobilier rembourré : 3,5 g de suie et 2 g de CO par MJ à l’air libre, valeurs publiées sans étalonnage. Dans un parking, un foyer ajouté garde l’ancien profil. Un débit de CO fixé à la main ne suit pas cette loi. La visibilité est estimée pour un repère réfléchissant à partir des suies. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
                                   }),
                                   expertMode && (0, d.jsx)("p", {
                                     children: "Pour les nouveaux foyers RAMA sur palettes, la puissance de référence passe de 0 à 1 % en 10 s puis suit une croissance quadratique jusqu’à 100 s. Elle décroît en fin de réserve. L’oxygène peut limiter la puissance à chaque phase. Le profil Palette EURO extrapole les essais NIST/NRC sur des palettes de pin de 16 kg à des palettes de 25 kg. Il retient 5,9 % de résidus et, par kg consommé, 17,2 MJ, 3,3 g de suies et 31 g de CO. Le rendement en suies reste fixe. Celui du CO augmente quand l’oxygène baisse. Les valeurs ne sont pas calibrées au RAMA.",

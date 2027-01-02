@@ -893,3 +893,41 @@ test('scenario 06 leaves out four stalls per basement and hides marks that do no
     assert.equal(matchingPlanMarks(old,floor),undefined);
   }
 });
+
+test('the standard fire is upholstered furniture outside parkings and the RAMA',()=>{
+  let furnished=0;
+  for(const preset of catalogue)for(const key in preset.situations){
+    const s=load(save(preset.create(key)));
+    for(const fire of s.fires){
+      const room=s.building.rooms.find(r=>r.id===fire.roomId);
+      const expected=!fire.rama && !fire.vehicle && room.role!=='parking';
+      assert.equal(fire.fuel,expected?'upholstery':undefined,preset.id+' '+key);
+      if(expected){ close(fire.smokeGPS,3.5*fire.powerKW/1000); furnished++; }
+    }
+  }
+  assert.ok(furnished>=5);
+});
+test('furniture sets soot, CO and extinction, and older fires keep the former law',()=>{
+  const s=load(save(catalogue.find(p=>p.id==='apartment').create('apartment-fire')));
+  const [fire]=s.fires, old=structuredClone(s);
+  delete old.fires[0].fuel; old.fires[0].smokeGPS=.3;
+  const first=new Engine(s).step(1).combustion.fires[fire.id];
+  close(first.smokeGPS,3.5*first.powerKW/1000,1e-3);
+  const co=new Engine(s).step(1).co.emittedG, oldCo=new Engine(load(save(old))).step(1).co.emittedG;
+  close(co/oldCo,2/(1000*20/46460),1e-6);
+  const level=(scenario,limit)=>{
+    const copy=structuredClone(scenario);
+    if(limit!==undefined)copy.environment.extinctionOxygen=limit;
+    copy.fires[0].fuelMJ=1e5;
+    for(const o of copy.building.openings)o.fraction=0;
+    const p=new Engine(copy).step(6000); balanced(p);
+    return p.rooms[fire.roomId].oxygenVolumePercent;
+  };
+  const auto=level(s);
+  assert.ok(auto>15 && auto<16.6,String(auto));
+  assert.ok(level(old)<13);
+  // A limit set by the user wins for every fuel.
+  assert.ok(level(s,12)<13);
+  s.fires[0].fuel='paper';
+  assert.throws(()=>load(JSON.stringify(s)),/combustible/);
+});
