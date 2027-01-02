@@ -26,7 +26,7 @@ L’export d’origine est conservé dans le premier commit du dépôt, avec ses
 
 Les fichiers de scénario s’enregistrent depuis l’application avec **Enregistrer** et se rouvrent avec **Charger**. Garde tes scénarios de travail séparément du dépôt de code.
 
-## v1.1.3
+## v1.1.4
 
 La rampe du scénario 03 est plus étroite et son virage passe sous la dalle. Ses flèches indiquent les deux sens.
 
@@ -82,6 +82,6 @@ Le mode Standard ouvre chaque scénario, de 01 à 06, sans foyer et sans choix d
 
 En mode Expert, le scénario **10 · RAMA · Caissons de formation** permet de comparer au RDC un foyer ouvert et un foyer isolé dont la porte donne sur le caisson nord. Dans la [situation A](docs/captures/v0.32.0/rama-depart.png), seul le foyer isolé est activé, porte fermée, avec deux palettes EURO de 25 kg. La [double vue avec les deux foyers activés](docs/captures/v0.32.0/rama-double.png) illustre un exercice complémentaire. Les cotes du plan, les dimensions estimées et les réglages de combustion sont détaillés dans le [mode d’emploi](docs/Mode-emploi.md).
 
-[HTML autonome](claude/ECASMOKE-v1.1.3.html) · [Ancienne coupe verticale, retirée en v0.39.0](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
+[HTML autonome](claude/ECASMOKE-v1.1.4.html) · [Ancienne coupe verticale, retirée en v0.39.0](docs/vue-coupe-verticale.md) · [Effet de cheminée et validation numérique](docs/effet-cheminee.md)
 
 GitHub lance ces tests à chaque envoi. Après la compilation, lance `node --test tests/*.test.cjs` pour les contrôles numériques et fonctionnels. Le test graphique séparé `node tests/plan-browser.cjs` requiert Playwright et Chromium sur la machine de test. La variable `CHROMIUM_PATH` permet de préciser son chemin. Il charge le HTML généré en mémoire dans un contexte hors ligne, compare les clics aux états des ouvrants exportés et régénère les captures. Le test `node tests/labels-browser.cjs` vérifie la typographie et le placement des étiquettes dans les 26 situations, à plusieurs tailles et niveaux de zoom, avec et sans fumée. L’application distribuée fonctionne sans ces outils.
