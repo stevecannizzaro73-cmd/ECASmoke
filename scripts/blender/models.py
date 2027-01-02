@@ -3,11 +3,12 @@
     pip install bpy==5.3.1        (Python 3.13)
     python scripts/blender/models.py scripts/blender/scenario-02.json SORTIE.blend
 
-Lit la géométrie exacte du scénario, modélise mobilier, ouvrants et escalier aux dimensions du plan,
-calcule l'ombre de contact, puis écrit src/models3d.js et le fichier .blend du bâtiment entier.
+Modélise le mobilier (tailles de meubles.json, relevées dans tous les scénarios), les ouvrants et les escaliers,
+puis écrit src/models3d.js et un .blend avec cette bibliothèque et le bâtiment du scénario donné.
+Un modèle sert aussi aux tailles voisines (écart de moins de 15 %) : la vue 3D l'ajuste aux cotes du plan.
 Repère des modèles : celui de la vue 3D, x à droite, y en haut, z vers le bas du plan, mètres.
 """
-import base64, json, math, random, struct, sys, zlib
+import base64, json, math, random, struct, sys
 from pathlib import Path
 import bpy, bmesh  # bpy en premier : il rend bmesh disponible
 from mathutils import Matrix, Vector
@@ -231,6 +232,41 @@ def window_leaf(m, w, h):
     m.box("glass", .05, -.006, y + .05, L - .10, .012, H - .10, 0)
 
 
+def slide(m):
+    """Porte coulissante, 1 m de large et 2 m de haut, centrée : ascenseur, monte-voitures, porte coupe-feu."""
+    for x in (-.5, .004): m.box("state", x, -.022, .04, .496, .044, 1.92, .004)
+    for x in (-.45, .05):
+        for z in (-.027, .021): m.box("state", x, z, .12, .40, .006, 1.76, .003)
+
+
+def garage(m):
+    """Porte sectionnelle de 1 x 1, suspendue sous y = 0 ; la vue 3D règle la largeur et la hauteur."""
+    for i in range(5):
+        m.box("state", -.5, -.02, -(i + 1) * .2, 1, .04, .194, .003)
+        for z in (-.026, .018): m.box("state", -.48, z, -(i + 1) * .2 + .04, .96, .008, .115, .003)
+
+
+def fence(m):
+    """Lame verticale de cave, 2 m de haut, et lisse horizontale de 1 m."""
+    m.box("oak", -.035, -.011, .03, .07, .022, 1.97, .002)
+
+
+def fence_rail(m): m.box("oak", -.5, .011, 0, 1, .03, .07, .002)
+
+
+def straight_stairs(m, width=4.0, depth=2.0, rise=1.71, n=9):
+    """Volée schématique de stairs() dans view3d.js, la marche haute au nord."""
+    run, step = depth / n, rise / n; a, b = -width / 2, width / 2; prof = [(depth / 2, 0)]
+    for k in range(n): z = depth / 2 - k * run; prof += [(z, (k + 1) * step), (z - run, (k + 1) * step)]
+    prof.append((-depth / 2, 0)); c = len(prof)
+    m.mesh("concrete", [(x, y, z) for x in (a, b) for z, y in prof], [tuple(range(c)), tuple(reversed(range(c, 2 * c)))] + [(i, c + i, c + (i + 1) % c, (i + 1) % c) for i in range(c)], smooth=False)
+    for k in range(n): m.box("nosing", a + .02, depth / 2 - k * run - .045, (k + 1) * step - .004, width - .04, .04, .008, .002)
+    for x in (a + .05, b - .05):
+        pts = [(x, (k + 1) * step, depth / 2 - (k + .5) * run) for k in range(0, n, 2)]
+        m.rod("walnut", (x, pts[0][1] + .95, pts[0][2]), (x, pts[-1][1] + .95, pts[-1][2]), .024, 10)
+        for q in pts: m.rod("black", q, (x, q[1] + .94, q[2]), .011, 6)
+
+
 def skylight_frame(m, s):
     for w, d, x, z in ((s, .08, -s / 2, -s / 2), (s, .08, -s / 2, s / 2 - .08), (.08, s, -s / 2, -s / 2), (.08, s, s / 2 - .08, -s / 2)): m.box("state", x, z, 0, w, d, .20, .008)
 
@@ -277,7 +313,16 @@ def setup():
 
 
 def size(p): return (p["depth"], p["width"]) if p.get("rotated") else (p["width"], p["depth"])
-def key(p): w, d = size(p); return f"{p['kind']} {w:.2f} {d:.2f}" + (" plant" if p.get("plant") and p["kind"] == "table" else "")
+NEAR = (.87, 1.15)
+def nearest(names, kind, w, d):
+    """Modèle de même sorte dont la taille est voisine : (nom, largeur, profondeur). Même règle que Models.find()."""
+    best = None
+    for name in names:
+        part = name.split(" ")
+        if part[0] != kind: continue
+        sx, sz = w / float(part[1]), d / float(part[2]); gap = abs(math.log(sx)) + abs(math.log(sz))
+        if all(NEAR[0] <= q <= NEAR[1] for q in (sx, sz)) and (best is None or gap < best[3]): best = (name, sx, sz, gap)
+    return best
 
 
 DIRS = []
@@ -315,13 +360,13 @@ def evaluate(models):
     return out
 
 
-def export(data, maps, target):
+def export(data, target):
     """Un seul bloc base64 : positions au demi-millimètre, normales sur 8 bits, ombre de contact sur 8 bits."""
     blob, index = bytearray(), {}
     for name, groups in data.items():
         every = [(g[0], g[2]) for k, g in groups.items() if k != "glass"]; verts, tris = [], []
         for v, t in every: base = len(verts); verts += v; tris += [tuple(base + i for i in t[j:j + 3]) for j in range(0, len(t), 3)]
-        if not name.startswith(("door", "window", "sky", "halfturn")):
+        if not name.startswith(("door", "window", "sky", "halfturn", "slide", "garage", "slat")):
             s = 4; base = len(verts); verts = verts + [Vector(p) for p in ((-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0))]; tris += [(base, base + 1, base + 2), (base, base + 2, base + 3)]
         tree = BVHTree.FromPolygons(verts, tris); parts = []
         for material, (v, n, t, _) in groups.items():
@@ -335,14 +380,9 @@ def export(data, maps, target):
         index[name] = parts
     lines = ["// Généré par scripts/blender/models.py avec Blender. Ne pas modifier à la main.",
              "var ECASmokeModels = {", f"colours: {json.dumps({k: list(v) for k, v in COLOURS.items()})},",
-             f"index: {json.dumps(index, separators=(',', ':'))},", f"floors: {json.dumps(maps, separators=(',', ':'))},", f'data: "{base64.b64encode(blob).decode()}"', "};", ""]
+             f"index: {json.dumps(index, separators=(',', ':'))},", f'data: "{base64.b64encode(blob).decode()}"', "};", ""]
     target.write_text("\n".join(lines), encoding="utf-8")
     return len(blob), {k: (sum(p[2] for p in v), sum(p[3] for p in v) // 3) for k, v in index.items()}
-
-
-def png(width, height, rows):
-    chunk = lambda kind, body: struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", width, height, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + bytes(r) for r in rows), 9)) + chunk(b"IEND", b"")
 
 
 EXT, INT = .24, .12
@@ -370,19 +410,17 @@ def main(source, blend):
     def model(name, build, *args):
         if name not in models: models[name] = Model(name); build(models[name], *args)
         return name
-    pieces = [(r, p) for r in scene["rooms"] for p in r["pieces"]]
-    for _, p in pieces:
-        if p["kind"] == "halfturn": model("halfturn", half_turn, p["width"], p["depth"])
-        else: model(key(p), furniture, p["kind"], *size(p), p.get("plant"))
-    for o in scene["openings"]:
-        w, h = o["width"], o["height"]; t = EXT if None in (o["a"], o["b"]) else INT
-        if o["kind"] == "door": model(f"door {w:.2f} {h:.2f}", door_leaf, w, h); model(f"doorframe {w:.2f} {h:.2f} {t:.2f}", door_frame, w, h, t)
-        if o["kind"] == "window": model(f"window {w:.2f} {h:.2f}", window_leaf, w, h); model(f"windowframe {w:.2f} {h:.2f} {t:.2f}", window_frame, w, h, t)
-        if o["kind"] == "roof": model("skyframe", skylight_frame, 1); model("skylid", skylight_lid, 1)
+    for kind, w, d, *plant in json.loads((Path(__file__).parent / "meubles.json").read_text(encoding="utf-8")):
+        if not nearest([n for n in models if " " in n], kind, w, d): model(f"{kind} {w:.2f} {d:.2f}", furniture, kind, w, d, bool(plant))
+    # Modèles de base : la vue 3D écarte leurs bords pour atteindre la largeur et la hauteur du plan.
+    model("halfturn", half_turn, 2.88, 3.06); model("stairs", straight_stairs)
+    model("door", door_leaf, .9, 2.1); model("doorframe", door_frame, .9, 2.1, INT); model("window", window_leaf, 1.6, 1.2); model("windowframe", window_frame, 1.6, 1.2, EXT)
+    model("slide", slide); model("garage", garage); model("slat", fence); model("slatrail", fence_rail)
+    model("skyframe", skylight_frame, 1); model("skylid", skylight_lid, 1)
     data = evaluate(models.values())
 
     # Bâtiment entier : instances de la bibliothèque, murs et sols aux cotes du plan.
-    root = bpy.context.scene.collection; maps = []
+    root = bpy.context.scene.collection
     def add(parent, name, matrix):
         e = bpy.data.objects.new(name, None); e.instance_type = "COLLECTION"; e.instance_collection = bpy.data.collections[name]; e.matrix_world = matrix; parent.objects.link(e)
     for name, colour in (("mur", "#eceae5"), ("parquet", "#c9a77c"), ("carrelage", "#dfe3e6"), ("béton", "#cfd1d3")):
@@ -396,7 +434,6 @@ def main(source, blend):
             V += [(cx + i * l / 2 * c - k * t / 2 * s, cy + j * h / 2, cz + i * l / 2 * s + k * t / 2 * c) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]
             F += [tuple(at + i for i in f) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))]
         me = bpy.data.meshes.new("Murs"); me.from_pydata([app((x, y + base, z)) for x, y, z in V], [], F); me.materials.append(bpy.data.materials["mur"]); level.objects.link(bpy.data.objects.new("Murs", me))
-        verts, tris = [app(v) for v in V], [(f[0], f[1], f[2]) for f in F] + [(f[0], f[2], f[3]) for f in F]
         for r in rooms:
             stair = next((p for p in r["pieces"] if p["kind"] == "halfturn" and p.get("down")), None)
             outline = r["outline"]
@@ -407,27 +444,19 @@ def main(source, blend):
                 if p["kind"] == "halfturn":
                     if p.get("up"): add(level, "halfturn", Matrix.Translation(app((p["x"] + p["width"] / 2, base, p["y"] + p["depth"] / 2))))
                     continue
-                add(level, key(p), place(p, base)); mx = place(p, 0)
-                for material, (v, _, t, _) in data[key(p)].items():
-                    if material == "glass": continue
-                    at = len(verts); verts += [mx @ q for q in v]; tris += [tuple(at + i for i in t[j:j + 3]) for j in range(0, len(t), 3)]
+                name, sx, sz, _ = nearest([n for n in models if " " in n], p["kind"], *size(p)); add(level, name, place(p, base) @ Matrix.Diagonal((sx, sz, 1, 1)))
         for o in scene["openings"]:
             if o["kind"] not in ("door", "window") or next(r for r in scene["rooms"] if r["id"] in (o["a"], o["b"]))["floor"] != floor: continue
             w, h = o["width"], o["height"]; t = EXT if None in (o["a"], o["b"]) else INT
             mx = Matrix.Translation(app((o["center"]["x"], base + o["sill"], o["center"]["y"]))) @ Matrix.Rotation(math.atan2(o["normal"]["x"], o["normal"]["y"]), 4, "Z")
-            add(level, f"{o['kind']}frame {w:.2f} {h:.2f} {t:.2f}", mx)
-            if o["kind"] == "door": add(level, f"door {w:.2f} {h:.2f}", mx @ Matrix.Translation(app((w / 2 - .05, 0, 0))) @ Matrix.Rotation(-math.pi / 2 * .0, 4, "Z"))
-            else:
-                add(level, f"window {w:.2f} {h:.2f}", mx @ Matrix.Translation(app((-w / 2 + .05, 0, 0)))); add(level, f"window {w:.2f} {h:.2f}", mx @ Matrix.Translation(app((w / 2 - .05, 0, 0))) @ Matrix.Diagonal((-1, 1, 1, 1)))
-        # Ombre de contact au sol, 16 points par mètre.
-        tree = BVHTree.FromPolygons(verts, tris); x0, x1 = min(p[0] for r in rooms for p in r["outline"]), max(p[0] for r in rooms for p in r["outline"]); z0, z1 = min(p[1] for r in rooms for p in r["outline"]), max(p[1] for r in rooms for p in r["outline"])
-        W, H = round((x1 - x0) * 16), round((z1 - z0) * 16); up = Vector((0, 0, 1))
-        rows = [[round(255 * occlusion(tree, app((x0 + (i + .5) * (x1 - x0) / W, 0, z0 + (j + .5) * (z1 - z0) / H)), up, .9, .016)) for i in range(W)] for j in range(H)]
-        maps.append({"floor": floor, "box": [x0, z0, x1 - x0, z1 - z0], "png": base64.b64encode(png(W, H, rows)).decode()})
+            door = o["kind"] == "door"; fit = Matrix.Diagonal((w / (.9 if door else 1.6), t / INT if door else 1, h / (2.1 if door else 1.2), 1)); flat = Matrix.Diagonal((fit[0][0], 1, fit[2][2], 1))
+            add(level, o["kind"] + "frame", mx @ fit)
+            if door: add(level, "door", mx @ Matrix.Translation(app((w / 2 - .05, 0, 0))) @ flat)
+            else: add(level, "window", mx @ Matrix.Translation(app((-w / 2 + .05, 0, 0))) @ flat); add(level, "window", mx @ Matrix.Translation(app((w / 2 - .05, 0, 0))) @ Matrix.Diagonal((-1, 1, 1, 1)) @ flat)
     bpy.context.view_layer.layer_collection.children["Bibliothèque"].exclude = True
-    size_, counts = export(data, maps, ROOT / "src" / "models3d.js")
+    size_, counts = export(data, ROOT / "src" / "models3d.js")
     for k, v in counts.items(): print(f"{k:28} {v[0]:6} sommets {v[1]:6} triangles")
-    print("octets", size_, "fichier", (ROOT / "src" / "models3d.js").stat().st_size, "cartes", [len(m["png"]) for m in maps])
+    print("octets", size_, "fichier", (ROOT / "src" / "models3d.js").stat().st_size)
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(blend).resolve()), compress=True)
 
 

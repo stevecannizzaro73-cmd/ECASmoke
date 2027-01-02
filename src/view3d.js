@@ -12,6 +12,7 @@ const M = {
   edge: new T.LineBasicMaterial({ color: "#59616b", transparent: true, opacity: 0.55 }),
   stair: mat("#cfd2d6"), pit: mat("#5b6068", { side: T.BackSide }), well: mat("#8a9097", { side: T.DoubleSide }), ramp: mat("#c4c8cd", { side: T.DoubleSide }), hole: new T.MeshBasicMaterial({ colorWrite: false }), slab: mat("#c9cdd2"), body: mat("#f6f5f2"), soft: mat("#dcdcd8"), wood: mat("#d8c7ad"), dark: mat("#4a4e55"),
   white: mat("#ffffff"), rug: mat("#e5e3de"), leaf: mat("#7d9a6c"), line: new T.LineBasicMaterial({ color: "#a4a9b0" }),
+  paint: mat("#fbfbf8", { side: T.DoubleSide }),
   glass: new T.MeshStandardMaterial({ color: "#a9cfe6", transparent: true, opacity: 0.45, roughness: 0.15, depthWrite: false }),
   pick: new T.MeshBasicMaterial({ visible: false }),
   steel: mat("#8d949c", { metalness: 0.3, roughness: 0.5 }), fan: mat("#216ba5"), red: mat("#da1b28"), yellow: mat("#f2b705"),
@@ -186,16 +187,22 @@ function buildCar(electric) {
   return g;
 }
 
-// Models made with Blender (src/models3d.js): furniture, openings and stairs at the exact sizes of the plan.
+// Models made with Blender (src/models3d.js): furniture, openings and stairs, fitted to the sizes of the plan.
 // A batch gathers the models of a storey by material, so that a detailed building needs few draw calls.
 const Models = {
-  // Trial: only the building of scenario 02. The others keep the simple volumes.
-  covers: scenario => ["west-0-hall", "east-0-hall", "landing-0"].every(id => scenario.building.rooms.some(room => room.id === id)),
-  key(piece) {
+  // The RAMA containers keep their own look.
+  covers: (scenario, api) => !scenario.building.rooms.some(room => api.pieces(scenario, room).some(piece => piece.kind === "spiral" || piece.kind === "flight")),
+  // The closest size of the same piece, or none beyond 15 %. Same rule as nearest() in models.py.
+  find(piece) {
     const [w, d] = piece.rotated ? [piece.depth, piece.width] : [piece.width, piece.depth];
-    return `${piece.kind} ${w.toFixed(2)} ${d.toFixed(2)}${piece.kind === "table" && piece.plant ? " plant" : ""}`;
+    let best = null;
+    for (const name of Object.keys(ECASmokeModels.index)) {
+      const [kind, a, b] = name.split(" "); if (kind !== piece.kind || !b) continue;
+      const sx = w / a, sz = d / b, gap = Math.abs(Math.log(sx)) + Math.abs(Math.log(sz));
+      if ([sx, sz].every(q => q >= 0.87 && q <= 1.15) && (!best || gap < best.gap)) best = { name, sx, sz, gap };
+    }
+    return best;
   },
-  has: name => Boolean(ECASmokeModels.index[name]),
   bytes: null, parts: {}, materials: {},
   part(name) {
     Models.bytes ??= Uint8Array.from(atob(ECASmokeModels.data), c => c.charCodeAt(0)).buffer;
@@ -211,20 +218,20 @@ const Models = {
 };
 class Batch {
   constructor() { this.groups = new Map(); }
-  add(name, matrix, tint) {
+  add(name, matrix, tint, fit) { // fit moves the edges of an opening without stretching its joinery
     for (const part of Models.part(name)) {
       const key = part.material === "state" ? "state " + tint : part.material;
-      (this.groups.get(key) ?? this.groups.set(key, []).get(key)).push({ part, matrix });
+      (this.groups.get(key) ?? this.groups.set(key, []).get(key)).push({ part, matrix, fit });
     }
   }
   build(parent) {
     for (const [key, list] of this.groups) {
       const n = list.reduce((sum, { part }) => sum + part.shade.length, 0), position = new Float32Array(n * 3), normal = new Float32Array(n * 3), color = new Float32Array(n * 3), index = [];
       const v = new T.Vector3(); let at = 0;
-      for (const { part, matrix } of list) {
+      for (const { part, matrix, fit } of list) {
         const turned = matrix.determinant() < 0;
         for (let i = 0; i < part.shade.length; i++) {
-          v.fromArray(part.position, i * 3).divideScalar(2000).applyMatrix4(matrix).toArray(position, (at + i) * 3);
+          v.fromArray(part.position, i * 3).divideScalar(2000); fit?.(v); v.applyMatrix4(matrix).toArray(position, (at + i) * 3);
           v.fromArray(part.normal, i * 3).transformDirection(matrix).toArray(normal, (at + i) * 3);
           const shade = (part.shade[i] / 255) ** 1.4; // the state colours stay easy to read
           color.fill(part.material === "state" ? 0.65 + 0.35 * shade : shade, (at + i) * 3, (at + i) * 3 + 3);
@@ -239,10 +246,38 @@ class Batch {
   }
 }
 // Same position, rotation and mirroring as furniture().
-function pieceMatrix(piece, lift) {
+function pieceMatrix(piece, lift, sx = 1, sz = 1) {
   const m = new T.Matrix4().makeTranslation(piece.x + piece.width / 2, lift, piece.y + piece.depth / 2);
   if (piece.mirrored) m.multiply(new T.Matrix4().makeScale(-1, 1, 1));
-  return m.multiply(new T.Matrix4().makeRotationY(-((piece.rotated ? Math.PI / 2 : 0) + (piece.flipped ? Math.PI : 0))));
+  return m.multiply(new T.Matrix4().makeRotationY(-((piece.rotated ? Math.PI / 2 : 0) + (piece.flipped ? Math.PI : 0)))).multiply(new T.Matrix4().makeScale(sx, 1, sz));
+}
+// Painted parking bays, 10 cm wide.
+function bays(pieces, y) {
+  const P = [], quad = (x, z, w, d) => P.push(x, y, z, x, y, z + d, x + w, y, z + d, x, y, z, x + w, y, z + d, x + w, y, z), t = 0.1;
+  for (const { x, y: z, width: w, depth: d } of pieces) { quad(x - t / 2, z - t / 2, t, d + t); quad(x + w - t / 2, z - t / 2, t, d + t); quad(x, z - t / 2, w, t); quad(x, z + d - t / 2, w, t); }
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+  const mesh = new T.Mesh(g, M.paint); mesh.receiveShadow = true; return mesh;
+}
+// Soft shadow where walls and furniture meet the floor, painted once for each level.
+function contactShadow(plan, pieces, [x, z, w, d]) {
+  const scale = Math.min(20, 1400 / Math.max(w, d)), c = document.createElement("canvas"); c.width = Math.ceil(w * scale); c.height = Math.ceil(d * scale);
+  const g = c.getContext("2d"), away = 4 * (c.width + c.height); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  // The shape itself is drawn off the picture, so that only its blurred shadow remains.
+  const shade = (reach, alpha, draw) => { g.save(); g.shadowColor = `rgba(20,24,30,${alpha})`; g.shadowBlur = reach * scale; g.shadowOffsetX = away; g.setTransform(scale, 0, 0, scale, -x * scale - away, -z * scale); g.strokeStyle = g.fillStyle = "#000"; g.beginPath(); draw(); g.restore(); };
+  const walls = () => {
+    for (const wall of plan.building.walls) {
+      const dx = wall.end.x - wall.start.x, dy = wall.end.y - wall.start.y, l = Math.hypot(dx, dy); if (!l) continue;
+      const gaps = plan.building.openings.filter(p => p.wallId === wall.id && p.sill < 0.1).map(p => { const at = ((p.center.x - wall.start.x) * dx + (p.center.y - wall.start.y) * dy) / l; return [at - p.width / 2, at + p.width / 2]; }).sort((a, b) => a[0] - b[0]);
+      let from = 0;
+      for (const [a, b] of [...gaps, [l, l]]) { if (a > from) { g.moveTo(wall.start.x + dx * from / l, wall.start.y + dy * from / l); g.lineTo(wall.start.x + dx * a / l, wall.start.y + dy * a / l); } from = Math.max(from, b); }
+    }
+    g.lineWidth = 0.16; g.stroke();
+  };
+  shade(1.5, 0.5, walls); shade(0.4, 0.45, walls);
+  const solid = pieces.filter(p => !["rug", "stall", "ramp", "halfturn", "lamp"].includes(p.kind));
+  shade(0.35, 0.6, () => { for (const p of solid) { const e = p.kind === "table" || p.kind === "chair" || p.kind === "plant" ? 0.1 : 0; g.rect(p.x + e, p.y + e, p.width - 2 * e, p.depth - 2 * e); } g.fill(); });
+  const t = new T.CanvasTexture(c); t.flipY = false; t.repeat.set(2 / w, 2 / d); t.offset.set(-x / w, -z / d); t.anisotropy = 4;
+  return t;
 }
 // Finer floors for these buildings: boards of several tones, or tiles with their joints. 2 m per picture.
 function fineFloor(kind) {
@@ -259,12 +294,23 @@ function fineFloor(kind) {
       for (let i = 0; i < 7; i++) { const y = r * 64 + 5 + i * 9 + (k * 3 + r) % 4; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 170, y + (i % 3 - 1) * 5, x + 340, y - (i % 2) * 6, x + 512, y); g.stroke(); }
       g.strokeStyle = "hsl(28 30% 42% / .6)"; g.lineWidth = 2; g.strokeRect(x, r * 64, 512, 64);
     }
+  } else if (kind === "slab") { // trowelled concrete, seamless from one picture to the next
+    g.fillStyle = "#b7bbbe"; g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 260; i++) {
+      const x = random() * 1024, y = random() * 1024, r = 40 + random() * 120, tone = random() > 0.5 ? "255,255,255" : "120,126,132";
+      for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) {
+        if (x + dx + r < 0 || x + dx - r > 1024 || y + dy + r < 0 || y + dy - r > 1024) continue;
+        const k = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); k.addColorStop(0, `rgba(${tone},.045)`); k.addColorStop(1, `rgba(${tone},0)`);
+        g.fillStyle = k; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+      }
+    }
   } else {
     g.fillStyle = "#b9bfc4"; g.fillRect(0, 0, 1024, 1024);
     const s = kind === "tile" ? 128 : 256;
     for (let x = 0; x < 1024; x += s) for (let y = 0; y < 1024; y += s) { g.fillStyle = `hsl(205 8% ${(kind === "tile" ? 90 : 82) + random() * 3}%)`; g.fillRect(x + 2, y + 2, s - 4, s - 4); }
   }
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+  if (kind === "slab") t.repeat.set(0.16, 0.16); // 12.5 m, so that the pattern is not seen repeating
   return t;
 }
 
@@ -557,19 +603,8 @@ function create(host, api, on) {
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 4;
   scene.add(sun, sun.target);
   const floors = { tile: floorTexture("tile"), wood: floorTexture("wood"), concrete: floorTexture("concrete") }, puff = puffTexture();
-  const fine = {}, contact = {}; // floors of the buildings made with Blender, and their contact shadow
-  let detailed = false;
-  function fineMaterial(kind, floor) {
-    const shade = ECASmokeModels.floors.find(map => map.floor === floor);
-    if (shade && !contact[floor]) {
-      const c = document.createElement("canvas"), image = new Image(), [x, z, w, d] = shade.box; c.width = Math.round(w * 16); c.height = Math.round(d * 16);
-      const g = c.getContext("2d"), t = contact[floor] = new T.CanvasTexture(c); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
-      t.flipY = false; t.repeat.set(2 / w, 2 / d); t.offset.set(-x / w, -z / d);
-      image.onload = () => { if (disposed) return; g.drawImage(image, 0, 0); t.needsUpdate = true; render(); };
-      image.src = "data:image/png;base64," + shade.png;
-    }
-    return mat("#ffffff", { map: fine[kind] ??= fineFloor(kind), aoMap: contact[floor] ?? null, aoMapIntensity: 1.15, side: T.DoubleSide, roughness: 0.75 });
-  }
+  const fine = {}; // floors, kept from one building to the next
+  let detailed = false, contacts = [];
   const fixed = new T.Group(), moving = new T.Group(), live = new T.Group();
   scene.add(fixed, moving, live);
 
@@ -691,15 +726,21 @@ function create(host, api, on) {
       entry.mesh.edges = new T.LineSegments(g, M.edge); group.add(entry.mesh.edges);
       walls.push(entry);
     }
-    const batches = [];
+    const storey = new Batch(), furnished = plan.building.rooms.map(room => api.pieces(props.scenario, room)); // one batch for the whole level
+    let shadow = null;
+    if (detailed) {
+      const all = outlines.flat(), x = Math.min(...all.map(p => p[0])), z = Math.min(...all.map(p => p[1]));
+      contacts.push(shadow = contactShadow(plan, furnished.flat(), [x, z, Math.max(...all.map(p => p[0])) - x, Math.max(...all.map(p => p[1])) - z]));
+    }
+    const fineMaterial = kind => mat("#ffffff", { map: fine[kind] ??= fineFloor(kind), aoMap: shadow, aoMapIntensity: 1.15, side: T.DoubleSide, roughness: 0.75 });
     plan.building.rooms.forEach((room, i) => {
       const outline = outlines[i], lift = api.roomBase(room) - base, name = room.name.toLocaleLowerCase("fr");
       const kind = api.wet(room) ? "tile" : /chambre|séjour|salon|couloir|hall|entrée|bureau/.test(name) && room.role !== "parking" ? "wood" : "concrete";
-      const pieces = api.pieces(props.scenario, room), batch = new Batch();
+      const pieces = furnished[i], bare = room.role === "parking" || room.role === "ramp" || /cellar|shaft|technical/.test(room.role ?? "") || /^(local|locaux|gaine|conduit|cave|rampe|ascenseur)/.test(name);
       // The floor is open where a stair comes up.
       const arrivals = pieces.filter(arrives), holes = arrivals.map(arrivalHole);
       if (lift > 0.01) group.add(box(room.width - INT, lift - 0.01, room.depth - INT, room.x + room.width / 2, lift / 2 - 0.005, room.y + room.depth / 2, M.steel));
-      const tile = new T.Mesh(polygon(outline, lift, 0.5, holes), detailed ? fineMaterial(kind, floor) : floors[kind]); tile.userData.own = detailed; tile.receiveShadow = true; group.add(tile);
+      const tile = new T.Mesh(polygon(outline, lift, 0.5, holes), detailed ? fineMaterial(kind === "concrete" ? bare ? "slab" : "stone" : kind) : floors[kind]); tile.userData.own = detailed; tile.receiveShadow = true; group.add(tile);
       const target = new T.Mesh(polygon(outline, lift), M.pick); target.userData = { type: "room", id: room.id, floor }; group.add(target); picks.push(target);
       const slab = new T.Mesh(polygon(outline, -0.16, 0.5, holes), M.slab); group.add(slab);
       if (!props.allLevels) for (const p of arrivals) {
@@ -720,16 +761,24 @@ function create(host, api, on) {
       }
       for (const piece of pieces) {
         if (piece.kind === "stall") {
+          if (detailed) continue;
           const { x, y: z, width: w, depth: d } = piece, pts = [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
           const g = new T.BufferGeometry().setFromPoints(pts.map(([a, b]) => new T.Vector3(a, lift + 0.01, b)));
           group.add(new T.LineLoop(g, M.line)); continue;
         }
-        if (detailed && Models.has(Models.key(piece))) { batch.add(Models.key(piece), pieceMatrix(piece, lift)); continue; }
-        const flight = detailed && !piece.turn && piece.width.toFixed(2) === "2.88" && piece.depth.toFixed(2) === "3.06" ? base => batch.add("halfturn", pieceMatrix(piece, lift + base)) : null;
+        const found = detailed && Models.find(piece);
+        if (found) { storey.add(found.name, pieceMatrix(piece, lift, found.sx, found.sz)); continue; }
+        if (detailed && piece.kind === "stairs" && piece.width <= 6) { // both sides move apart, the steps keep their size
+          const wider = (piece.width - 4) / 2;
+          storey.add("stairs", pieceMatrix(piece, lift, 1, piece.depth / 2), undefined, v => { v.x += Math.sign(v.x) * wider; v.y *= Math.min(1, room.height / 1.71); }); continue;
+        }
+        const turned = (piece.turn ?? 0) % 2, flight = detailed ? base => storey.add("halfturn", new T.Matrix4().makeTranslation(piece.x + piece.width / 2, lift + base, piece.y + piece.depth / 2)
+          .multiply(new T.Matrix4().makeRotationY(-(piece.turn ?? 0) * Math.PI / 2)).multiply(new T.Matrix4().makeScale((turned ? piece.depth : piece.width) / 2.88, 1, (turned ? piece.width : piece.depth) / 3.06))) : null;
         const item = piece.kind === "ramp" ? turningRamp(piece, !props.allLevels) : piece.kind === "halfturn" ? halfTurn(piece, !props.allLevels, flight) : piece.rise ? steelStairs(piece, !props.allLevels) : piece.kind === "stairs" ? stairs(piece, room.height) : furniture(piece);
         item.position.y += lift; group.add(item);
       }
-      batches.push(batch);
+      const stalls = detailed ? pieces.filter(piece => piece.kind === "stall") : [];
+      if (stalls.length) group.add(bays(stalls, lift + 0.008));
       const cx = room.x + room.width / 2, cz = room.y + room.depth / 2;
       if (props.allLevels) { // the full volume, so that a click on a facade finds its storey
         const volume = new T.Mesh(new T.BoxGeometry(room.width, room.height, room.depth), M.pick);
@@ -751,8 +800,6 @@ function create(host, api, on) {
       group.add(smoke);
       rooms.set(room.id, { room, label: labelled.get(room.id), outline, anchor, lift, y, smoke, uniforms, target: null, level });
     });
-    const storey = new Batch(); // one batch for the whole level
-    for (const { groups } of batches) for (const [key, list] of groups) storey.groups.set(key, [...storey.groups.get(key) ?? [], ...list]);
     storey.build(group);
     const marks = api.marks(props.scenario, floor);
     for (const { kind, points } of marks ?? []) {
@@ -763,8 +810,9 @@ function create(host, api, on) {
   }
 
   function buildFixed() {
-    detailed = Models.covers(props.scenario);
+    detailed = Models.covers(props.scenario, api);
     sky.intensity = detailed ? 2 : 2.1; sun.intensity = detailed ? 2.3 : 2;
+    for (const shadow of contacts.splice(0)) shadow.dispose();
     clear(fixed); rooms = new Map(); walls = []; picks = []; storeys = [];
     const all = props.allLevels;
     const numbers = all ? [...new Set(props.scenario.building.rooms.map(api.floorOf))].sort((a, b) => a - b) : [props.floor];
@@ -839,22 +887,40 @@ function create(host, api, on) {
         pickBox(data, w + 0.1, h, 0.5, at.x, lift + p.sill + h / 2, at.y, angle);
         if (selected) { const e = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(w + 0.16, h + 0.1, 0.4)), M.select); e.position.y = h / 2; g.add(e); }
         if (p.kind === "partition") {
+          if (detailed) {
+            const own = local(g), n = Math.max(1, Math.round(w / 0.12)), at = (x, y, sx, sy) => own.clone().multiply(new T.Matrix4().makeTranslation(x, y, 0)).multiply(new T.Matrix4().makeScale(sx, sy, 1));
+            for (let i = 0; i < n; i++) batch.add("slat", at(-w / 2 + (i + 0.5) * w / n, 0, 1, h / 2));
+            for (const y of [0.25, h - 0.3]) batch.add("slatrail", at(0, y, w, 1));
+            continue;
+          }
           for (let x = -w / 2 + 0.06; x < w / 2; x += 0.16) g.add(box(0.05, h, 0.03, x, h / 2, 0, M.wood));
           continue;
         }
-        const shape = `${w.toFixed(2)} ${h.toFixed(2)}`, edge = ` ${(p.a === null || p.b === null ? EXT : INT).toFixed(2)}`;
-        if (detailed && !p.permanentlyOpen && !p.sliding && !api.garage(p) && Models.has(`${p.kind} ${shape}`) && Models.has(`${p.kind}frame ${shape}${edge}`)) {
-          const own = local(g), tint = "#" + colour.color.getHexString(), leaf = new T.Group();
-          batch.add(`${p.kind}frame ${shape}${edge}`, own, tint);
-          if (p.kind === "door") {
-            const toA = p.b === null || (p.a !== null && p.swingInto === p.a);
-            leaf.position.x = w / 2 - 0.05; leaf.rotation.y = open * Math.PI / 2 * (toA ? -1 : 1);
-            batch.add(`door ${shape}`, own.clone().multiply(local(leaf)), tint);
-          } else for (const s of [-1, 1]) {
-            leaf.position.x = s * (w / 2 - 0.05); leaf.rotation.y = s * open * 1.35 * (p.a === null ? -1 : 1); leaf.scale.x = -s;
-            batch.add(`window ${shape}`, own.clone().multiply(local(leaf)), tint);
+        if (detailed) {
+          const own = local(g), tint = "#" + colour.color.getHexString(), leaf = new T.Group(), part = (x, y) => { leaf.position.set(x, y, 0); return own.clone().multiply(local(leaf)); };
+          if (p.kind === "window") {
+            const wide = (w - 1.6) / 2, tall = h - 1.2, up = v => { if (v.y > 0.6) v.y += tall; };
+            batch.add("windowframe", own, tint, v => { v.x += Math.sign(v.x) * wide; up(v); });
+            for (const s of [-1, 1]) {
+              leaf.rotation.y = s * open * 1.35 * (p.a === null ? -1 : 1); leaf.scale.x = -s;
+              batch.add("window", part(s * (w / 2 - 0.05), 0), tint, v => { if (v.x > 0.37) v.x += wide; up(v); });
+            }
+            continue;
           }
-          if (p.smokeStop !== undefined) g.add(box(w - 0.08, h * p.smokeStop, 0.07, 0, h - h * p.smokeStop / 2, 0.1, M.red));
+          const wall = (p.a === null || p.b === null ? EXT : INT) - INT, tall = h - 2.1;
+          batch.add("doorframe", own, tint, v => { v.x += Math.sign(v.x) * (w - 0.9) / 2; v.z += Math.sign(v.z) * wall / 2; if (v.y > 1) v.y += tall; });
+          if (!p.permanentlyOpen) {
+            if (api.garage(p)) {
+              leaf.scale.set(w - 0.1, (h - 0.05) * (1 - open), 1); if (open < 1) batch.add("garage", part(0, h - 0.05), tint);
+            } else if (p.sliding) {
+              leaf.scale.set((w - 0.1) * (1 - open), h / 2, 1); if (open < 1) batch.add("slide", part(-(w - 0.1) * open / 2, 0), tint);
+            } else {
+              const toA = p.b === null || (p.a !== null && p.swingInto === p.a);
+              leaf.rotation.y = open * Math.PI / 2 * (toA ? -1 : 1);
+              batch.add("door", part(w / 2 - 0.05, 0), tint, v => { if (v.x < -0.4) v.x -= w - 0.9; if (v.y > 1.5) v.y += tall; });
+            }
+            if (p.smokeStop !== undefined) g.add(box(w - 0.08, h * p.smokeStop, 0.07, 0, h - h * p.smokeStop / 2, 0.1, M.red));
+          }
           continue;
         }
         for (const x of [-w / 2 + 0.025, w / 2 - 0.025]) g.add(box(0.05, h, 0.15, x, h / 2, 0, colour));
@@ -1174,7 +1240,7 @@ function create(host, api, on) {
       disposed = true;
       cancelAnimationFrame(frame); resize.disconnect(); controls.dispose(); clear(fixed); clear(moving); live.clear();
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
-      for (const m of Object.values(floors)) { m.map.dispose(); m.dispose(); } for (const t of [...Object.values(fine), ...Object.values(contact)]) t.dispose(); puff.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); labels.remove();
+      for (const m of Object.values(floors)) { m.map.dispose(); m.dispose(); } for (const t of [...Object.values(fine), ...contacts]) t.dispose(); puff.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); labels.remove();
     },
   };
 }

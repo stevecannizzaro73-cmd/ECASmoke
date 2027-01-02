@@ -6,7 +6,7 @@ Simulateur pédagogique de ventilation et de fumées pour sapeurs-pompiers (cant
 
 - `src/app.js` : React embarqué, moteur et interface. Les noms courts (`J1`, `Z1`, `$b`…) viennent d’une ancienne minification. Garder les noms existants et donner des noms clairs au code nouveau.
 - `src/view3d.js` : vue 3D, affichage seul. Elle lit l’application par l’objet `spaceView` de `src/app.js`. `src/vendor/three.js` : three.js 0.180.0 embarqué, à régénérer selon `src/vendor/README.md`, jamais à la main.
-- `src/models3d.js` : modèles du scénario 02, générés par `scripts/blender/models.py` (Blender, `pip install bpy`), jamais modifiés à la main. Sans modèle pour une taille de meuble, la vue 3D garde le volume simple.
+- `src/models3d.js` : modèles de tous les bâtiments (tailles dans `scripts/blender/meubles.json`), générés par `scripts/blender/models.py` (Blender, `pip install bpy`), jamais modifiés à la main. Sans modèle à moins de 15 % de la taille d’un meuble, la vue 3D garde le volume simple.
 - La coupe (`VerticalSection`, `sectionGeometry`…) n’est plus affichée depuis la v0.39.0, sur décision de l’auteur. Son code reste dans `src/app.js`, et `sectionSmokeStyle` sert à la vue 3D.
 - `src/residential-plans.js`, `src/styles.css`, `src/index.html` : plans des résidences, styles, page.
 - `dist/` : résultat de la construction, ignoré par Git. `claude/` : un HTML par version publiée. Ne jamais modifier ces HTML à la main.
