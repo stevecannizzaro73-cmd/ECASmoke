@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {situationFile}=require('./situation-file.cjs');
-const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.6.1.html')).href;
+const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.6.2.html')).href;
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
@@ -129,7 +129,7 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.6.1.html')).h
   };
   const dual=async()=>{
     const page=await open({width:1440,height:900});
-    await page.getByTitle('Plan et 3D').click();
+    await page.getByTitle('2D et 3D').click();
     const plan=page.locator('.plan-host'), space=page.locator('.view3d'), bar=page.getByRole('separator',{name:'Largeur du plan'});
     await page.locator('.view3d-canvas').waitFor();
     const a=await plan.boundingBox(), b=await space.boundingBox();

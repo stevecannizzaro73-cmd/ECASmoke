@@ -15066,7 +15066,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.6.1",
+    version: "1.6.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -23188,7 +23188,7 @@ Error generating stack: ` +
   function ViewControls({view, update}) {
     const modes = [["plan","Plan 2D","M3 3h18v18H3z M3 11h10V3 M13 16v5"],
       ["3d","Vue 3D","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"],
-      ["dual","Plan et 3D","M3 4h18v16H3z M12 4v16"]];
+      ["dual","2D et 3D","M3 4h18v16H3z M12 4v16"]];
     const full = async event => {
       const target=event.currentTarget.closest(".main-panel");
       try {
