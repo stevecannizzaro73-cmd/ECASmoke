@@ -10,7 +10,7 @@ const M = {
   wall: mat("#eceef0"), cap: new T.MeshBasicMaterial({ color: "#25282d" }),
   ghost: new T.MeshBasicMaterial({ color: "#8fa0b2", transparent: true, opacity: 0.1, depthWrite: false, side: T.DoubleSide }),
   edge: new T.LineBasicMaterial({ color: "#59616b", transparent: true, opacity: 0.55 }),
-  stair: mat("#cfd2d6"), pit: mat("#5b6068", { side: T.BackSide }), hole: new T.MeshBasicMaterial({ colorWrite: false }), slab: mat("#c9cdd2"), body: mat("#f6f5f2"), soft: mat("#dcdcd8"), wood: mat("#d8c7ad"), dark: mat("#4a4e55"),
+  stair: mat("#cfd2d6"), pit: mat("#5b6068", { side: T.BackSide }), well: mat("#8a9097", { side: T.DoubleSide }), ramp: mat("#c4c8cd", { side: T.DoubleSide }), hole: new T.MeshBasicMaterial({ colorWrite: false }), slab: mat("#c9cdd2"), body: mat("#f6f5f2"), soft: mat("#dcdcd8"), wood: mat("#d8c7ad"), dark: mat("#4a4e55"),
   white: mat("#ffffff"), rug: mat("#e5e3de"), leaf: mat("#7d9a6c"), line: new T.LineBasicMaterial({ color: "#a4a9b0" }),
   glass: new T.MeshStandardMaterial({ color: "#a9cfe6", transparent: true, opacity: 0.45, roughness: 0.15, depthWrite: false }),
   pick: new T.MeshBasicMaterial({ visible: false }),
@@ -199,9 +199,10 @@ function grating(g, outline, y) {
   outline.forEach(([x, z], i) => { const [a, b] = outline[(i + 1) % outline.length]; g.add(bar([x, y - 0.015, z], [a, y - 0.015, b], 0.012, M.steel)); });
 }
 const SPIRAL = { from: 2.6, turn: 4.76, steps: 13 };
-const arrives = p => p.arrival || p.kind === "halfturn" && p.down;
+const arrives = p => p.arrival || (p.kind === "halfturn" || p.kind === "ramp") && p.down;
 // Opening left in the floor where a stair arrives.
 function arrivalHole(p) {
+  if (p.kind === "ramp") return [...p.path.left, ...[...p.path.right].reverse()];
   if (p.kind !== "spiral") return [[p.x, p.y], [p.x + p.width, p.y], [p.x + p.width, p.y + p.depth], [p.x, p.y + p.depth]];
   const r = p.width / 2;
   return [[p.x + r, p.y + r], ...Array.from({ length: 33 }, (_, i) => {
@@ -251,6 +252,32 @@ function stairs(piece, height) {
   return g;
 }
 
+// Ramp with a quarter turn. The lane going down hangs in the opening of the floor, the one going up stands above.
+function turningRamp(p, pit) {
+  const g = new T.Group(), { left, right, along } = p.path, thick = 0.18;
+  const lane = base => {
+    const point = ([x, z], i, drop = 0) => [x, base + p.rise * (1 - along[i]) - drop, z], out = [];
+    const quad = (a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let i = 1; i < left.length; i++) {
+      const j = i - 1, l0 = point(left[j], j), l1 = point(left[i], i), r0 = point(right[j], j), r1 = point(right[i], i);
+      const L0 = point(left[j], j, thick), L1 = point(left[i], i, thick), R0 = point(right[j], j, thick), R1 = point(right[i], i, thick);
+      quad(l0, r0, r1, l1); quad(L0, L1, R1, R0); quad(l0, l1, L1, L0); quad(r0, R0, R1, r1);
+    }
+    const shape = new T.BufferGeometry(); shape.setAttribute("position", new T.Float32BufferAttribute(out, 3)); shape.computeVertexNormals();
+    const mesh = new T.Mesh(shape, M.ramp); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
+    const edges = [];
+    for (const side of [left, right]) for (let i = 1; i < side.length; i++) edges.push(...point(side[i - 1], i - 1, -0.01), ...point(side[i], i, -0.01));
+    const line = new T.BufferGeometry(); line.setAttribute("position", new T.Float32BufferAttribute(edges, 3)); g.add(new T.LineSegments(line, M.edge));
+  };
+  if (p.up) lane(0);
+  if (p.down) {
+    if (pit) lane(-p.rise);
+    const rail = side => side.filter((_, i) => i % 2 === 0 || i === side.length - 1).map(([x, z]) => [x, 0, z]);
+    // Open on the aisle, and where the upper ramp arrives.
+    if (p.up) { guard(g, rail(left)); guard(g, rail(right)); } else guard(g, [...rail(left), ...rail(right).reverse()]);
+  }
+  return g;
+}
 // Half-turn stair: first flight to the half landing on the facade, second flight back to the upper floor.
 function halfTurn(piece, pit) {
   // Built with the landing on the north side, then turned by quarters.
@@ -359,19 +386,35 @@ function create(host, api, on) {
     group.clear();
   }
   const angles = { iso: [-0.62, 0.86], low: [-0.5, 1.32], top: [0, 0.02] };
+  // On a narrow screen, the buttons cover the bottom of the view and the smoke gauge its top.
+  // The building is centred in the height left free between them.
+  function frameCamera() {
+    const { w } = size, h = Math.max(1, size.h);
+    let top = 0, bottom = 0;
+    if (w < 560) {
+      const frame = host.getBoundingClientRect();
+      const covers = [...(host.parentElement?.querySelectorAll(".view3d-tools,.view3d-caption") ?? [])].map(item => item.getBoundingClientRect().top);
+      top = 84; bottom = covers.length ? clamp(frame.bottom - Math.min(...covers), 0, h) : 0;
+      if (h - top - bottom < h * 0.3) top = bottom = 0;
+    }
+    camera.aspect = w / h;
+    camera.setViewOffset(w, h, 0, (bottom - top) / 2, w, h);
+    return top || bottom ? { x: 0.92, low: -1 + 2 * (bottom + 6) / h, high: 1 - 2 * (top + 6) / h } : { x: 0.88, low: -0.84, high: 0.84 };
+  }
   function fit(azimuth, polar) {
     const { x0, x1, y0, y1, z1 } = bounds, target = new T.Vector3((x0 + x1) / 2, z1 * 0.35, (y0 + y1) / 2);
     const dir = new T.Vector3().setFromSphericalCoords(1, polar, azimuth), corners = [];
     for (const x of [x0, x1]) for (const y of [0, z1]) for (const z of [y0, y1]) corners.push(new T.Vector3(x, y, z));
-    camera.aspect = size.w / Math.max(1, size.h); camera.updateProjectionMatrix();
-    let near = 1, far = 400;
+    const free = frameCamera();
+    let near = 1, far = 560;
     for (let i = 0; i < 24; i++) {
       const d = (near + far) / 2;
       camera.position.copy(target).addScaledVector(dir, d); camera.lookAt(target); camera.updateMatrixWorld();
-      const ok = corners.every(c => { const p = c.clone().project(camera); return p.z < 1 && Math.abs(p.x) < 0.88 && Math.abs(p.y) < 0.84; });
+      const ok = corners.every(c => { const p = c.clone().project(camera); return p.z < 1 && Math.abs(p.x) < free.x && p.y > free.low && p.y < free.high; });
       if (ok) far = d; else near = d;
     }
     camera.position.copy(target).addScaledVector(dir, far);
+    controls.maxDistance = Math.min(580, Math.max(200, far * 1.25)); // the largest building needs more than 200 m on a phone
     controls.target.copy(target); controls.update(); render();
   }
   const azimuth = () => controls.getAzimuthalAngle(), polar = () => controls.getPolarAngle();
@@ -392,7 +435,10 @@ function create(host, api, on) {
       const height = w.height ?? Math.max(1, ...(near.length ? near : plan.building.rooms).map(r => api.roomBase(r) - base + r.height));
       const holes = ports.filter(p => p.wallId === w.id).map(p => {
         const at = (p.center.x - w.start.x) * ux + (p.center.y - w.start.y) * uy;
-        return { from: at - p.width / 2, to: at + p.width / 2, y0: p.sill, y1: p.sill + p.height };
+        // A sill is measured from the floor of its room, which can be raised above the level.
+        const room = plan.building.rooms.find(r => r.id === p.a) ?? plan.building.rooms.find(r => r.id === p.b);
+        const sill = p.sill + (room ? api.roomBase(room) - base : 0);
+        return { from: at - p.width / 2, to: at + p.width / 2, y0: sill, y1: sill + p.height };
       });
       runs.forEach((run, i) => {
         const thick = run.side ? EXT : INT;
@@ -443,12 +489,18 @@ function create(host, api, on) {
       const pieces = api.pieces(props.scenario, room);
       // The floor is open where a stair comes up.
       const arrivals = pieces.filter(arrives), holes = arrivals.map(arrivalHole);
-      const raise = api.raise(props.scenario, room);
-      if (raise) group.add(box(room.width - INT, raise - 0.01, room.depth - INT, room.x + room.width / 2, lift + raise / 2 - 0.005, room.y + room.depth / 2, M.steel));
-      const tile = new T.Mesh(polygon(outline, lift + raise, 0.5, holes), floors[kind]); tile.receiveShadow = true; group.add(tile);
+      if (lift > 0.01) group.add(box(room.width - INT, lift - 0.01, room.depth - INT, room.x + room.width / 2, lift / 2 - 0.005, room.y + room.depth / 2, M.steel));
+      const tile = new T.Mesh(polygon(outline, lift, 0.5, holes), floors[kind]); tile.receiveShadow = true; group.add(tile);
       const target = new T.Mesh(polygon(outline, lift), M.pick); target.userData = { type: "room", id: room.id, floor }; group.add(target); picks.push(target);
       const slab = new T.Mesh(polygon(outline, -0.16, 0.5, holes), M.slab); group.add(slab);
       if (!props.allLevels) for (const p of arrivals) {
+        if (p.kind === "ramp") { // walls and floor of the storey below, along the opening
+          const hole = arrivalHole(p), deep = p.rise, out = [];
+          hole.forEach(([x, z], i) => { const [a, b] = hole[(i + 1) % hole.length], t = lift - 0.01, u = lift - deep;
+            out.push(x, t, z, a, t, b, a, u, b, x, t, z, a, u, b, x, u, z); });
+          const shape = new T.BufferGeometry(); shape.setAttribute("position", new T.Float32BufferAttribute(out, 3)); shape.computeVertexNormals();
+          group.add(new T.Mesh(shape, M.well), new T.Mesh(polygon(hole, lift - deep), M.well)); continue;
+        }
         const round = p.kind === "spiral", r = p.width / 2, deep = p.rise ?? 3.1;
         const shaft = round ? new T.CylinderGeometry(r, r, deep, 40) : new T.BoxGeometry(p.width, deep, p.depth);
         const lid = shaft.groups[round ? 1 : 2], index = Array.from(shaft.index.array); // open at the top
@@ -461,7 +513,7 @@ function create(host, api, on) {
           const g = new T.BufferGeometry().setFromPoints(pts.map(([a, b]) => new T.Vector3(a, lift + 0.01, b)));
           group.add(new T.LineLoop(g, M.line)); continue;
         }
-        const item = piece.kind === "halfturn" ? halfTurn(piece, !props.allLevels) : piece.rise ? steelStairs(piece, !props.allLevels) : piece.kind === "stairs" ? stairs(piece, room.height) : furniture(piece);
+        const item = piece.kind === "ramp" ? turningRamp(piece, !props.allLevels) : piece.kind === "halfturn" ? halfTurn(piece, !props.allLevels) : piece.rise ? steelStairs(piece, !props.allLevels) : piece.kind === "stairs" ? stairs(piece, room.height) : furniture(piece);
         item.position.y += lift; group.add(item);
       }
       const cx = room.x + room.width / 2, cz = room.y + room.depth / 2;
@@ -540,7 +592,7 @@ function create(host, api, on) {
         const at = api.point(p), selected = props.selected.type === "opening" && props.selected.id === p.id;
         if (api.overhead(p)) {
           if (p.kind === "vertical") {
-            if (room?.role !== "stair") {
+            if (room?.role !== "stair" && !api.turningRamp(p)) {
               const g = new T.EdgesGeometry(new T.BoxGeometry(Math.min(p.width, 5), 0.02, p.width));
               const hole = new T.LineSegments(g, M.edge); hole.position.set(at.x, lift + 0.03, at.y); moving.add(hole);
             }
@@ -592,8 +644,7 @@ function create(host, api, on) {
       const level = levelOf(api.floorOf(item));
       if (!level) return null;
       const room = level.plan.building.rooms.find(r => r.id === item.roomId) ?? [...rooms.values()].find(r => r.level === level && inside(r.outline, item.position.x, item.position.y))?.room;
-      const raise = api.raise(props.scenario, room);
-      return { level, y: level.y + (room ? api.roomBase(room) - level.base : 0) + raise, room, height: (room?.height ?? 2.5) - raise };
+      return { level, y: level.y + (room ? api.roomBase(room) - level.base : 0), room, height: room?.height ?? 2.5 };
     };
     const ring = (type, item, x, y, z, r) => {
       if (props.selected.type !== type || props.selected.id !== item.id) return;
@@ -800,7 +851,7 @@ function create(host, api, on) {
   }
   const resize = new ResizeObserver(([entry]) => {
     size = { w: entry.contentRect.width, h: entry.contentRect.height }; if (!size.w || !size.h) return;
-    renderer.setSize(size.w, size.h); camera.aspect = size.w / size.h; camera.updateProjectionMatrix();
+    renderer.setSize(size.w, size.h); frameCamera();
     if (props && !touched) fit(...angles[preset]); render();
   });
   resize.observe(host);

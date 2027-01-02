@@ -81,6 +81,33 @@ test('both car parks use the half-turn stair in every stairwell', () => {
   }
 });
 
+test('the ramp of scenario 03 faces the garage door between the light wells and turns by 90 degrees', () => {
+  const preset = presets.find(item => item.id === 'parking-3-false');
+  for (const situation of Object.keys(preset.situations)) {
+    const scenario = preset.create(situation), ports = scenario.building.openings;
+    const garage = ports.find(port => port.id === 'entry--1');
+    const wells = ports.filter(port => port.kind === 'lightwell').map(port => port.center.x);
+    for (const [floor, up, down, count] of [[-1, false, true, 5], [-2, true, true, 9], [-3, true, false, 9]]) {
+      const room = scenario.building.rooms.find(item => item.id === 'parking-' + floor);
+      const pieces = furnish(scenario, room), ramps = pieces.filter(piece => piece.kind === 'ramp');
+      assert.equal(ramps.length, 1);
+      const [{ path, ...ramp }] = ramps;
+      assert.deepEqual([ramp.up, ramp.down], [up, down]);
+      const [[x0, y0], [x1, y1]] = path.middle, [[x2, y2], [x3, y3]] = path.middle.slice(-2);
+      assert.ok(Math.abs(x1 - x0) < 1e-9 && y1 < y0, 'starts northwards');
+      assert.ok(x3 < x2 && Math.abs(y3 - y2) < 1e-9, 'ends westwards');
+      for (const [x] of [path.left[0], path.right[0]]) assert.ok(Math.abs(x - garage.center.x) <= garage.width / 2);
+      assert.ok(ramp.x >= Math.min(...wells) && ramp.x + ramp.width <= Math.max(...wells));
+      assert.equal(pieces.filter(piece => piece.kind === 'stall').length, count);
+    }
+    // A former exercise keeps its straight ramp.
+    for (const port of ports) if (port.id.startsWith('parking-link-')) port.center = { x: 8.5, y: 10 };
+    const former = furnish(scenario, scenario.building.rooms.find(item => item.id === 'parking--2'));
+    assert.equal(former.filter(piece => piece.kind === 'stall').length, 14);
+    assert.ok(former.every(piece => piece.kind === 'stall'));
+  }
+});
+
 test('RAMA stairs stop where they arrive', () => {
   const scenario = presets.find(preset => /rama/i.test(preset.id)).create();
   const stairs = scenario.building.rooms.filter(room => room.role === 'stair')

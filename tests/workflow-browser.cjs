@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {situationFile}=require('./situation-file.cjs');
-const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).href;
+const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.2.html')).href;
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
@@ -75,7 +75,8 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).h
     const page=await open({width:1440,height:900});
     await page.locator('input[type=file]').setInputFiles(situationFile('apartment','apartment-fire'));
     await page.waitForFunction(()=>/1 F/i.test(document.querySelector('.left-panel').innerText));
-    await page.getByLabel('Vitesse').selectOption({index:3}).catch(()=>{});
+    await page.getByLabel('Vitesse').selectOption('5');
+    assert.deepEqual(await page.getByLabel('Vitesse du temps').locator('option').allTextContents(),['×1','×5','×10']);
     await page.getByRole('button',{name:'Démarrer'}).click();
     await page.waitForTimeout(2500);
     await page.locator('.opening-state').first().click();
@@ -100,6 +101,47 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).h
     await page.getByRole('button',{name:'Rapport'}).click();
     assert.match(await dialog.getByRole('textbox',{name:'Observations'}).innerText(),/Porte ouverte trop tard/);
   };
+  const shared=async()=>{
+    const page=await open({width:1440,height:900});
+    const mode=page.getByLabel('Mode de simulation'), height=page.locator('input[aria-label="HSP · RDC"]');
+    const state=page.locator('.opening-state').first();
+    const ready=()=>page.locator('.exercise-preparing').waitFor({state:'detached'});
+    const settings=async()=>{if(!await height.isVisible())await page.locator('.thermal-card summary').first().click();};
+    await settings();
+    const before=Number(await height.inputValue()), door=await state.innerText();
+    await height.press('ArrowRight');
+    await state.click();
+    const changed=await state.innerText();
+    assert.notEqual(changed,door);
+    await mode.selectOption('exercise');
+    await settings();
+    assert.equal(Number(await height.inputValue()),before+.01,'the exercise takes the height');
+    await ready(); // the height is locked while the first five minutes are computed
+    await height.press('ArrowRight');
+    await ready();
+    const own=await state.innerText();
+    await mode.selectOption('standard');
+    await settings();
+    assert.equal(Number(await height.inputValue()),before+.02,'and gives it back');
+    assert.equal(await state.innerText(),changed,'openings stay with their mode');
+    await mode.selectOption('exercise');
+    assert.equal(await state.innerText(),own);
+  };
+  const dual=async()=>{
+    const page=await open({width:1440,height:900});
+    await page.getByTitle('Plan et 3D').click();
+    const plan=page.locator('.plan-host'), space=page.locator('.view3d'), bar=page.getByRole('separator',{name:'Largeur du plan'});
+    await page.locator('.view3d-canvas').waitFor();
+    const a=await plan.boundingBox(), b=await space.boundingBox();
+    assert.ok(Math.abs(a.width-b.width)<2 && a.x+a.width<=b.x && a.height>300);
+    await bar.press('ArrowRight');
+    assert.ok((await plan.boundingBox()).width>a.width);
+    const state=page.locator('.opening-state').first(), before=await state.innerText();
+    await state.click();
+    assert.notEqual(await state.innerText(),before);
+    await page.getByTitle('Plan 2D').click();
+    assert.equal(await space.count(),0);
+  };
   const small=async()=>{
     for(const [width,height] of [[360,740],[390,844],[768,1024],[844,390],[1024,768]]){
       const page=await open({width,height});
@@ -116,7 +158,7 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.0.html')).h
     }
   };
   try{
-    await Promise.all([undoRedo(),autosave(),report(),small()]);
-    console.log('OK · Annulation, reprise après fermeture, rapport et petits écrans.');
+    await Promise.all([undoRedo(),autosave(),report(),shared(),dual(),small()]);
+    console.log('OK · Annulation, reprise après fermeture, rapport, bâtiment commun aux modes, plan et 3D ensemble, petits écrans.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -15057,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.1.0",
+    version: "1.1.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15415,6 +15415,46 @@ Error generating stack: ` +
   }
   const PARKING_STALL_WIDTH = 2.5;
   const PARKING_CAGE_DOOR_Y_M = 12; // at the south end of the cage, away from the stair
+  // Ramp of scenario 03: one 4 m lane facing the garage door, between the two light wells. It leaves the aisle
+  // northwards, turns 90° to the west and arrives one storey below. Its centre tells it from the former straight ramp.
+  const PARKING_RAMP_CENTRE = { x: 13.18, y: 5.02 };
+  const isTurningRamp = port => port.kind === "vertical" && port.id.startsWith("parking-link-") &&
+    port.center.x === PARKING_RAMP_CENTRE.x && port.center.y === PARKING_RAMP_CENTRE.y;
+  const turningRamp = (() => {
+    const top = 9, end = 8, pivot = { x: 11.2, y: 7 }, inner = 0.8, lane = 4;
+    const rows = [];
+    for (let i = 0; i < 4; i++) rows.push([pivot.x, top - (top - pivot.y) * i / 4, 1, 0]);
+    for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 * i / 12; rows.push([pivot.x, pivot.y, Math.cos(a), -Math.sin(a)]); }
+    for (let i = 1; i <= 4; i++) rows.push([pivot.x - (pivot.x - end) * i / 4, pivot.y, 0, -1]);
+    const at = ([x, y, dx, dy], r) => [x + dx * r, y + dy * r];
+    const left = rows.map(row => at(row, inner)), right = rows.map(row => at(row, inner + lane)), middle = rows.map(row => at(row, inner + lane / 2));
+    let length = 0;
+    const along = middle.map(([x, y], i) => length += i ? Math.hypot(x - middle[i - 1][0], y - middle[i - 1][1]) : 0);
+    return { left, right, middle, along: along.map(value => value / length), length };
+  })();
+  function rampPiece(scenario, room) {
+    const ramps = scenario.building.openings.filter(port => isTurningRamp(port) && [port.a, port.b].includes(room.id));
+    if (!ramps.length) return;
+    return { kind: "ramp", x: 8, y: 2.2, width: 8, depth: 6.8, rise: 3, path: turningRamp,
+      up: ramps.some(port => port.a === room.id), down: ramps.some(port => port.b === room.id) };
+  }
+  // The lane is drawn from the aisle down to the next storey. The arrow always shows the way down.
+  function drawTurningRamp(context, piece, scale) {
+    const { left, right, middle } = piece.path;
+    const trace = points => points.forEach(([x, y], i) =>
+      context[i ? "lineTo" : "moveTo"]((x - piece.x) * scale, (y - piece.y) * scale));
+    context.fillStyle = "#f6f7f8";
+    context.beginPath(); trace([...left, ...[...right].reverse()]); context.fill();
+    context.strokeStyle = PLAN_LINE;
+    for (const i of [0, left.length - 1]) { context.beginPath(); trace([left[i], right[i]]); context.stroke(); }
+    context.strokeStyle = PLAN_WALL;
+    context.lineWidth = 1.4;
+    for (const side of [left, right]) { context.beginPath(); trace(side); context.stroke(); }
+    context.lineWidth = 1.2;
+    context.beginPath(); trace(middle.slice(1, -1)); context.stroke();
+    const [x, y] = middle.at(-2);
+    context.beginPath(); trace([[x + 0.3, y - 0.2], [x, y], [x + 0.3, y + 0.2]]); context.stroke();
+  }
   const isGarageDoor = opening => opening.kind === "ramp" && opening.id === "entry--1";
   const hasOpeningStateColour = opening => ["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening);
   const openingStateColour = opening => opening.fraction > 0 ? "#15734a" : "#b3262c";
@@ -15572,7 +15612,7 @@ Error generating stack: ` +
         let u = l.building.openings[l.building.openings.length - 1];
         i === "parking" &&
           ((u.name = `Rampe ${Xt(a)} → ${Xt(a + 1)}`),
-          (u.center = { x: 8.5, y: 10 }),
+          (u.center = { ...PARKING_RAMP_CENTRE }),
           (u.width = 6));
       }
     return (
@@ -15592,7 +15632,8 @@ Error generating stack: ` +
   }
   // Plan caisson-vierge, slides 1–3. Clear spans in metres, walls represented
   // by shared edges. Only the vertical dimensions still use maritime defaults.
-  const ramaModule = { short:5.86, long:9.80, width:2.24, upper:7.315-.20, height:2.39, pitch:2.591 };
+  const ramaModule = { short:5.86, long:9.80, width:2.24, upper:7.315-.20, height:2.39, pitch:2.591,
+    cellRaise:.60, cellDoor:1.40 };
   const ramaHallName = "Grand volume";
   const ramaIsolationDoor = "f0-opening-isolation";
   const inRamaCell = fire => fire.roomId==="f0-isolated";
@@ -15624,6 +15665,7 @@ Error generating stack: ` +
       reference:"Plan caisson-vierge · diapositives 1 à 3 et Coupe_Caisson_RAMA_PDF · coupes 4 et 5",
       assumptions:[
         "Cotes intérieures en mètres. Les parois communes sont représentées sans épaisseur.",
+        "Foyer isolé surélevé de 60 cm, sous le même plafond, avec une porte de 1,40 m de haut.",
         "HSP et dénivelé standard. Largeur du foyer isolé, longueur de la prolongation nord et porte estimées.",
         "Les foyers bleu et vert sont au RDC. Les emplacements mobiles aux étages sont libres.",
       ],
@@ -15681,6 +15723,11 @@ Error generating stack: ` +
       door("terrace","Porte écurie vers la terrasse","tower",null,tower,1.91,.98),
       shutter("front","Volet sud du caisson","tower",upper-.69,short),
     ]);
+    // The isolated fire stands on a raised floor under the same ceiling. Its sill is
+    // measured from that floor, so the top of the door stays 2 m above the passage.
+    const cell=scenario.building.rooms.find(room=>room.id==="f0-isolated");
+    Object.assign(cell,{elevation:ramaModule.cellRaise,height:Math.round((height-ramaModule.cellRaise)*1000)/1000});
+    scenario.building.openings.find(port=>port.id===ramaIsolationDoor).height=ramaModule.cellDoor;
     // Both ends of each internal stair share the same plan coordinates.
     for(const [floor,key,name,x,y,width] of [
       [0,"straight","Escalier droit",3.46,1.12,.8],
@@ -17549,7 +17596,7 @@ Error generating stack: ` +
   const MAX_SCENARIO_NAME_LENGTH = 160;
   const MAX_SCENARIO_OBJECTIVE_LENGTH = 1000;
   const viewDefaults = {
-    mode: "plan", orientation: "auto", position: 0.5, split: 0.6,
+    mode: "plan", orientation: "auto", position: 0.5, split: 0.5,
     smoke: true, particles: true, fresh: true, hot: true, pressures: false,
     temperatures: true, rates: true, names: true, line: true, neutral: true,
     numbers: true, dimensions: false, flows: true, table: false,
@@ -17561,7 +17608,7 @@ Error generating stack: ` +
       if (typeof result[key] === "boolean" && typeof saved?.[key] === "boolean") result[key] = saved[key];
     }
     // Exercises saved in the former section views open on the plan.
-    if (["plan", "3d"].includes(saved?.mode)) result.mode = saved.mode;
+    if (["plan", "3d", "dual"].includes(saved?.mode)) result.mode = saved.mode;
     if (["auto", "long", "cross"].includes(saved?.orientation)) result.orientation = saved.orientation;
     if (Number.isFinite(saved?.position)) result.position = Li(saved.position, 0, 1);
     if (Number.isFinite(saved?.split)) result.split = Li(saved.split, 0.25, 0.75);
@@ -17586,6 +17633,22 @@ Error generating stack: ` +
         vent.rise = height / 2;
       }
     }
+  }
+  // Standard and Exercices show the same building: ceiling heights follow, equipment and opening states do not.
+  function withBuildingOf(scenario, source) {
+    if (!source || scenario.thermalStudy || source.thermalStudy) return scenario;
+    const next = tn(scenario);
+    for (const level of new Set(next.building.rooms.map(R))) {
+      const heightOf = ({ building }) => building.rooms.find(room => R(room) === level)?.height;
+      const height = heightOf(source);
+      if (height === undefined || height === heightOf(next)) continue;
+      resizeLevel(next.building, level, height);
+      for (const vent of next.building.openings) {
+        const same = R(vent) === level && vent.kind === "roof" && source.building.openings.find(port => port.id === vent.id);
+        if (same) Object.assign(vent, { sill: same.sill, rise: same.rise });
+      }
+    }
+    return next;
   }
   function Ho(t) {
     if (t.length > 1e6)
@@ -18453,6 +18516,11 @@ Error generating stack: ` +
     const recess = recessBounds(e);
     if (recess) l.push(recess);
     if (e.role === "parking") {
+      const ramp = rampPiece(t, e);
+      if (ramp) {
+        n.push(ramp);
+        if (ramp.up) l.push({ x: e.x, y: e.y, width: ramp.x - e.x, depth: 5 }); // way out of the ramp
+      }
       if (e.bays) return e.bays.map(bay => ({
         ...bay,
         kind: "stall",
@@ -18659,7 +18727,7 @@ Error generating stack: ` +
   function parkingAisleLabel(plan,room) {
     if(room.role!=="parking" || room.bays || room.depth<16)return;
     const ramp=plan.building.openings.find(port=>port.kind==="vertical" && [port.a,port.b].includes(room.id));
-    return {x:ramp?ramp.center.x+3.1:room.x+.7,y:room.y+9.8};
+    return {x:!ramp?room.x+.7:isTurningRamp(ramp)?17:ramp.center.x+3.1,y:room.y+9.8};
   }
   // Architectural symbols are separate from the air network. Stair footprints
   // also reserve space for the room captions and the equipment overlays.
@@ -18743,8 +18811,9 @@ Error generating stack: ` +
       (t.lineJoin = "round"));
     for (const u of pieces) {
       (t.save(), t.translate(l(u.x), a(u.y)));
-      if(u.kind==="flight" || u.kind==="spiral" || u.kind==="halfturn") {
-        if(u.kind==="halfturn")drawHalfTurnStair(t,u,i);
+      if(u.kind==="flight" || u.kind==="spiral" || u.kind==="halfturn" || u.kind==="ramp") {
+        if(u.kind==="ramp")drawTurningRamp(t,u,i);
+        else if(u.kind==="halfturn")drawHalfTurnStair(t,u,i);
         else drawRamaStairs(t,u,i);
         t.restore();
         continue;
@@ -20119,9 +20188,7 @@ Error generating stack: ` +
       const members = group?.rooms ?? [room];
       const area = members.reduce((sum,item)=>sum+roomArea(item),0);
       const name = group?.name ?? room.name;
-      const heights = new Set(members.map(item=>item.height));
       entries.push({room, members, name, number:entries.length+1,
-        ceiling:heights.size===1 ? "HSP "+yt(room.height,2)+" m" : "",
         area:area.toLocaleString("fr-CH",{maximumFractionDigits:1})+" m²"});
     }
     return entries;
@@ -20231,6 +20298,7 @@ Error generating stack: ` +
     for (const port of plan.building.openings) {
       if (port.kind==="vertical") {
         if (plan.building.rooms.some(room=>room.role==="parking" && [port.a,port.b].includes(room.id)))
+          isTurningRamp(port) ? point({x:8,y:2.2},0,0,8*scale,6.8*scale) :
           point(port.center,-2.6*scale,-port.width*scale/2-16,5.2*scale,port.width*scale+16);
         continue;
       }
@@ -20298,18 +20366,13 @@ Error generating stack: ` +
       if(!Gi(shape.bounds,viewport))continue;
       const candidates=roomLabelTitles(name);
       let best;
-      const place=(title,ceiling)=>labelWithinRoom(shape,{title,ceiling,number:entry.number,
-        width:4+Math.max(...[...title.map(text=>width(text,PLAN_NAME_FONT)),width(area,PLAN_MEASUREMENT_FONT),
-          ceiling?width(ceiling,PLAN_MEASUREMENT_FONT):0,smokeWidth]),
-        depth:(title.length+1+(ceiling?1:0)+(smokeWidth?1:0))*PLAN_LABEL_LINE_HEIGHT+2,
+      const place=title=>labelWithinRoom(shape,{title,number:entry.number,
+        width:4+Math.max(...[...title.map(text=>width(text,PLAN_NAME_FONT)),width(area,PLAN_MEASUREMENT_FONT),smokeWidth]),
+        depth:(title.length+1+(smokeWidth?1:0))*PLAN_LABEL_LINE_HEIGHT+2,
       },viewport,occupied,shape.furniture,clearance);
       for(const title of candidates) {
-        const result=place(title,"");
-        if(!result)continue;
-        // The ceiling height is added only where it covers no furniture and keeps the full name.
-        const detailed=entry.ceiling && title===candidates[0] && place(title,entry.ceiling);
-        best=detailed && !detailed.backdrop ? detailed : result;
-        break;
+        best=place(title);
+        if(best)break;
       }
       if(best){
         if(room.role==="parking")best.backdrop=true;
@@ -20405,7 +20468,7 @@ Error generating stack: ` +
     }
     for(const marker of result.markers)numberTag(marker.number,marker.x+marker.width/2,marker.y+8);
     for(const label of result.labels) {
-      const {x,y,width,depth,number,title,ceiling,external,backdrop}=label;
+      const {x,y,width,depth,number,title,external,backdrop}=label;
       const entry=entries[number-1];
       if(external)numberTag(number,x+8,y+8);
       else if(backdrop || entry.smoke) {
@@ -20413,7 +20476,7 @@ Error generating stack: ` +
         context.fillRect(x,y,width,depth);
       }
       context.textAlign=external?"left":"center";
-      const lines=[...title,entry.area,...(ceiling?[ceiling]:[]),...(entry.smoke?[entry.smoke]:[])];
+      const lines=[...title,entry.area,...(entry.smoke?[entry.smoke]:[])];
       lines.forEach((text,index)=>{
         context.font=index<title.length?PLAN_NAME_FONT:PLAN_MEASUREMENT_FONT;
         context.fillStyle=index<title.length?"#0b0b0e":"#343436";
@@ -20804,6 +20867,22 @@ Error generating stack: ` +
               if (goesDown) directions.push(direction);
               else directions.unshift(direction);
             }
+          }
+          if (isTurningRamp(c)) {
+            // Level names stand on the lane: downwards at its start, upwards where the upper ramp arrives.
+            r.font = PLAN_SYMBOL_FONT;
+            r.textAlign = "center";
+            r.fillStyle = "#6d6d6e";
+            r.fillText("Rampe", s(9.5), m(5.6));
+            for (const { goesDown, destination } of directions) {
+              const x = s(goesDown ? 14 : 9.2), y = m(goesDown ? 8.45 : 3.1);
+              const text = (goesDown ? "↓ " : "↑ ") + destination, width = r.measureText(text).width + 6;
+              r.fillStyle = "#fff";
+              r.fillRect(x - width / 2, y - 10, width, 14);
+              r.fillStyle = "#4b4d52";
+              r.fillText(text, x, y);
+            }
+            continue;
           }
           const halfLength = 2.6 * o;
           const halfWidth = c.width * o / 2;
@@ -22158,7 +22237,7 @@ Error generating stack: ` +
       },
     },
     "parking-3-false": {
-      description: "Parking sur trois niveaux, reliés par une rampe à gauche et desservis par deux cages d’escalier. Au R-1, un local borgne se trouve à droite, accessible près de la place P4.",
+      description: "Parking sur trois niveaux, reliés par une rampe en face de la porte du garage, entre les deux sauts-de-loup, et desservis par deux cages d’escalier. Au R-1, un local borgne se trouve à droite, accessible par l’angle nord-est du parking.",
       prepare: "Suivre en vue 3D les rampes et les liaisons des deux cages entre R-3 et R-1.",
       objectives: ["Observer la propagation depuis le R-3 dans la cage A ouverte aux trois niveaux.", "Comparer les mesures aux trois niveaux et contrôler les échanges avec la cage B."],
       watch: "Distinguer une hausse de fumée dans un autre niveau d’un changement de sens du débit. La réserve de combustible limite la durée du foyer.",
@@ -22821,7 +22900,8 @@ Error generating stack: ` +
 
   function ViewControls({view, update}) {
     const modes = [["plan","Plan 2D","M3 3h18v18H3z M3 11h10V3 M13 16v5"],
-      ["3d","Vue 3D","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"]];
+      ["3d","Vue 3D","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"],
+      ["dual","Plan et 3D","M3 4h18v16H3z M12 4v16"]];
     const full = async event => {
       const target=event.currentTarget.closest(".main-panel");
       try {
@@ -22837,21 +22917,11 @@ Error generating stack: ` +
         el("svg",{width:17,height:17,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8},
           el("path",{d:path})),key!=="expand" && el("span",null,label))));
   }
-  // 3D drawing only: the isolated fire of the RAMA stands 60 cm above the floor, so its door is shorter.
-  // The top of the door stays where it is. The engine keeps its own door and volume.
-  const ramaRaise = (scenario, room) => scenario.thermalStudy === "rama" && room?.id === planId(0, "", "isolated") ? 0.6 : 0;
-  function spacePlan(scenario, ...rest) {
-    const plan = J1(scenario, ...rest);
-    if (scenario.thermalStudy !== "rama") return plan;
-    const openings = plan.building.openings.map(port => port.id === planId(0, "", "opening-isolation")
-      ? { ...port, sill: port.sill + 0.6, height: port.height - 0.6 } : port);
-    return { ...plan, building: { ...plan.building, openings } };
-  }
   // What the 3D view reads from the application. Nothing here changes the exercise or the results.
   const spaceSignatures = new WeakMap();
   const spaceView = {
-    floorOf: R, roomOutline, roomBase, plan: spacePlan, raise: ramaRaise, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
-    permanentlyOpen: isPermanentlyOpen, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
+    floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
+    permanentlyOpen: isPermanentlyOpen, turningRamp: isTurningRamp, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
     marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible,
     smokeText: labelSmoke,
     // Same indicative profile as the vertical section. No layer height is computed.
@@ -22937,7 +23007,7 @@ Error generating stack: ` +
           event.preventDefault();
           update({split:Li(view.split+(event.key==="ArrowLeft"?-.05:.05),.25,.75)});
         }
-      },onDoubleClick:()=>update({split:.6})});
+      },onDoubleClick:()=>update({split:.5})});
   }
 
   function sectionAir(box,geometry,props,port,cx,cy,overhead,facade=0) {
@@ -23024,7 +23094,21 @@ Error generating stack: ` +
     if(key==="mechanical")demo.fans.push({...Da(demo,{x:7,y:5.5},0),angle:90,speed:1});
     return demo;
   }
-  function ThermalSettings({scenario,floor,edit,resize,started,load}) {
+  // An exercise computes its first five minutes again for each height, so the value is applied on release.
+  function HeightSlider({ name, value, min, max, disabled, late, apply }) {
+    const [draft, setDraft] = tt.useState(null);
+    const shown = draft ?? value;
+    const commit = () => {
+      if (draft === null) return;
+      setDraft(null);
+      if (draft !== value) apply(draft);
+    };
+    return el("label", null, el("span", null, name, el("b", null, yt(shown, 2) + " m")),
+      el("input", { type: "range", "aria-label": name, min, max, step: .01, value: shown, disabled,
+        onChange: event => late ? setDraft(+event.target.value) : apply(+event.target.value),
+        onPointerUp: commit, onKeyUp: commit, onBlur: commit }));
+  }
+  function ThermalSettings({scenario,floor,edit,resize,resizable,started,load}) {
     const env=scenario.environment;
     const range=levelHeightRange(scenario.building,floor);
     const height=scenario.building.rooms.find(room=>R(room)===floor).height;
@@ -23042,11 +23126,12 @@ Error generating stack: ` +
             onClick:()=>edit({temperatureC,indoorC})},label))),
         slider("Extérieur",env.temperatureC,-20,45,1," °C",temperatureC=>edit({temperatureC})),
         slider("Intérieur initial",env.indoorC,0,40,1," °C",indoorC=>edit({indoorC})),
-        scenario.thermalStudy!=="rama" && slider("HSP · "+Xt(floor),height,range.min,range.max,.01," m",resize,started||range.min>=range.max),
+        scenario.thermalStudy!=="rama" && el(HeightSlider,{key:"height-"+floor,name:"HSP · "+Xt(floor),value:height,min:range.min,max:range.max,
+          late:Boolean(scenario.exerciseStart),apply:resize,disabled:!resizable||range.min>=range.max}),
         slider("Coefficient Cd",env.discharge,.1,1,.01,"",discharge=>edit({discharge})),
         slider("Extinction sous O₂",extinctionOxygen(env),0,18,.5," %",limit=>edit({extinctionOxygen:limit})),
         el("small",null,"Sous cette limite, il ne reste que des braises. À 0 %, l’extinction est désactivée."),
-        started && el("small",null,scenario.thermalStudy==="rama"?"Réinitialiser pour appliquer l’intérieur initial.":"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
+        started && el("small",null,scenario.thermalStudy==="rama"?"Réinitialiser pour appliquer l’intérieur initial.":resizable?"Réinitialiser pour appliquer l’intérieur initial. Changer la hauteur recalcule les cinq premières minutes.":"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
         el("label",null,"Démonstrations",el("select",{"aria-label":"Démonstrations",value:"",
           onChange:event=>load(event.target.value)},el("option",{value:"",disabled:true},"Choisir un exercice…"),
           ...Object.entries(stackExamples).map(([key,[label]])=>el("option",{key,value:key},label))))));
@@ -23789,6 +23874,8 @@ Error generating stack: ` +
         if (session && hasUnsavedSettings(session)) setPendingOpen({ open, canSave });
         else open();
       },
+      // Until the clock runs: at 00:00, or after the first five minutes computed for an exercise.
+      heightEditable = () => !u && preparing === null && n.current.ticks * SIMULATION_STEP_SECONDS <= (t.exerciseStart ? 300 : 0),
       openScenario = (scenario, presetId, initial = scenario, mode = currentMode, saved) => {
         if (mode === "exercise" && !scenario.thermalStudy) {
           scenario = {...scenario,exerciseStart:true};
@@ -23810,7 +23897,13 @@ Error generating stack: ` +
       },
       lf = (id) => {
         const preset = visiblePresets.find(item=>item.id===id);
-        confirmReplace(() => openScenario(preset.create(), id));
+        confirmReplace(() => openPreset(preset, id));
+      },
+      // A scenario already open in the other mode lends its building.
+      openPreset = (preset, id, situation, mode = currentMode) => {
+        const other = modeSessions.current[{ standard: "exercise", exercise: "standard" }[mode]];
+        const scenario = preset.create(situation);
+        openScenario(other?.presetId === id ? withBuildingOf(scenario, other.scenario) : scenario, id, scenario, mode);
       },
       rememberMode = () => {
         modeSessions.current[currentMode] = currentSession();
@@ -23818,10 +23911,13 @@ Error generating stack: ` +
       changeMode = (mode) => {
         rememberMode();
         const saved = modeSessions.current[mode];
-        if (saved) openScenario(saved.scenario, saved.presetId, saved.initial, mode, saved.savedSettings);
+        if (saved) {
+          const shared = saved.presetId && saved.presetId === C;
+          openScenario(shared ? withBuildingOf(saved.scenario, t) : saved.scenario, saved.presetId, saved.initial, mode, saved.savedSettings);
+        }
         else {
           const preset = presetsForMode(mode)[0];
-          openScenario(preset.create(),preset.id,undefined,mode);
+          openPreset(preset,preset.id,undefined,mode);
         }
         if (mode !== "exercise") an("Mode changé. Simulation remise à zéro.");
       },
@@ -24214,7 +24310,7 @@ Error generating stack: ` +
                           value: t.situation,
                           onChange: event => {
                             const situation = event.target.value;
-                            confirmReplace(() => openScenario(startingPreset.create(situation), startingPreset.id));
+                            confirmReplace(() => openPreset(startingPreset, startingPreset.id, situation));
                           },
                           children: [
                             !hasOwnKey(startingPreset.situations,t.situation) &&
@@ -24353,10 +24449,10 @@ Error generating stack: ` +
                     }),
                   ],
                 }),
-                el(ThermalSettings,{scenario:t,floor:S,started:a.time>0 || u,edit:updateEnvironment,
+                el(ThermalSettings,{scenario:t,floor:S,started:a.time>0 || u,resizable:heightEditable(),edit:updateEnvironment,
                   load:key=>confirmReplace(()=>openScenario(stackDemo(key),"")),
                   resize:height=>{
-                    if (n.current.ticks || u) return;
+                    if (!heightEditable()) return;
                     const next=tn(t);
                     resizeLevel(next.building,S,height);
                     Xi(next);
@@ -24576,7 +24672,8 @@ Error generating stack: ` +
                   ],
                 }),
                 (0, d.jsxs)("div", {
-                  className: "canvas-wrapper " + (view.mode==="3d"?"space-only":""),
+                  className: "canvas-wrapper " + ({"3d":"space-only",dual:"dual"}[view.mode]??""),
+                  style: view.mode==="dual" ? {gridTemplateColumns:`minmax(0,${view.split}fr) 12px minmax(0,${1-view.split}fr)`} : undefined,
                   children: [
                     (0, d.jsx)($1, {
                       scenario: t,
@@ -24602,7 +24699,8 @@ Error generating stack: ` +
                         Yo.current = y;
                       },
                     }),
-                    view.mode==="3d" && el(View3D,{scenario:t,state:a,selected:m,tool:r,floor:S,planBuilding:planGroup,
+                    view.mode==="dual" && el(ViewDivider,{key:"divider",view,update:updateView}),
+                    view.mode!=="plan" && el(View3D,{scenario:t,state:a,selected:m,tool:r,floor:S,planBuilding:planGroup,
                       viewRevision:planViewRevision,view,update:updateView,floors:planFloors.length,
                       planTarget,planActions,onPick:pickIn3D,onStorey:openStorey}),
                   ],
@@ -24695,7 +24793,7 @@ Error generating stack: ` +
                               "aria-label": "Vitesse du temps",
                               value: f,
                               onChange: (y) => h(Number(y.target.value)),
-                              children: [0.5, 1, 2, 5, 10].map((y) =>
+                              children: [1, 5, 10].map((y) =>
                                 (0, d.jsxs)(
                                   "option",
                                   {

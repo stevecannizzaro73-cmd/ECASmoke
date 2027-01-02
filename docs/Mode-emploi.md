@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v1.1.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v1.1.2.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -27,7 +27,7 @@ Choisis le **Mode de simulation** et un **Scénario**. Le mode **Standard** regr
 - Les bandeaux, la barre de simulation et la légende s’affinent sur les fenêtres peu hautes pour laisser davantage de place au plan. Le plan s’ouvre à **100 %**, son cadrage de référence agrandi. Utilise **+** et **−** pour régler le zoom ou **Recentrer le plan** pour revenir à ce cadrage.
 - Au-dessus des outils, la carte du bâtiment indique le nombre de niveaux, le nombre de volumes et la surface totale. Le menu **Niveau affiché** suit l’ordre des étages du haut vers le bas. Les niveaux positifs sont au-dessus du RDC, et les sous-sols sont en dessous. Les flèches **↑** et **↓** permettent de monter et de descendre dans le menu.
 - Clique sur une pièce du plan pour afficher son nom et sa surface en m². Les autres pièces restent sans étiquette. Le texte se place à l’intérieur de la pièce et tient compte des murs, des ouvrants et des équipements. Dans les petites pièces, le nom peut être abrégé ou remplacé par un repère numéroté, avec le détail en marge quand la place le permet.
-- L’étiquette indique aussi la hauteur sous plafond (HSP) quand elle tient dans la pièce sans couvrir le mobilier. Dans les scénarios 01 à 03, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs. Elles sont masquées au départ.
+- L’étiquette ne donne pas la hauteur sous plafond (HSP), qui se lit dans l’inspecteur. Dans les scénarios 01 à 03, **Cotes** sous le plan affiche ou masque les dimensions, mesurées à l’axe des murs. Elles sont masquées au départ.
 - Ouvre **Locaux** sous le plan pour retrouver tous les noms complets et les surfaces du niveau et du bâtiment affichés. Clique sur une ligne, un repère ou son texte en marge pour sélectionner la pièce. Utilise **Échap** pour fermer la liste. Les locaux absents de l’image du plan sont repris sous le plan lors de l’export PNG.
 - Pour les caves communicantes, le plan indique la surface totale du groupe. L’inspecteur distingue cette surface de celle de la partie sélectionnée.
 - Sélectionne un local pour lire sa hauteur sous plafond et son volume dans l’inspecteur. L’inspecteur affiche la HSP en lecture seule. Par défaut, elle vaut 2,50 m aux niveaux de logements et 2,60 m aux niveaux de parking souterrain. Les autres locaux ont leurs cotes propres.
@@ -157,7 +157,7 @@ Sous 12 % vol. d’oxygène, les flammes s’arrêtent. Des braises subsistent �
 
 Le fichier *Plan caisson-vierge* fournit les cotes horizontales. Les modules de 6,06 × 2,44 m mesurent 5,86 × 2,24 m à l’intérieur. Le caisson sud mesure 9,80 × 2,24 m utiles. Au R+1, la largeur utile est estimée à 7,115 m d’après la cote hors tout de 7,315 m et les deux parois extérieures de 10 cm. Le calcul des volumes utilise les surfaces intérieures et une hauteur supposée de 2,39 m. Le dénivelé entre planchers reste de 2,591 m.
 
-Le carré vert et sa porte ne sont pas cotés. Le compartiment est estimé à 2,24 × 2,24 m et la porte à 0,98 × 2,00 m dans le calcul. La vue 3D montre le foyer surélevé de 60 cm, avec une porte de 1,40 m de haut. Cette surélévation n’est pas encore prise en compte dans le calcul. La longueur de la prolongation nord est estimée à 5,86 m utiles. Les découpes, certains ouvrants et les sections de passage des escaliers sont approximatifs.
+Le carré vert et sa porte ne sont pas cotés. Le compartiment est estimé à 2,24 × 2,24 m et la porte à 0,98 × 1,40 m. Son plancher est surélevé de 60 cm sous le même plafond, donc sa hauteur utile est de 1,79 m et son volume d’environ 9 m³. Le calcul et la vue 3D utilisent cette géométrie. Un exercice RAMA enregistré avant la v1.1.1 garde la porte de 2,00 m et le volume de 12 m³, et la vue 3D le dessine sans surélévation. La longueur de la prolongation nord est estimée à 5,86 m utiles. Les découpes, certains ouvrants et les sections de passage des escaliers sont approximatifs.
 
 Les anciens exercices Flashover et Backdraft restent accessibles avec **Charger** depuis leurs fichiers JSON. Les exercices RAMA enregistrés en v0.24.0 gardent leur plan et leurs réglages d’origine. Pour utiliser le plan coté, charge une situation du scénario 10 depuis le catalogue.
 
@@ -171,7 +171,7 @@ Ouvre **Effet de cheminée** pour lire les températures, la hauteur, la pressio
 
 ## Lancer et analyser la simulation
 
-Clique sur **Démarrer**, puis utilise **Pause**, **Reprendre** et **Vitesse du temps**. Sur le plan, les flèches de flux sont vertes pour la ventilation naturelle et bleues pour les flux liés à un ventilateur. Le bouton **Flux** contrôle leur affichage. **Fumées** affiche ou replie la texture de fumée.
+Clique sur **Démarrer**, puis utilise **Pause**, **Reprendre** et **Vitesse du temps** (×1, ×5 ou ×10). Au-dessus du plan, **Plan et 3D** affiche les deux vues côte à côte, et la barre entre elles règle leur largeur. Sur le plan, les flèches de flux sont vertes pour la ventilation naturelle et bleues pour les flux liés à un ventilateur. Le bouton **Flux** contrôle leur affichage. **Fumées** affiche ou replie la texture de fumée.
 
 Quand **Fumées** est activé, un panache apparaît aux ouvrants par lesquels sort de l’air enfumé. La fumée reste visible au passage du mur, sous les contours de l’ouvrant. Son opacité suit la concentration de fumée, lisible en mg/m³ dans l’inspecteur de l’ouvrant. Le panache part dans le sens de la sortie et s’infléchit avec la direction et la vitesse du vent. À un exutoire, il monte au-dessus de l’ouvrant avant de dériver dans le vent. Un contre-courant peut produire un panache lorsque de l’air enfumé sort par le même ouvrant.
 
