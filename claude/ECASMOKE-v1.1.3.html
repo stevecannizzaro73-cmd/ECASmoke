@@ -8182,7 +8182,9 @@ function create(host, api, on) {
       if (!props.allLevels) for (const p of arrivals) {
         if (p.kind === "ramp") { // walls and floor of the storey below, along the opening
           const hole = rampOutline(p, p.path.left.length - 1), deep = p.rise, out = [];
-          hole.forEach(([x, z], i) => { const [a, b] = hole[(i + 1) % hole.length], t = lift - 0.01, u = lift - deep;
+          const row = i => i < p.path.left.length ? i : hole.length - 1 - i;
+          hole.forEach(([x, z], i) => { const j = (i + 1) % hole.length, [a, b] = hole[j], under = Math.min(row(i), row(j)) >= p.path.open;
+            const t = lift - (under ? 0.3 : 0.01), u = lift - deep; // below the slab where it covers the ramp
             out.push(x, t, z, a, t, b, a, u, b, x, t, z, a, u, b, x, u, z); });
           const shape = new T.BufferGeometry(); shape.setAttribute("position", new T.Float32BufferAttribute(out, 3)); shape.computeVertexNormals();
           group.add(new T.Mesh(shape, M.well), new T.Mesh(polygon(hole, lift - deep), M.well)); continue;
