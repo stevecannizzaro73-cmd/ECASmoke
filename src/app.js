@@ -15057,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.1.1",
+    version: "1.1.2",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15415,6 +15415,46 @@ Error generating stack: ` +
   }
   const PARKING_STALL_WIDTH = 2.5;
   const PARKING_CAGE_DOOR_Y_M = 12; // at the south end of the cage, away from the stair
+  // Ramp of scenario 03: one 4 m lane facing the garage door, between the two light wells. It leaves the aisle
+  // northwards, turns 90° to the west and arrives one storey below. Its centre tells it from the former straight ramp.
+  const PARKING_RAMP_CENTRE = { x: 13.18, y: 5.02 };
+  const isTurningRamp = port => port.kind === "vertical" && port.id.startsWith("parking-link-") &&
+    port.center.x === PARKING_RAMP_CENTRE.x && port.center.y === PARKING_RAMP_CENTRE.y;
+  const turningRamp = (() => {
+    const top = 9, end = 8, pivot = { x: 11.2, y: 7 }, inner = 0.8, lane = 4;
+    const rows = [];
+    for (let i = 0; i < 4; i++) rows.push([pivot.x, top - (top - pivot.y) * i / 4, 1, 0]);
+    for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 * i / 12; rows.push([pivot.x, pivot.y, Math.cos(a), -Math.sin(a)]); }
+    for (let i = 1; i <= 4; i++) rows.push([pivot.x - (pivot.x - end) * i / 4, pivot.y, 0, -1]);
+    const at = ([x, y, dx, dy], r) => [x + dx * r, y + dy * r];
+    const left = rows.map(row => at(row, inner)), right = rows.map(row => at(row, inner + lane)), middle = rows.map(row => at(row, inner + lane / 2));
+    let length = 0;
+    const along = middle.map(([x, y], i) => length += i ? Math.hypot(x - middle[i - 1][0], y - middle[i - 1][1]) : 0);
+    return { left, right, middle, along: along.map(value => value / length), length };
+  })();
+  function rampPiece(scenario, room) {
+    const ramps = scenario.building.openings.filter(port => isTurningRamp(port) && [port.a, port.b].includes(room.id));
+    if (!ramps.length) return;
+    return { kind: "ramp", x: 8, y: 2.2, width: 8, depth: 6.8, rise: 3, path: turningRamp,
+      up: ramps.some(port => port.a === room.id), down: ramps.some(port => port.b === room.id) };
+  }
+  // The lane is drawn from the aisle down to the next storey. The arrow always shows the way down.
+  function drawTurningRamp(context, piece, scale) {
+    const { left, right, middle } = piece.path;
+    const trace = points => points.forEach(([x, y], i) =>
+      context[i ? "lineTo" : "moveTo"]((x - piece.x) * scale, (y - piece.y) * scale));
+    context.fillStyle = "#f6f7f8";
+    context.beginPath(); trace([...left, ...[...right].reverse()]); context.fill();
+    context.strokeStyle = PLAN_LINE;
+    for (const i of [0, left.length - 1]) { context.beginPath(); trace([left[i], right[i]]); context.stroke(); }
+    context.strokeStyle = PLAN_WALL;
+    context.lineWidth = 1.4;
+    for (const side of [left, right]) { context.beginPath(); trace(side); context.stroke(); }
+    context.lineWidth = 1.2;
+    context.beginPath(); trace(middle.slice(1, -1)); context.stroke();
+    const [x, y] = middle.at(-2);
+    context.beginPath(); trace([[x + 0.3, y - 0.2], [x, y], [x + 0.3, y + 0.2]]); context.stroke();
+  }
   const isGarageDoor = opening => opening.kind === "ramp" && opening.id === "entry--1";
   const hasOpeningStateColour = opening => ["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening);
   const openingStateColour = opening => opening.fraction > 0 ? "#15734a" : "#b3262c";
@@ -15572,7 +15612,7 @@ Error generating stack: ` +
         let u = l.building.openings[l.building.openings.length - 1];
         i === "parking" &&
           ((u.name = `Rampe ${Xt(a)} → ${Xt(a + 1)}`),
-          (u.center = { x: 8.5, y: 10 }),
+          (u.center = { ...PARKING_RAMP_CENTRE }),
           (u.width = 6));
       }
     return (
@@ -18460,6 +18500,11 @@ Error generating stack: ` +
     const recess = recessBounds(e);
     if (recess) l.push(recess);
     if (e.role === "parking") {
+      const ramp = rampPiece(t, e);
+      if (ramp) {
+        n.push(ramp);
+        if (ramp.up) l.push({ x: e.x, y: e.y, width: ramp.x - e.x, depth: 5 }); // way out of the ramp
+      }
       if (e.bays) return e.bays.map(bay => ({
         ...bay,
         kind: "stall",
@@ -18666,7 +18711,7 @@ Error generating stack: ` +
   function parkingAisleLabel(plan,room) {
     if(room.role!=="parking" || room.bays || room.depth<16)return;
     const ramp=plan.building.openings.find(port=>port.kind==="vertical" && [port.a,port.b].includes(room.id));
-    return {x:ramp?ramp.center.x+3.1:room.x+.7,y:room.y+9.8};
+    return {x:!ramp?room.x+.7:isTurningRamp(ramp)?17:ramp.center.x+3.1,y:room.y+9.8};
   }
   // Architectural symbols are separate from the air network. Stair footprints
   // also reserve space for the room captions and the equipment overlays.
@@ -18750,8 +18795,9 @@ Error generating stack: ` +
       (t.lineJoin = "round"));
     for (const u of pieces) {
       (t.save(), t.translate(l(u.x), a(u.y)));
-      if(u.kind==="flight" || u.kind==="spiral" || u.kind==="halfturn") {
-        if(u.kind==="halfturn")drawHalfTurnStair(t,u,i);
+      if(u.kind==="flight" || u.kind==="spiral" || u.kind==="halfturn" || u.kind==="ramp") {
+        if(u.kind==="ramp")drawTurningRamp(t,u,i);
+        else if(u.kind==="halfturn")drawHalfTurnStair(t,u,i);
         else drawRamaStairs(t,u,i);
         t.restore();
         continue;
@@ -20236,6 +20282,7 @@ Error generating stack: ` +
     for (const port of plan.building.openings) {
       if (port.kind==="vertical") {
         if (plan.building.rooms.some(room=>room.role==="parking" && [port.a,port.b].includes(room.id)))
+          isTurningRamp(port) ? point({x:8,y:2.2},0,0,8*scale,6.8*scale) :
           point(port.center,-2.6*scale,-port.width*scale/2-16,5.2*scale,port.width*scale+16);
         continue;
       }
@@ -20804,6 +20851,22 @@ Error generating stack: ` +
               if (goesDown) directions.push(direction);
               else directions.unshift(direction);
             }
+          }
+          if (isTurningRamp(c)) {
+            // Level names stand on the lane: downwards at its start, upwards where the upper ramp arrives.
+            r.font = PLAN_SYMBOL_FONT;
+            r.textAlign = "center";
+            r.fillStyle = "#6d6d6e";
+            r.fillText("Rampe", s(11.2), m(3.5));
+            for (const { goesDown, destination } of directions) {
+              const x = s(goesDown ? 14 : 9.2), y = m(goesDown ? 8.45 : 3.1);
+              const text = (goesDown ? "↓ " : "↑ ") + destination, width = r.measureText(text).width + 6;
+              r.fillStyle = "#fff";
+              r.fillRect(x - width / 2, y - 10, width, 14);
+              r.fillStyle = "#4b4d52";
+              r.fillText(text, x, y);
+            }
+            continue;
           }
           const halfLength = 2.6 * o;
           const halfWidth = c.width * o / 2;
@@ -22158,7 +22221,7 @@ Error generating stack: ` +
       },
     },
     "parking-3-false": {
-      description: "Parking sur trois niveaux, reliés par une rampe à gauche et desservis par deux cages d’escalier. Au R-1, un local borgne se trouve à droite, accessible près de la place P4.",
+      description: "Parking sur trois niveaux, reliés par une rampe en face de la porte du garage, entre les deux sauts-de-loup, et desservis par deux cages d’escalier. Au R-1, un local borgne se trouve à droite, accessible par l’angle nord-est du parking.",
       prepare: "Suivre en vue 3D les rampes et les liaisons des deux cages entre R-3 et R-1.",
       objectives: ["Observer la propagation depuis le R-3 dans la cage A ouverte aux trois niveaux.", "Comparer les mesures aux trois niveaux et contrôler les échanges avec la cage B."],
       watch: "Distinguer une hausse de fumée dans un autre niveau d’un changement de sens du débit. La réserve de combustible limite la durée du foyer.",
@@ -22841,7 +22904,7 @@ Error generating stack: ` +
   const spaceSignatures = new WeakMap();
   const spaceView = {
     floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
-    permanentlyOpen: isPermanentlyOpen, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
+    permanentlyOpen: isPermanentlyOpen, turningRamp: isTurningRamp, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
     marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible,
     smokeText: labelSmoke,
     // Same indicative profile as the vertical section. No layer height is computed.
@@ -24685,7 +24748,7 @@ Error generating stack: ` +
                               "aria-label": "Vitesse du temps",
                               value: f,
                               onChange: (y) => h(Number(y.target.value)),
-                              children: [0.5, 1, 2, 5, 10].map((y) =>
+                              children: [1, 5, 10].map((y) =>
                                 (0, d.jsxs)(
                                   "option",
                                   {

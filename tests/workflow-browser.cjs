@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {situationFile}=require('./situation-file.cjs');
-const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.1.html')).href;
+const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.2.html')).href;
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
@@ -75,7 +75,8 @@ const url=pathToFileURL(resolve(process.argv[2]||'dist/ECASMOKE-v1.1.1.html')).h
     const page=await open({width:1440,height:900});
     await page.locator('input[type=file]').setInputFiles(situationFile('apartment','apartment-fire'));
     await page.waitForFunction(()=>/1 F/i.test(document.querySelector('.left-panel').innerText));
-    await page.getByLabel('Vitesse').selectOption({index:3}).catch(()=>{});
+    await page.getByLabel('Vitesse').selectOption('5');
+    assert.deepEqual(await page.getByLabel('Vitesse du temps').locator('option').allTextContents(),['×1','×5','×10']);
     await page.getByRole('button',{name:'Démarrer'}).click();
     await page.waitForTimeout(2500);
     await page.locator('.opening-state').first().click();
