@@ -200,9 +200,10 @@ function grating(g, outline, y) {
 }
 const SPIRAL = { from: 2.6, turn: 4.76, steps: 13 };
 const arrives = p => p.arrival || (p.kind === "halfturn" || p.kind === "ramp") && p.down;
+const rampOutline = ({ path }, to) => [...path.left.slice(0, to + 1), ...path.right.slice(0, to + 1).reverse()];
 // Opening left in the floor where a stair arrives.
 function arrivalHole(p) {
-  if (p.kind === "ramp") return [...p.path.left, ...[...p.path.right].reverse()];
+  if (p.kind === "ramp") return rampOutline(p, p.path.open);
   if (p.kind !== "spiral") return [[p.x, p.y], [p.x + p.width, p.y], [p.x + p.width, p.y + p.depth], [p.x, p.y + p.depth]];
   const r = p.width / 2;
   return [[p.x + r, p.y + r], ...Array.from({ length: 33 }, (_, i) => {
@@ -253,12 +254,13 @@ function stairs(piece, height) {
 }
 
 // Ramp with a quarter turn. The lane going down hangs in the opening of the floor, the one going up stands above.
+// On a single storey, the part of the upper lane above an opening is only outlined, so that the way down stays visible.
 function turningRamp(p, pit) {
-  const g = new T.Group(), { left, right, along } = p.path, thick = 0.18;
-  const lane = base => {
-    const point = ([x, z], i, drop = 0) => [x, base + p.rise * (1 - along[i]) - drop, z], out = [];
+  const g = new T.Group(), { left, right, fall, open, covered } = p.path, thick = 0.18, last = left.length - 1;
+  const lane = (base, solid) => {
+    const point = ([x, z], i, drop = 0) => [x, base + p.rise * (1 - fall[i]) - drop, z], out = [];
     const quad = (a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
-    for (let i = 1; i < left.length; i++) {
+    for (let i = solid + 1; i <= last; i++) {
       const j = i - 1, l0 = point(left[j], j), l1 = point(left[i], i), r0 = point(right[j], j), r1 = point(right[i], i);
       const L0 = point(left[j], j, thick), L1 = point(left[i], i, thick), R0 = point(right[j], j, thick), R1 = point(right[i], i, thick);
       quad(l0, r0, r1, l1); quad(L0, L1, R1, R0); quad(l0, l1, L1, L0); quad(r0, R0, R1, r1);
@@ -266,15 +268,20 @@ function turningRamp(p, pit) {
     const shape = new T.BufferGeometry(); shape.setAttribute("position", new T.Float32BufferAttribute(out, 3)); shape.computeVertexNormals();
     const mesh = new T.Mesh(shape, M.ramp); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
     const edges = [];
-    for (const side of [left, right]) for (let i = 1; i < side.length; i++) edges.push(...point(side[i - 1], i - 1, -0.01), ...point(side[i], i, -0.01));
+    for (const side of [left, right]) for (let i = 1; i <= last; i++) edges.push(...point(side[i - 1], i - 1, -0.01), ...point(side[i], i, -0.01));
+    for (const i of [0, solid]) edges.push(...point(left[i], i, -0.01), ...point(right[i], i, -0.01));
     const line = new T.BufferGeometry(); line.setAttribute("position", new T.Float32BufferAttribute(edges, 3)); g.add(new T.LineSegments(line, M.edge));
   };
-  if (p.up) lane(0);
+  if (p.up) lane(0, covered && pit && p.down ? open : 0);
   if (p.down) {
-    if (pit) lane(-p.rise);
-    const rail = side => side.filter((_, i) => i % 2 === 0 || i === side.length - 1).map(([x, z]) => [x, 0, z]);
+    if (pit) lane(-p.rise, 0);
+    const rail = side => side.slice(0, open + 1).filter((_, i) => i % 2 === 0 || i === open).map(([x, z]) => [x, 0, z]);
     // Open on the aisle, and where the upper ramp arrives.
     if (p.up) { guard(g, rail(left)); guard(g, rail(right)); } else guard(g, [...rail(left), ...rail(right).reverse()]);
+    if (covered) { // edge of the slab above the turn
+      const [a, z] = left[open], [b] = right[open];
+      g.add(box(b - a, 0.4, 0.06, (a + b) / 2, -0.2, z - 0.03, M.slab));
+    }
   }
   return g;
 }
@@ -495,8 +502,10 @@ function create(host, api, on) {
       const slab = new T.Mesh(polygon(outline, -0.16, 0.5, holes), M.slab); group.add(slab);
       if (!props.allLevels) for (const p of arrivals) {
         if (p.kind === "ramp") { // walls and floor of the storey below, along the opening
-          const hole = arrivalHole(p), deep = p.rise, out = [];
-          hole.forEach(([x, z], i) => { const [a, b] = hole[(i + 1) % hole.length], t = lift - 0.01, u = lift - deep;
+          const hole = rampOutline(p, p.path.left.length - 1), deep = p.rise, out = [];
+          const row = i => i < p.path.left.length ? i : hole.length - 1 - i;
+          hole.forEach(([x, z], i) => { const j = (i + 1) % hole.length, [a, b] = hole[j], under = Math.min(row(i), row(j)) >= p.path.open;
+            const t = lift - (under ? 0.3 : 0.01), u = lift - deep; // below the slab where it covers the ramp
             out.push(x, t, z, a, t, b, a, u, b, x, t, z, a, u, b, x, u, z); });
           const shape = new T.BufferGeometry(); shape.setAttribute("position", new T.Float32BufferAttribute(out, 3)); shape.computeVertexNormals();
           group.add(new T.Mesh(shape, M.well), new T.Mesh(polygon(hole, lift - deep), M.well)); continue;

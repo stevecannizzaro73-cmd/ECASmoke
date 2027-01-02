@@ -87,7 +87,7 @@ test('the ramp of scenario 03 faces the garage door between the light wells and 
     const scenario = preset.create(situation), ports = scenario.building.openings;
     const garage = ports.find(port => port.id === 'entry--1');
     const wells = ports.filter(port => port.kind === 'lightwell').map(port => port.center.x);
-    for (const [floor, up, down, count] of [[-1, false, true, 5], [-2, true, true, 9], [-3, true, false, 9]]) {
+    for (const [floor, up, down, count] of [[-1, false, true, 10], [-2, true, true, 10], [-3, true, false, 10]]) {
       const room = scenario.building.rooms.find(item => item.id === 'parking-' + floor);
       const pieces = furnish(scenario, room), ramps = pieces.filter(piece => piece.kind === 'ramp');
       assert.equal(ramps.length, 1);
@@ -98,6 +98,24 @@ test('the ramp of scenario 03 faces the garage door between the light wells and 
       assert.ok(x3 < x2 && Math.abs(y3 - y2) < 1e-9, 'ends westwards');
       for (const [x] of [path.left[0], path.right[0]]) assert.ok(Math.abs(x - garage.center.x) <= garage.width / 2);
       assert.ok(ramp.x >= Math.min(...wells) && ramp.x + ramp.width <= Math.max(...wells));
+      const stalls = pieces.filter(piece => piece.kind === 'stall');
+      assert.equal(stalls.length, count);
+      // The slab covers the turn: only the straight part is open, and cars park clear of it.
+      assert.ok(path.covered && path.fall[path.open] > 0.7 && path.fall[0] === 0 && Math.abs(path.fall.at(-1) - 1) < 1e-9);
+      assert.ok(path.fall.every((value, i) => !i || value > path.fall[i - 1]));
+      const overlaps = points => stalls.some(stall => points.some(([x, y]) =>
+        x > stall.x + 1e-9 && x < stall.x + stall.width - 1e-9 && y > stall.y + 1e-9 && y < stall.y + stall.depth - 1e-9));
+      const straight = [...path.left.slice(0, path.open + 1), ...path.middle.slice(0, path.open + 1), ...path.right.slice(0, path.open + 1)];
+      assert.ok(!overlaps(straight));
+      assert.ok(stalls.every((a, i) => stalls.every((b, j) => i === j || a.y !== b.y || Math.abs(a.x - b.x) >= a.width - 1e-9)));
+      if (up) assert.ok(!overlaps([...path.left, ...path.middle, ...path.right]), 'the way out is clear');
+    }
+    // An exercise saved with v1.1.2 keeps its wider ramp, open from end to end.
+    for (const port of ports) if (port.id.startsWith('parking-link-')) port.center = { x: 13.18, y: 5.02 };
+    for (const [floor, count] of [[-1, 5], [-2, 9], [-3, 9]]) {
+      const pieces = furnish(scenario, scenario.building.rooms.find(item => item.id === 'parking-' + floor));
+      const ramp = pieces.find(piece => piece.kind === 'ramp');
+      assert.ok(!ramp.path.covered && Math.abs(ramp.width - 8) < 1e-9);
       assert.equal(pieces.filter(piece => piece.kind === 'stall').length, count);
     }
     // A former exercise keeps its straight ramp.

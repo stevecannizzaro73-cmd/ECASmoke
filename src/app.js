@@ -15057,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.1.2",
+    version: "1.1.4",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15415,13 +15415,10 @@ Error generating stack: ` +
   }
   const PARKING_STALL_WIDTH = 2.5;
   const PARKING_CAGE_DOOR_Y_M = 12; // at the south end of the cage, away from the stair
-  // Ramp of scenario 03: one 4 m lane facing the garage door, between the two light wells. It leaves the aisle
-  // northwards, turns 90° to the west and arrives one storey below. Its centre tells it from the former straight ramp.
-  const PARKING_RAMP_CENTRE = { x: 13.18, y: 5.02 };
-  const isTurningRamp = port => port.kind === "vertical" && port.id.startsWith("parking-link-") &&
-    port.center.x === PARKING_RAMP_CENTRE.x && port.center.y === PARKING_RAMP_CENTRE.y;
-  const turningRamp = (() => {
-    const top = 9, end = 8, pivot = { x: 11.2, y: 7 }, inner = 0.8, lane = 4;
+  // Ramps of scenario 03: one lane facing the garage door, between the two light wells. It leaves the aisle
+  // northwards, turns 90° to the west and arrives one storey below. `open` is the last row without a slab above,
+  // `drop` the share of the height lost at that row. The centre of the port tells one shape from another.
+  const rampShape = ({ centre, top, end, pivot, inner, lane, open, drop, ...shape }) => {
     const rows = [];
     for (let i = 0; i < 4; i++) rows.push([pivot.x, top - (top - pivot.y) * i / 4, 1, 0]);
     for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 * i / 12; rows.push([pivot.x, pivot.y, Math.cos(a), -Math.sin(a)]); }
@@ -15430,30 +15427,67 @@ Error generating stack: ` +
     const left = rows.map(row => at(row, inner)), right = rows.map(row => at(row, inner + lane)), middle = rows.map(row => at(row, inner + lane / 2));
     let length = 0;
     const along = middle.map(([x, y], i) => length += i ? Math.hypot(x - middle[i - 1][0], y - middle[i - 1][1]) : 0);
-    return { left, right, middle, along: along.map(value => value / length), length };
-  })();
+    open ??= rows.length - 1;
+    const fall = along.map((value, i) => i <= open ? (drop ?? 1) * value / along[open] : drop + (1 - drop) * (value - along[open]) / (length - along[open]));
+    return { ...shape, centre, x: end, y: pivot.y - inner - lane, width: pivot.x + inner + lane - end, depth: top - pivot.y + inner + lane,
+      path: { left, right, middle, fall, open, covered: open < rows.length - 1 } };
+  };
+  const parkingRamps = [
+    rampShape({ centre: { x: 13, y: 7.6 }, top: 9.5, end: 9.6, pivot: { x: 11, y: 5.7 }, inner: 0.5, lane: 3, open: 4, drop: 2.3 / 3 }),
+    // v1.1.2, kept for saved exercises: a 4 m lane, open from end to end.
+    rampShape({ centre: { x: 13.18, y: 5.02 }, top: 9, end: 8, pivot: { x: 11.2, y: 7 }, inner: 0.8, lane: 4 }),
+  ];
+  const rampShapeOf = port => port.kind === "vertical" && port.id.startsWith("parking-link-") &&
+    parkingRamps.find(({ centre }) => port.center.x === centre.x && port.center.y === centre.y) || null;
   function rampPiece(scenario, room) {
-    const ramps = scenario.building.openings.filter(port => isTurningRamp(port) && [port.a, port.b].includes(room.id));
+    const ramps = scenario.building.openings.filter(port => rampShapeOf(port) && [port.a, port.b].includes(room.id));
     if (!ramps.length) return;
-    return { kind: "ramp", x: 8, y: 2.2, width: 8, depth: 6.8, rise: 3, path: turningRamp,
+    const { x, y, width, depth, path } = rampShapeOf(ramps[0]);
+    return { kind: "ramp", x, y, width, depth, rise: 3, path,
       up: ramps.some(port => port.a === room.id), down: ramps.some(port => port.b === room.id) };
   }
-  // The lane is drawn from the aisle down to the next storey. The arrow always shows the way down.
+  // North row beside the covered ramp. Cars may park on the slab above the turn, below the light wells,
+  // whose sills are 1.6 m high, and beside the door of the blind room.
+  const rampStalls = (ramp, room) => [...ramp.up ? [] : [0, 2.5, 5], 10.5, 13, 15.5].map(x => room.x + x);
+  // Vehicles go up and down the same lane, so each arrow has two heads.
   function drawTurningRamp(context, piece, scale) {
-    const { left, right, middle } = piece.path;
+    const { left, right, middle, open, covered } = piece.path, last = left.length - 1;
     const trace = points => points.forEach(([x, y], i) =>
       context[i ? "lineTo" : "moveTo"]((x - piece.x) * scale, (y - piece.y) * scale));
-    context.fillStyle = "#f6f7f8";
-    context.beginPath(); trace([...left, ...[...right].reverse()]); context.fill();
-    context.strokeStyle = PLAN_LINE;
-    for (const i of [0, left.length - 1]) { context.beginPath(); trace([left[i], right[i]]); context.stroke(); }
-    context.strokeStyle = PLAN_WALL;
-    context.lineWidth = 1.4;
-    for (const side of [left, right]) { context.beginPath(); trace(side); context.stroke(); }
-    context.lineWidth = 1.2;
-    context.beginPath(); trace(middle.slice(1, -1)); context.stroke();
-    const [x, y] = middle.at(-2);
-    context.beginPath(); trace([[x + 0.3, y - 0.2], [x, y], [x + 0.3, y + 0.2]]); context.stroke();
+    const draw = points => { context.beginPath(); trace(points); context.stroke(); };
+    const outline = (from, to) => [...left.slice(from, to + 1), ...right.slice(from, to + 1).reverse()];
+    const fill = (points, colour) => { context.fillStyle = colour; context.beginPath(); trace(points); context.fill(); };
+    const head = ([x, y], [fx, fy]) => {
+      const length = Math.hypot(x - fx, y - fy), ux = (x - fx) / length, uy = (y - fy) / length;
+      draw([[x - 0.3 * ux - 0.2 * uy, y - 0.3 * uy + 0.2 * ux], [x, y], [x - 0.3 * ux + 0.2 * uy, y - 0.3 * uy - 0.2 * ux]]);
+    };
+    const arrow = points => { context.strokeStyle = PLAN_WALL; context.lineWidth = 1.2; draw(points); head(points[0], points[1]); head(points.at(-1), points.at(-2)); };
+    const hidden = points => { context.strokeStyle = "#8c9197"; context.lineWidth = 1; context.setLineDash([5, 4]); draw([...points, points[0]]); context.setLineDash([]); };
+    if (!covered) {
+      fill(outline(0, last), "#f6f7f8");
+      context.strokeStyle = PLAN_LINE;
+      for (const i of [0, last]) draw([left[i], right[i]]);
+      context.strokeStyle = PLAN_WALL;
+      context.lineWidth = 1.4;
+      draw(left); draw(right);
+      arrow(middle.slice(1, -1));
+      return;
+    }
+    if (piece.up) { // the turn of the upper ramp reaches this floor
+      fill(outline(open, last), "#f6f7f8");
+      context.strokeStyle = PLAN_WALL;
+      context.lineWidth = 1.4;
+      draw([...outline(open, last), left[open]]);
+      arrow(middle.slice(open + 5, -1));
+    } else hidden(outline(open, last));
+    if (piece.down) { // opening in this floor
+      fill(outline(0, open), "#e3e7eb");
+      context.strokeStyle = PLAN_WALL;
+      context.lineWidth = 2;
+      draw([left[0], left[open], right[open], right[0]]);
+      const [x, from] = middle[0], to = middle[open][1];
+      arrow([[x, from - 0.35], [x, to + 0.45]]);
+    } else hidden(outline(0, open));
   }
   const isGarageDoor = opening => opening.kind === "ramp" && opening.id === "entry--1";
   const hasOpeningStateColour = opening => ["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening);
@@ -15612,7 +15646,7 @@ Error generating stack: ` +
         let u = l.building.openings[l.building.openings.length - 1];
         i === "parking" &&
           ((u.name = `Rampe ${Xt(a)} → ${Xt(a + 1)}`),
-          (u.center = { ...PARKING_RAMP_CENTRE }),
+          (u.center = { ...parkingRamps[0].centre }),
           (u.width = 6));
       }
     return (
@@ -18519,7 +18553,7 @@ Error generating stack: ` +
       const ramp = rampPiece(t, e);
       if (ramp) {
         n.push(ramp);
-        if (ramp.up) l.push({ x: e.x, y: e.y, width: ramp.x - e.x, depth: 5 }); // way out of the ramp
+        if (ramp.up && !ramp.path.covered) l.push({ x: e.x, y: e.y, width: ramp.x - e.x, depth: 5 }); // way out of the ramp
       }
       if (e.bays) return e.bays.map(bay => ({
         ...bay,
@@ -18531,7 +18565,13 @@ Error generating stack: ` +
       }));
       if (e.depth >= 16 && e.width >= 5) {
         let h = 0;
-        for (let r of ["north", "south"])
+        for (let r of ["north", "south"]) {
+          if (r === "north" && ramp?.path.covered) {
+            for (const x of rampStalls(ramp, e)) {
+              n.push({ x, y: e.y, width: PARKING_STALL_WIDTH, depth: 5, kind: "stall", back: r, label: `P${++h}` });
+            }
+            continue;
+          }
           for (
             let s = e.x + 0.25;
             s + PARKING_STALL_WIDTH <= e.x + e.width - 0.24;
@@ -18545,6 +18585,7 @@ Error generating stack: ` +
             };
             i(m) && n.push({ ...m, kind: "stall", back: r, label: `P${++h}` });
           }
+        }
       }
       return n;
     }
@@ -18727,7 +18768,7 @@ Error generating stack: ` +
   function parkingAisleLabel(plan,room) {
     if(room.role!=="parking" || room.bays || room.depth<16)return;
     const ramp=plan.building.openings.find(port=>port.kind==="vertical" && [port.a,port.b].includes(room.id));
-    return {x:!ramp?room.x+.7:isTurningRamp(ramp)?17:ramp.center.x+3.1,y:room.y+9.8};
+    return {x:!ramp?room.x+.7:rampShapeOf(ramp)?17:ramp.center.x+3.1,y:room.y+9.8};
   }
   // Architectural symbols are separate from the air network. Stair footprints
   // also reserve space for the room captions and the equipment overlays.
@@ -20298,7 +20339,7 @@ Error generating stack: ` +
     for (const port of plan.building.openings) {
       if (port.kind==="vertical") {
         if (plan.building.rooms.some(room=>room.role==="parking" && [port.a,port.b].includes(room.id)))
-          isTurningRamp(port) ? point({x:8,y:2.2},0,0,8*scale,6.8*scale) :
+          rampShapeOf(port) ? point({x:6.2,y:2.2},0,0,9.8*scale,8*scale) :
           point(port.center,-2.6*scale,-port.width*scale/2-16,5.2*scale,port.width*scale+16);
         continue;
       }
@@ -20868,19 +20909,19 @@ Error generating stack: ` +
               else directions.unshift(direction);
             }
           }
-          if (isTurningRamp(c)) {
-            // Level names stand on the lane: downwards at its start, upwards where the upper ramp arrives.
+          const shape = rampShapeOf(c);
+          if (shape) {
+            // Level names: one at the start of the lane going down, one where the upper ramp arrives.
+            const { covered } = shape.path;
             r.font = PLAN_SYMBOL_FONT;
             r.textAlign = "center";
-            r.fillStyle = "#6d6d6e";
-            r.fillText("Rampe", s(9.5), m(5.6));
             for (const { goesDown, destination } of directions) {
-              const x = s(goesDown ? 14 : 9.2), y = m(goesDown ? 8.45 : 3.1);
-              const text = (goesDown ? "↓ " : "↑ ") + destination, width = r.measureText(text).width + 6;
+              const [x, y] = goesDown ? covered ? [13, 10.1] : [13.6, 9.6] : covered ? [7.6, 3.8] : [6.2, 4.3];
+              const text = "Rampe · " + destination, width = r.measureText(text).width + 6;
               r.fillStyle = "#fff";
-              r.fillRect(x - width / 2, y - 10, width, 14);
+              r.fillRect(s(x) - width / 2, m(y) - 10, width, 14);
               r.fillStyle = "#4b4d52";
-              r.fillText(text, x, y);
+              r.fillText(text, s(x), m(y));
             }
             continue;
           }
@@ -22921,7 +22962,7 @@ Error generating stack: ` +
   const spaceSignatures = new WeakMap();
   const spaceView = {
     floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
-    permanentlyOpen: isPermanentlyOpen, turningRamp: isTurningRamp, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
+    permanentlyOpen: isPermanentlyOpen, turningRamp: rampShapeOf, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
     marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible,
     smokeText: labelSmoke,
     // Same indicative profile as the vertical section. No layer height is computed.
