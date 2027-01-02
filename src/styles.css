@@ -2872,6 +2872,7 @@ button:disabled {
   background:var(--surface); border:1px solid var(--border);
 }
 .rama-door:hover { border-color:var(--muted); }
+.vehicle-choice .binary-buttons { margin-bottom:10px; }
 .rama-fuel { margin-bottom:16px; }
 .rama-fuel .binary-buttons { margin-bottom:10px; }
 .pallet-control {

@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v1.2.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v1.3.0.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -129,7 +129,17 @@ Hors parkings et RAMA, le foyer standard représente un canapé ou un fauteuil. 
 
 La limite retenue est plus basse que celle des canapés, car le calcul ne connaît que l’oxygène moyen de la pièce. C’est un choix d’exercice, sans étalonnage. La fumée suit la puissance réglée et reste modifiable. Un réglage de **Extinction sous O₂** s’applique à tous les foyers.
 
-Un foyer placé dans un parking garde l’ancien profil (extinction sous 12 %). Un exercice enregistré avant la v1.2.0 garde ses réglages et ses résultats.
+Un exercice enregistré avant la v1.2.0 garde ses réglages et ses résultats.
+
+## Foyer dans un parking : une voiture
+
+Dans un volume de parking des scénarios 03 à 06, **+ Foyer** place une voiture en feu, en Standard comme en Exercices. Sur une place de parc libre, elle prend le centre de la place. Ailleurs, elle reste où tu la poses. Une voiture ne peut pas sortir du parking.
+
+Dans l’inspecteur, **Voiture en feu** propose **Conventionnelle** (par défaut) ou **Électrique**. Sur le capot, une pompe ou un éclair indique le type. Le symbole du foyer reste au centre. La voiture est grise avant le départ du feu, puis orange tant qu’il brûle.
+
+La puissance suit les essais publiés, avec les mêmes valeurs que dans le scénario 06, et ne se règle pas à la main. Seul le départ du feu se règle.
+
+Les foyers des situations de départ et des exercices déjà enregistrés gardent leur symbole et leurs réglages (extinction sous 12 %). Les mêmes boutons les remplacent par une voiture.
 
 ## Comparer les deux foyers du RAMA
 
