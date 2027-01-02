@@ -603,6 +603,13 @@ const residentialPlans = (() => {
         {kind:"label",points:[[70.9,7]],label:floor === -1 ? "Entrée parking" : "Rampe vers R-1"},
         ...ventMarks(floor),
       ];
+      // Oblique stalls as corners: both ends of the side against the wall, then the aisle side.
+      const obliqueStalls = [
+        ...Array.from({length:8}, (_, i) => [slope(i / 8),slope((i + 1) / 8),inner((i + 1) / 8),inner(i / 8)]),
+        ...(floor === -1 ? [] : [0,1,2].map(i => [
+          mix(middle[0],middle[3],i/3),mix(middle[0],middle[3],(i+1)/3),
+          mix(middle[1],middle[2],(i+1)/3),mix(middle[1],middle[2],i/3)])),
+      ];
       const rampWidth = 6.3;
       if (floor === -1) {
         // The ramp to R-2 follows the line traced by the author on the R-1 plan, with the
@@ -626,7 +633,7 @@ const residentialPlans = (() => {
       // The rooms along the west wall and the plant rooms of the core carry no label on the plan.
       const unlabelled = /^(west-|stair-(north-west|west|south-west)$|core-|duct-)/;
       for (const room of rooms) if (unlabelled.test(room.key)) room.unlabelled = true;
-      return {rooms, openings, marks};
+      return {rooms, openings, marks, obliqueStalls};
     }
 
     function groundLevel() {

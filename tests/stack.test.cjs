@@ -9,10 +9,11 @@ const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
 const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise, restoreTick, checkpoint, railDuration,
   compareMetrics, createFire, resizeLevel, withBuildingOf, presetsForMode, matchingPlanMarks, airDensity, solve, sectionSmokeStyle, smokeGaugeState,
-  vehicleFires, createVehicleFire, oxygenResponse, coYieldFactor, visibilityMetres } = runInNewContext(
+  vehicleFires, createVehicleFire, oxygenResponse, coYieldFactor, visibilityMetres,
+  parkingStalls, parkedPosition, carHeading, setVehicle } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
   'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,restoreTick,checkpoint,railDuration,'+
-  'compareMetrics,createFire:D1,resizeLevel,withBuildingOf,presetsForMode,airDensity,matchingPlanMarks,solve:$s,sectionSmokeStyle,smokeGaugeState,vehicleFires,createVehicleFire,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
+  'compareMetrics,createFire:D1,resizeLevel,withBuildingOf,presetsForMode,airDensity,matchingPlanMarks,solve:$s,sectionSmokeStyle,smokeGaugeState,vehicleFires,createVehicleFire,oxygenResponse,coYieldFactor,visibilityMetres,parkingStalls,parkedPosition,carHeading,setVehicle};})();', {structuredClone});
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -891,5 +892,86 @@ test('scenario 06 leaves out four stalls per basement and hides marks that do no
     const old=structuredClone(s);
     old.building.rooms.find(room=>room.floor===floor&&/vent-s2$/.test(room.id)).outline[0][0]-=.5;
     assert.equal(matchingPlanMarks(old,floor),undefined);
+  }
+});
+
+test('the standard fire is upholstered furniture outside parkings and the RAMA',()=>{
+  let furnished=0;
+  for(const preset of catalogue)for(const key in preset.situations){
+    const s=load(save(preset.create(key)));
+    for(const fire of s.fires){
+      const room=s.building.rooms.find(r=>r.id===fire.roomId);
+      const expected=!fire.rama && !fire.vehicle && room.role!=='parking';
+      assert.equal(fire.fuel,expected?'upholstery':undefined,preset.id+' '+key);
+      if(expected){ close(fire.smokeGPS,3.5*fire.powerKW/1000); furnished++; }
+    }
+  }
+  assert.ok(furnished>=5);
+});
+test('furniture sets soot, CO and extinction, and older fires keep the former law',()=>{
+  const s=load(save(catalogue.find(p=>p.id==='apartment').create('apartment-fire')));
+  const [fire]=s.fires, old=structuredClone(s);
+  delete old.fires[0].fuel; old.fires[0].smokeGPS=.3;
+  const first=new Engine(s).step(1).combustion.fires[fire.id];
+  close(first.smokeGPS,3.5*first.powerKW/1000,1e-3);
+  const co=new Engine(s).step(1).co.emittedG, oldCo=new Engine(load(save(old))).step(1).co.emittedG;
+  close(co/oldCo,2/(1000*20/46460),1e-6);
+  const level=(scenario,limit)=>{
+    const copy=structuredClone(scenario);
+    if(limit!==undefined)copy.environment.extinctionOxygen=limit;
+    copy.fires[0].fuelMJ=1e5;
+    for(const o of copy.building.openings)o.fraction=0;
+    const p=new Engine(copy).step(6000); balanced(p);
+    return p.rooms[fire.roomId].oxygenVolumePercent;
+  };
+  const auto=level(s);
+  assert.ok(auto>15 && auto<16.6,String(auto));
+  assert.ok(level(old)<13);
+  // A limit set by the user wins for every fuel.
+  assert.ok(level(s,12)<13);
+  s.fires[0].fuel='paper';
+  assert.throws(()=>load(JSON.stringify(s)),/combustible/);
+});
+
+test('a car takes the centre of a free stall, faces the aisle and survives a saved exercise',()=>{
+  const expected={'parking-3-false':30,ferrajo:13,moliere:1,levels:100};
+  for(const id in expected){
+    const preset=catalogue.find(p=>p.id===id), s=preset.create(Object.keys(preset.situations)[0]);
+    s.fires=[];
+    let count=0;
+    for(const room of s.building.rooms.filter(r=>r.role==='parking')){
+      const stalls=parkingStalls(s,room);
+      for(const stall of stalls){
+        assert.ok(Number.isFinite(stall.heading),id);
+        const fire=createFire(s,{x:stall.x+.3,y:stall.y-.4},room.id,room.floor);
+        setVehicle(s,fire,'conventional');
+        fire.position=parkedPosition(s,room,fire.position,fire.id);
+        close(fire.position.x,stall.x);close(fire.position.y,stall.y);
+        close(carHeading(s,fire),stall.heading);
+        // The same stall is not given to a second car.
+        s.fires=[fire];
+        const beside={x:stall.x+.5,y:stall.y};
+        assert.equal(parkedPosition(s,room,beside,'other'),beside);
+        count++;
+      }
+      if(stalls.length){ const reopened=load(save(s)); assert.equal(reopened.fires[0].vehicle,'conventional'); balanced(new Engine(reopened).step(50)); }
+      s.fires=[];
+    }
+    assert.ok(count>=expected[id],id+' '+count);
+  }
+});
+test('choosing a car replaces the former fire and its fixed CO rate',()=>{
+  const s=catalogue.find(p=>p.id==='parking-3-false').create('isolated');
+  const room=s.building.rooms.find(r=>r.role==='parking');
+  const fire=createFire(s,{x:room.x+2,y:room.y+9},room.id,room.floor);
+  s.fires=[{...fire,fuel:'upholstery'}];
+  s.coModel={sources:[{fireId:fire.id,emissionGPerS:1,reference:'x'}]};
+  for(const key of ['electric','conventional']){
+    setVehicle(s,s.fires[0],key);
+    assert.equal(s.fires[0].powerKW,vehicleFires[key].powerKW);
+    assert.equal(s.fires[0].id,fire.id);
+    assert.equal(s.fires[0].fuel,undefined);
+    assert.equal(s.coModel,undefined);
+    load(save(s));
   }
 });

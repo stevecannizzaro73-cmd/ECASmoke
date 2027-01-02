@@ -14788,7 +14788,7 @@ Error generating stack: ` +
       version: 1,
       name: "Appartement · foyer dans la chambre",
       building: {
-        name: "Appartement de plain-pied",
+        name: "Appartement",
         rooms: [
           {
             id: "living",
@@ -15057,7 +15057,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.1.4",
+    version: "1.5.1",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -16270,10 +16270,10 @@ Error generating stack: ` +
   const numberedScenarioTitle = (number, title) => `${String(number).padStart(2, "0")} · ${title}`;
   const apartmentPreset = withStartingSituations({
     id: "apartment",
-    title: "Appartement — initiation",
+    title: "Appartement",
     create: () => {
       const scenario = Bi();
-      scenario.name = "Appartement · initiation";
+      scenario.name = "Appartement";
       scenario.difficulty = 1;
       scenario.fires[0].powerKW = 500;
       scenario.fires[0].smokeGPS = 0.3;
@@ -16286,7 +16286,34 @@ Error generating stack: ` +
   const propaneCoReference = "https://github.com/firemodels/fds/blob/master/Manuals/FDS_User_Guide/FDS_User_Guide.tex#L4839-L4845";
   // Convert the FDS example's 0.02 kg CO/kg fuel and 46,460 kJ/kg to g CO/kJ.
   const propaneCoGPerKJ = 1000 * 0.02 / 46460;
-  function createPropaneCoSource(fire) {
+  // Upholstered furniture, the standard fire of every room except parkings and the RAMA.
+  // Soot: 0.07 kg/kg, the value BRANZ SR185 recommends for upholstered furniture (measured
+  // mean 0.027 to 0.040). CO: 0.04 kg/kg, same report. Both over its 20 MJ/kg.
+  // Extinction: sofas went out at 18 to 19 % O₂ measured at the base of the fire, and kitchen
+  // cabinets at 16 % (NCJRS 230164). The engine only knows the room average, hence 16 %.
+  const upholstery = { name:"Mobilier rembourré", heatMJPerKg:20, sootGPerMJ:3.5, coGPerMJ:2, extinctionOxygen:16 };
+  const usesUpholstery = fire => fire.fuel === "upholstery" && fire.rama === undefined && fire.vehicle === undefined;
+  const upholsterySmokeGPS = powerKW => upholstery.sootGPerMJ * powerKW / 1000;
+  function furnishFire(fire) {
+    fire.fuel = "upholstery";
+    fire.smokeGPS = upholsterySmokeGPS(fire.powerKW);
+    return fire;
+  }
+  // Older exercises carry no fuel and keep their former yields and limit.
+  function furnishFires(scenario) {
+    for (const fire of scenario.fires) {
+      const room = scenario.building.rooms.find(item => item.id === fire.roomId);
+      if (!fire.rama && !fire.vehicle && room?.role !== "parking") furnishFire(fire);
+    }
+    return scenario;
+  }
+  const nominalCoGPerKJ = fire => usesUpholstery(fire) ? upholstery.coGPerMJ / 1000 : propaneCoGPerKJ;
+  function createCoSource(fire) {
+    if (usesUpholstery(fire)) return {
+      fireId: fire.id,
+      emissionGPerS: fire.powerKW * nominalCoGPerKJ(fire),
+      reference: `BRANZ SR185, mobilier rembourré. Rendement de 0,04 kg/kg et chaleur de combustion de 20 MJ/kg. Débit de CO fixe calculé pour une puissance de référence de ${fire.powerKW} kW.`,
+    };
     return {
       fireId: fire.id,
       emissionGPerS: fire.powerKW * propaneCoGPerKJ,
@@ -16335,7 +16362,7 @@ Error generating stack: ` +
       create: situation => createResidentialScenario(id, situation),
     })),
     ramaPreset,
-  ].map(preset => {
+  ].map(preset => ({...preset, create: key => furnishFires(preset.create(key))})).map(preset => {
     if (hiddenPresets.has(preset.id)) return {...preset, number:null, title:"Archive · "+preset.title};
     const number = preset.id === ramaPreset.id ? 10 : ++standardNumber;
     return {...preset, number, title:numberedScenarioTitle(number,preset.title)};
@@ -17034,6 +17061,8 @@ Error generating stack: ` +
     AMBIENT_OXYGEN_KG_M3 * 1000 / OXYGEN_MOLAR_MASS_G_PER_MOL / AMBIENT_OXYGEN_MOLE_FRACTION;
   const HEAT_KJ_PER_KG_OXYGEN = 13100;
   const DEFAULT_FUEL_MJ = 600;
+  // Covers upholstered furniture at the highest manual power, 3 000 kW.
+  const MAX_SMOKE_GPS = 12;
   const MAX_FUEL_MJ = 100000;
   const SIMULATION_STEP_SECONDS = 0.1;
   const UPPER_LAYER_FRACTION = 0.3;
@@ -17057,7 +17086,11 @@ Error generating stack: ` +
   const DEFAULT_EXTINCTION_OXYGEN = 12;
   const FLAME_RECOVERY_OXYGEN = 2;
   const EMBER_POWER_FRACTION = 0.02;
-  const extinctionOxygen = environment => environment.extinctionOxygen ?? DEFAULT_EXTINCTION_OXYGEN;
+  // A limit set by the user applies to every fire. Otherwise it depends on the fuel.
+  const extinctionOxygen = (environment, fire) => environment.extinctionOxygen ??
+    (fire && usesUpholstery(fire) ? upholstery.extinctionOxygen : DEFAULT_EXTINCTION_OXYGEN);
+  const extinctionLimits = scenario => [...new Set((scenario.fires.length ? scenario.fires : [undefined])
+    .map(fire => extinctionOxygen(scenario.environment, fire)))].sort((a, b) => b - a);
   function oxygenResponse(oxygenPercent, oxygenRatio, limit) {
     const flame = Li((oxygenPercent - limit) / FLAME_RECOVERY_OXYGEN, 0, 1);
     const embers = limit > 0 ? EMBER_POWER_FRACTION * oxygenRatio : 0;
@@ -17147,6 +17180,18 @@ Error generating stack: ` +
     return {id:"fire-1", vehicle, position, roomId, floor, powerKW, fuelMJ,
       smokeGPS:sootGPerMJ * powerKW / 1000, delay:0, active:true};
   }
+  // In a parking, a fire placed by the user is a car.
+  const inParking = (scenario, fire) => scenario.building.rooms.find(room => room.id === fire.roomId)?.role === "parking";
+  const DEFAULT_VEHICLE = "conventional";
+  function setVehicle(scenario, fire, vehicle) {
+    const {powerKW, fuelMJ, smokeGPS} = createVehicleFire(vehicle);
+    Object.assign(fire, {vehicle, powerKW, fuelMJ, smokeGPS});
+    delete fire.fuel;
+    if (scenario.coModel) { // a fixed CO rate described the former fire
+      scenario.coModel.sources = scenario.coModel.sources.filter(source => source.fireId !== fire.id);
+      if (!scenario.coModel.sources.length) delete scenario.coModel;
+    }
+  }
   // Quadratic growth to the peak, then power falls with the remaining fuel.
   // In open air this gives an exponential decay that releases the whole energy.
   function vehicleCurve(vehicle, seconds, remainingKJ) {
@@ -17181,7 +17226,7 @@ Error generating stack: ` +
   }
 
   function burnFires(
-    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, sourceRates, emitProducts, extinctionLimit,
+    state, fires, roomIndices, volumes, start, duration, smoke, heat, upperHeat, sourceRates, emitProducts, environment,
   ) {
     // Allocate the same fraction of the remaining oxygen to each competing fire.
     const oxygenRatios = state.oxygen.map((mass, index) =>
@@ -17207,7 +17252,7 @@ Error generating stack: ` +
       }
       const oxygenRatio = oxygenRatios[room];
       const oxygenPercent = oxygenVolumePercent(state.oxygen[room], volumes[room]);
-      const { factor: oxygenFactor, embers } = oxygenResponse(oxygenPercent, oxygenRatio, extinctionLimit);
+      const { factor: oxygenFactor, embers } = oxygenResponse(oxygenPercent, oxygenRatio, extinctionOxygen(environment, fire));
       const requestedEnergy = Math.min(
         remainingEnergy,
         fire.powerKW * activeSeconds * factor * oxygenFactor,
@@ -17238,7 +17283,8 @@ Error generating stack: ` +
         const burningSeconds = energy / fire.powerKW;
         smokeMass = fire.smokeGPS * burningSeconds * (2 - oxygenRatio);
         coMass = (sourceRates.get(fire.id) ??
-          fire.powerKW * propaneCoGPerKJ * coYieldFactor(oxygenPercent, PROPANE_CO_G_PER_KG)) * burningSeconds;
+          fire.powerKW * nominalCoGPerKJ(fire) * coYieldFactor(oxygenPercent, usesUpholstery(fire)
+            ? upholstery.coGPerMJ * upholstery.heatMJPerKg : PROPANE_CO_G_PER_KG)) * burningSeconds;
       }
       emitted += smokeMass;
       state.fuelUsedKJ.set(fire.id, usedEnergy + energy);
@@ -17523,7 +17569,7 @@ Error generating stack: ` +
           });
           this.emitted += burnFires(
             combustion, e.fires, o, l, this.time + m * s, s, g, S, upperHeatChanges, sourceRates, emitProducts,
-            extinctionOxygen(e.environment),
+            e.environment,
           );
           const heatLoss = Math.exp(-s / 180);
           const layerMixing = Math.exp(-s / LAYER_MIXING_SECONDS);
@@ -17974,7 +18020,8 @@ Error generating stack: ` +
         s.vehicle !== void 0 && (typeof s.vehicle !== "string" || !hasOwnKey(vehicleFires, s.vehicle) ||
           ["powerKW", "fuelMJ"].some(key => s[key] !== vehicleFires[s.vehicle][key])) && n("type de véhicule"),
         i(s.powerKW, 0, s.vehicle ? 1e4 : 3e3, "puissance du feu"),
-        i(s.smokeGPS, 0, s.vehicle ? 20 : 10, "débit de fumée"),
+        s.fuel !== void 0 && s.fuel !== "upholstery" && n("type de combustible"),
+        i(s.smokeGPS, 0, s.vehicle ? 20 : MAX_SMOKE_GPS, "débit de fumée"),
         s.fuelMJ !== void 0 && i(s.fuelMJ, 0, MAX_FUEL_MJ, "réserve de combustible"),
         i(s.delay, 0, 3600, "délai du foyer"),
         typeof s.active != "boolean" && n("état du foyer"));
@@ -18884,6 +18931,8 @@ Error generating stack: ` +
         };
       switch (u.kind) {
         case "stall": {
+          const parked = e.fires.some(fire=>fire.vehicle && fire.roomId===n.id && // the car covers the number
+            fire.position.x>u.x && fire.position.x<u.x+u.width && fire.position.y>u.y && fire.position.y<u.y+u.depth);
           const occupied = e.fires.some(fire=>fire.roomId===n.id &&
             Math.abs(fire.position.x-u.x-u.width/2)*i<20 &&
             Math.abs(fire.position.y-u.y-u.depth/2)*i<20);
@@ -18893,7 +18942,7 @@ Error generating stack: ` +
             (t.fillStyle = "#92969b"),
             (t.font = PLAN_SYMBOL_FONT),
             (t.textAlign = "center"),
-            t.fillText(u.label ?? "", (o * i) / 2, f*i*(occupied && f*i>52 ? .16 : .5)));
+            parked || t.fillText(u.label ?? "", (o * i) / 2, f*i*(occupied && f*i>52 ? .16 : .5)));
           break;
         }
         case "stairs": {
@@ -19656,7 +19705,8 @@ Error generating stack: ` +
           if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < 20 / c)
             return { type: "fan", id: U.id };
         for (let U of A.fires)
-          if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < (U.rama ? Math.min(20/c,.88) : 20/c))
+          if (Math.hypot(x.x - U.position.x, x.y - U.position.y) < (U.rama ? Math.min(20/c,.88) : 20/c) ||
+            (U.vehicle && onCar(t.scenario, U, x)))
             return { type: "fire", id: U.id };
         if (selecting) {
           const key=planLabelCache.get(e.current.getContext("2d"));
@@ -19741,9 +19791,12 @@ Error generating stack: ` +
             if (_.fires.length >= 20) return;
             X=D1(_, U, q.id, t.floor);
             if(_.thermalStudy==="rama")X.rama=defaultRamaFire();
+            else if(q.role==="parking")setVehicle(_,X,DEFAULT_VEHICLE);
+            else furnishFire(X);
             _.fires.push(X);
           }
-          ((X.position = U),
+          if (X.vehicle && q.role !== "parking") return; // a car stays in the parking
+          ((X.position = X.vehicle ? parkedPosition(_, q, U, X.id) : U),
             (X.roomId = q.id),
             (X.floor = t.floor),
             t.onSelect({ type: x, id: X.id }));
@@ -20333,7 +20386,12 @@ Error generating stack: ` +
       const aisle=parkingAisleLabel(plan,room);
       if(aisle)point(aisle,-3,-13,54,17);
     }
-    for (const item of plan.fires)point(item.position,-20,-20,40,40);
+    for (const item of plan.fires) {
+      const turn=item.vehicle?carHeading(plan,item):0, c=Math.abs(Math.cos(turn)), s=Math.abs(Math.sin(turn));
+      const reach=(a,b)=>item.vehicle?Math.max(20,(a*CAR_WIDTH_M+b*CAR_LENGTH_M)*scale/2+3):20;
+      const x=reach(c,s), y=reach(s,c);
+      point(item.position,-x,-y,2*x,2*y);
+    }
     for (const item of plan.fans)point(item.position,-23,-23,46,60);
     for (const item of plan.detectors)point(item.position,-16,-16,32,32);
     for (const port of plan.building.openings) {
@@ -20693,7 +20751,7 @@ Error generating stack: ` +
   }
 
   // A saved exercise keeps its own walls. The marks of a later plan would not match them.
-  function matchingPlanMarks(scenario, floor) {
+  function matchingPlan(scenario, floor) {
     const plan = residentialPlans[scenario.residentialPlan]?.floors.find(level => level.floor === floor)?.plan;
     if (!plan?.marks) return;
     const saved = scenario.building.rooms.filter(room => R(room) === floor);
@@ -20702,7 +20760,116 @@ Error generating stack: ` +
       return room?.outline?.length === outline.length &&
         outline.every(([x, y], i) => Math.hypot(x - room.outline[i][0], y - room.outline[i][1]) < 0.01);
     });
-    return same ? plan.marks : undefined;
+    return same ? plan : undefined;
+  }
+  const matchingPlanMarks = (scenario, floor) => matchingPlan(scenario, floor)?.marks;
+
+  // Parking stalls of a room: centre, half sides and heading of a car that faces the aisle.
+  // A heading is an angle from the north, clockwise on the plan.
+  function parkingStalls(scenario, room) {
+    const headings = { south: 0, west: Math.PI / 2, north: Math.PI, east: -Math.PI / 2 };
+    const straight = Z1(scenario, room).filter(piece => piece.kind === "stall").map(piece => {
+      const back = piece.rotated ? piece.flipped ? "east" : "west" : piece.back;
+      const [width, depth] = piece.rotated ? [piece.depth, piece.width] : [piece.width, piece.depth];
+      return { x: piece.x + piece.width / 2, y: piece.y + piece.depth / 2, width, depth, heading: headings[back] };
+    });
+    const oblique = (matchingPlan(scenario, R(room))?.obliqueStalls ?? []).map(corners => {
+      const [a, b, c, e] = corners, half = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const [back, front] = [half(a, b), half(c, e)];
+      const heading = Math.atan2(front[0] - back[0], back[1] - front[1]);
+      const across = Math.abs((b[0] - a[0]) * Math.cos(heading) + (b[1] - a[1]) * Math.sin(heading));
+      return { x: (back[0] + front[0]) / 2, y: (back[1] + front[1]) / 2, width: across,
+        depth: Math.hypot(front[0] - back[0], front[1] - back[1]), heading };
+    }).filter(stall => roomContains(room, stall));
+    return [...straight, ...oblique];
+  }
+  const inTurnedBox = ({ x, y, width, depth, heading }, point) => {
+    const dx = point.x - x, dy = point.y - y, cos = Math.cos(heading), sin = Math.sin(heading);
+    return Math.abs(dx * cos + dy * sin) <= width / 2 && Math.abs(dy * cos - dx * sin) <= depth / 2;
+  };
+  // On a free stall, the car takes its centre. Elsewhere it stays where it was put.
+  function parkedPosition(scenario, room, point, fireId) {
+    const stall = parkingStalls(scenario, room).find(item => inTurnedBox(item, point));
+    const taken = stall && scenario.fires.some(fire => fire.id !== fireId && fire.vehicle &&
+      fire.roomId === room.id && inTurnedBox(stall, fire.position));
+    return stall && !taken ? { x: stall.x, y: stall.y } : point;
+  }
+  // In the aisle, the car runs along the nearest row of stalls.
+  function carHeading(scenario, fire) {
+    const room = scenario.building.rooms.find(item => item.id === fire.roomId);
+    const stalls = room ? parkingStalls(scenario, room) : [];
+    const own = stalls.find(stall => inTurnedBox(stall, fire.position));
+    if (own) return own.heading;
+    const distance = stall => Math.hypot(stall.x - fire.position.x, stall.y - fire.position.y);
+    const nearest = stalls.reduce((best, stall) => !best || distance(stall) < distance(best) ? stall : best, null);
+    return (nearest?.heading ?? 0) + Math.PI / 2;
+  }
+  const CAR_WIDTH_M = 1.8, CAR_LENGTH_M = 4.3;
+  const carBox = (scenario, fire) => ({ ...fire.position, width: CAR_WIDTH_M, depth: CAR_LENGTH_M, heading: carHeading(scenario, fire) });
+  const onCar = (scenario, fire, point) => inTurnedBox(carBox(scenario, fire), point);
+  // Seen from above, in metres, front towards the north. Grey until the fire starts, then orange.
+  function drawCar(context, scenario, fire, x, y, scale, burning, selected) {
+    const w = CAR_WIDTH_M / 2, l = CAR_LENGTH_M / 2, px = 1 / scale;
+    const body = burning ? "#f6c9b0" : "#d3d8dd", line = burning ? "#c4572a" : "#59616b";
+    const glass = burning ? "#8a4a30" : "#4a5460", sign = burning ? "#8a2f10" : "#25282d";
+    const polygon = points => {
+      context.beginPath();
+      points.forEach(([a, b], i) => context[i ? "lineTo" : "moveTo"](a, b));
+      context.closePath();
+      context.fill();
+    };
+    context.save();
+    context.translate(x, y);
+    context.rotate(carHeading(scenario, fire));
+    context.scale(scale, scale);
+    context.lineJoin = "round";
+    context.fillStyle = "#33383f";
+    for (const side of [-1, 1]) for (const axle of [-1.35, 1.3]) context.fillRect(side * w - 0.07, axle - 0.32, 0.14, 0.64);
+    context.beginPath();
+    context.moveTo(-w * 0.62, -l);
+    context.quadraticCurveTo(0, -l - 0.1, w * 0.62, -l);
+    context.quadraticCurveTo(w * 0.97, -l + 0.03, w, -l + 0.55);
+    context.lineTo(w, l - 0.4);
+    context.quadraticCurveTo(w * 0.97, l, w * 0.7, l);
+    context.lineTo(-w * 0.7, l);
+    context.quadraticCurveTo(-w * 0.97, l, -w, l - 0.4);
+    context.lineTo(-w, -l + 0.55);
+    context.quadraticCurveTo(-w * 0.97, -l + 0.03, -w * 0.62, -l);
+    context.closePath();
+    context.fillStyle = body;
+    context.strokeStyle = line;
+    context.lineWidth = 1.3 * px;
+    context.fill();
+    context.stroke();
+    context.fillStyle = line;
+    for (const side of [-1, 1]) context.fillRect(side * (w + 0.07) - 0.1, -0.68, 0.2, 0.12);
+    context.fillStyle = glass;
+    polygon([[-0.76, -0.95], [0, -1.02], [0.76, -0.95], [0.6, -0.5], [-0.6, -0.5]]);
+    polygon([[-0.68, 1.72], [0, 1.76], [0.68, 1.72], [0.58, 1.34], [-0.58, 1.34]]);
+    for (const side of [-1, 1]) polygon([[side * 0.8, -0.75], [side * 0.67, -0.42], [side * 0.67, 1.25], [side * 0.8, 1.5]]);
+    if (selected) {
+      context.strokeStyle = "#da1b28";
+      context.lineWidth = px;
+      context.setLineDash([3 * px, 4 * px]);
+      context.strokeRect(-w - 0.22, -l - 0.22, CAR_WIDTH_M + 0.44, CAR_LENGTH_M + 0.44);
+      context.setLineDash([]);
+    }
+    // Lightning or fuel pump on the bonnet, larger on a small plan.
+    const size = scale < 20 ? 0.9 : 0.62;
+    context.translate(0, -1.52);
+    context.scale(size, size);
+    context.fillStyle = context.strokeStyle = sign;
+    if (fire.vehicle === "electric") polygon([[0.12, -0.5], [-0.3, 0.08], [-0.03, 0.08], [-0.12, 0.5], [0.3, -0.1], [0.03, -0.1]]);
+    else {
+      context.fillRect(-0.32, -0.45, 0.42, 0.9);
+      context.fillStyle = body;
+      context.fillRect(-0.24, -0.36, 0.26, 0.24);
+      context.lineWidth = 0.09;
+      context.beginPath();
+      for (const [i, [a, b]] of [[0.1, -0.3], [0.3, -0.1], [0.3, 0.25], [0.1, 0.25]].entries()) context[i ? "lineTo" : "moveTo"](a, b);
+      context.stroke();
+    }
+    context.restore();
   }
 
   // Drawing only: oblique stalls, ramp curves and outlines that carry no air flow.
@@ -21254,6 +21421,14 @@ Error generating stack: ` +
       let p = s(c.position.x),
         b = m(c.position.y),
         z = c.rama ? ramaFlameVisible(c,l) : c.active && l.time >= c.delay;
+      if (c.vehicle) { // the symbol keeps its shape and stays inside the car
+        drawCar(r, e.scenario, c, p, b, o, l.combustion?.fires[c.id]?.powerKW > 0, a.type === "fire" && a.id === c.id);
+        const size = Math.min(1, Math.max(.5, o / 29));
+        r.save();
+        r.translate(p, b);
+        r.scale(size, size);
+        r.translate(-p, -b);
+      }
       if(c.rama) {
         r.save();
         const size=Math.min(1,Math.max(.55,o/27));
@@ -21271,7 +21446,7 @@ Error generating stack: ` +
         r.lineTo(p+6,b);
         r.stroke();
       } else {
-        ((r.fillStyle = z ? "#dc794b17" : "#9b9f9815"),
+        ((r.fillStyle = c.vehicle ? z ? "#fbe9e0" : "#eef0f1" : z ? "#dc794b17" : "#9b9f9815"),
           r.beginPath(),
           r.arc(p, b, 26, 0, Math.PI * 2),
           r.fill(),
@@ -21295,7 +21470,7 @@ Error generating stack: ` +
             r.fill()),
           r.restore());
       }
-      if (a.type === "fire" && a.id === c.id) {
+      if (!c.vehicle && a.type === "fire" && a.id === c.id) {
         r.strokeStyle = "#da1b28";
         r.lineWidth = 1;
         r.setLineDash([3, 4]);
@@ -21304,7 +21479,7 @@ Error generating stack: ` +
         r.stroke();
         r.setLineDash([]);
       }
-      if(c.rama)r.restore();
+      if(c.rama || c.vehicle)r.restore();
     }
     const host=t.getBoundingClientRect();
     const overlays=Array.from(t.parentNode.querySelectorAll(".plan-readouts,.north,.zoom-controls,.plan-hint,.detector-pin"))
@@ -21368,6 +21543,7 @@ Error generating stack: ` +
   const legacyExercisePresets = new Map([
     ["Appartement · foyer dans la chambre", "apartment"],
     ["Appartement · initiation", "apartment"],
+    ["Appartement", "apartment"],
     ["Immeuble · cage cloisonnée · sans exutoire", "housing-true-false"],
     ["Immeuble · cage cloisonnée · exutoire toiture", "housing-true-true"],
     ["Immeuble · cage ouverte · sans exutoire", "housing-false-false"],
@@ -21874,10 +22050,21 @@ Error generating stack: ` +
     return count+" palette"+(count>1?"s":"")+" EURO";
   }
 
+  function VehicleChoice({fire,choose}) {
+    return el("section",{className:"parameter-group vehicle-choice"},
+      el("h3",null,"VOITURE EN FEU"),
+      el("div",{className:"binary-buttons",role:"group","aria-label":"Type de voiture"},
+        ...[["conventional","Conventionnelle"],["electric","Électrique"]].map(([key,label])=>
+          el("button",{key,type:"button",className:fire.vehicle===key?"active":"","aria-pressed":fire.vehicle===key,
+            onClick:()=>{if(fire.vehicle!==key)choose(key);}},label))),
+      !fire.vehicle && el("p",{className:"inspector-hint"},
+        "Ce foyer garde ses réglages. Choisis un type pour le remplacer par une voiture."));
+  }
+
   function VehicleFireData({fire,reading}) {
     const {powerKW,peakSeconds,fuelMJ,sootGPerMJ,coGPerMJ}=vehicleOf(fire);
     return el("section",{className:"parameter-group"},
-      el("h3",null,"FEU DE VÉHICULE"),
+      el("h3",null,"ÉVOLUTION DU FEU"),
       el("div",{className:"room-data"},...[
         ["Phase",reading?.phase ?? "En attente"],
         ["Puissance maximale à l’air libre",yt(powerKW)+" kW"],
@@ -21888,6 +22075,18 @@ Error generating stack: ` +
       ].map(([label,value])=>el("div",{key:label},el("span",null,label),el("b",null,value)))),
       el("p",{className:"inspector-hint"},
         "Moyennes d’essais publiés sur des voitures. Un véhicule réel peut s’en écarter nettement."));
+  }
+
+  function UpholsteryFireData({fire,environment}) {
+    return el("section",{className:"parameter-group"},
+      el("h3",null,"MOBILIER REMBOURRÉ"),
+      el("div",{className:"room-data"},...[
+        ["Suie",yt(upholstery.sootGPerMJ,1)+" g/MJ"],
+        ["CO à l’air libre",yt(upholstery.coGPerMJ,1)+" g/MJ"],
+        ["Extinction sous",yt(extinctionOxygen(environment,fire),1)+" % d’O₂"],
+      ].map(([label,value])=>el("div",{key:label},el("span",null,label),el("b",null,value)))),
+      el("p",{className:"inspector-hint"},
+        "Valeurs publiées pour des canapés et des fauteuils. Un meuble réel peut s’en écarter nettement."));
   }
 
   function RamaFuelSettings({fire,edit,reading}) {
@@ -22963,7 +23162,7 @@ Error generating stack: ` +
   const spaceView = {
     floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
     permanentlyOpen: isPermanentlyOpen, turningRamp: rampShapeOf, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
-    marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible,
+    marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible, carHeading,
     smokeText: labelSmoke,
     // Same indicative profile as the vertical section. No layer height is computed.
     layer: (room, reading) => sectionSmokeStyle(reading?.massG > 1e-6 ? reading.concentration : 0),
@@ -23170,7 +23369,8 @@ Error generating stack: ` +
         scenario.thermalStudy!=="rama" && el(HeightSlider,{key:"height-"+floor,name:"HSP · "+Xt(floor),value:height,min:range.min,max:range.max,
           late:Boolean(scenario.exerciseStart),apply:resize,disabled:!resizable||range.min>=range.max}),
         slider("Coefficient Cd",env.discharge,.1,1,.01,"",discharge=>edit({discharge})),
-        slider("Extinction sous O₂",extinctionOxygen(env),0,18,.5," %",limit=>edit({extinctionOxygen:limit})),
+        slider("Extinction sous O₂",extinctionLimits(scenario)[0],0,18,.5," %",limit=>edit({extinctionOxygen:limit})),
+        env.extinctionOxygen===undefined && el("small",null,"Réglage automatique : 16 % pour le mobilier rembourré, 12 % pour les autres foyers."),
         el("small",null,"Sous cette limite, il ne reste que des braises. À 0 %, l’extinction est désactivée."),
         started && el("small",null,scenario.thermalStudy==="rama"?"Réinitialiser pour appliquer l’intérieur initial.":resizable?"Réinitialiser pour appliquer l’intérieur initial. Changer la hauteur recalcule les cinq premières minutes.":"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
         el("label",null,"Démonstrations",el("select",{"aria-label":"Démonstrations",value:"",
@@ -23440,7 +23640,7 @@ Error generating stack: ` +
             rooms.find(item => item.id === fire.roomId)?.name + " · " + yt(fire.powerKW) + " kW nominaux · " + (fire.active ? "activé" : "arrêté"))),
           ...scenario.fans.map((fan, index) => el("li", { key: fan.id }, "Ventilateur " + (index + 1) + " · " +
             (Dl.find(model => model.id === fan.model)?.name ?? "Personnalisé") + " · " + (fan.active ? "en marche à " + yt(fan.speed * 100) + " %" : "à l’arrêt"))),
-          el("li", null, "Vent " + yt(env.windMPS, 1) + " m/s · extérieur " + yt(env.temperatureC, 1) + " °C · extinction sous " + yt(extinctionOxygen(env), 1) + " % d’O₂")),
+          el("li", null, "Vent " + yt(env.windMPS, 1) + " m/s · extérieur " + yt(env.temperatureC, 1) + " °C · extinction sous " + extinctionLimits(scenario).map(limit => yt(limit, 1)).join(" et ") + " % d’O₂")),
         el("h2", null, "Actions"),
         history.actions.length ? el("table", null,
           el("thead", null, el("tr", null, el("th", null, "Temps"), el("th", null, "Action"))),
@@ -24532,7 +24732,7 @@ Error generating stack: ` +
                         type: "fire",
                         id: y.id,
                         floor: R(y),
-                        name: y.rama?ramaFireName(y):`F${M + 1} · ${t.building.rooms.find((H) => H.id === y.roomId)?.name}`,
+                        name: y.rama?ramaFireName(y):y.vehicle?`F${M + 1} · ${y.vehicle === "electric" ? "Électrique" : "Conventionnel"}`:`F${M + 1} · ${t.building.rooms.find((H) => H.id === y.roomId)?.name}`,
                       })),
                       ...(t.detectors ?? []).map((detector, index) => ({
                         type: "detector",
@@ -25212,7 +25412,14 @@ Error generating stack: ` +
                             }),
                             edit:changes=>ht(scenario=>
                             Object.assign(scenario.fires.find(f=>f.id===Qt.id).rama,changes))}),
+                          !Qt.rama && (Qt.vehicle || inParking(t,Qt)) && el(VehicleChoice,{fire:Qt,
+                            choose:vehicle=>ht(scenario=>{
+                              const fire=scenario.fires.find(f=>f.id===Qt.id), first=!fire.vehicle;
+                              setVehicle(scenario,fire,vehicle);
+                              if(first)fire.position=parkedPosition(scenario,scenario.building.rooms.find(room=>room.id===fire.roomId),fire.position,fire.id);
+                            })}),
                           Qt.vehicle && el(VehicleFireData,{fire:Qt,reading:fireReading}),
+                          usesUpholstery(Qt) && el(UpholsteryFireData,{fire:Qt,environment:t.environment}),
                           (0, d.jsxs)("div", {
                             className: "parameter-group",
                             children: [
@@ -25228,16 +25435,17 @@ Error generating stack: ` +
                                 unit: "kW",
                                 onChange: (y) =>
                                   ht((M) => {
-                                    M.fires.find(
-                                      (H) => H.id === Qt.id,
-                                    ).powerKW = y;
+                                    const fire = M.fires.find((H) => H.id === Qt.id);
+                                    fire.powerKW = y;
+                                    // The soot yield of furniture is per MJ: smoke follows the power.
+                                    if (usesUpholstery(fire)) fire.smokeGPS = upholsterySmokeGPS(y);
                                   }),
                               }),
                               !usesPallets(Qt) && !Qt.vehicle && (0, d.jsx)(ll, {
                                 label: "Fumée nominale",
                                 value: Qt.smokeGPS,
                                 min: 0,
-                                max: 10,
+                                max: MAX_SMOKE_GPS,
                                 step: 0.05,
                                 unit: "g/s",
                                 onChange: (y) =>
@@ -25281,7 +25489,7 @@ Error generating stack: ` +
                                 title: fireCoSource?.reference,
                                 children: fireCoSource
                                   ? `Débit fixe du profil · ${yt(fireCoSource.emissionGPerS, 4)} g/s`
-                                  : `Profil d’exercice automatique · ${yt(Qt.powerKW * propaneCoGPerKJ, 4)} g/s à la puissance réglée et à l’air libre (exemple propane du guide NIST FDS). Le rendement augmente quand l’oxygène baisse.`,
+                                  : `Profil d’exercice automatique · ${yt(Qt.powerKW * nominalCoGPerKJ(Qt), 4)} g/s à la puissance réglée et à l’air libre (${usesUpholstery(Qt) ? "mobilier rembourré" : "exemple propane du guide NIST FDS"}). Le rendement augmente quand l’oxygène baisse.`,
                               }),
                               (0, d.jsx)("button", {
                                 className: "button",
@@ -25292,7 +25500,7 @@ Error generating stack: ` +
                                     scenario.coModel.sources = scenario.coModel.sources.filter(source => source.fireId !== Qt.id);
                                     if (!scenario.coModel.sources.length) delete scenario.coModel;
                                   } else {
-                                    (scenario.coModel ??= { sources: [] }).sources.push(createPropaneCoSource(Qt));
+                                    (scenario.coModel ??= { sources: [] }).sources.push(createCoSource(Qt));
                                   }
                                 }),
                               }),
@@ -26065,7 +26273,7 @@ Error generating stack: ` +
                                     children: "Limites à retenir",
                                   }),
                                   (0, d.jsx)("p", {
-                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. Sous 12 % vol. d’oxygène, réglables dans Conditions thermiques, les flammes s’arrêtent et des braises subsistent à 2 % de la puissance au plus. Entre 18 et 12 % vol., le rendement en CO passe progressivement de sa valeur à l’air libre à 0,24 g par gramme de combustible, moyenne d’essais après embrasement généralisé. Un débit de CO fixé à la main ne suit pas cette loi. La visibilité est estimée pour un repère réfléchissant à partir des suies. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
+                                    children: "Dans tous les scénarios, la puissance dépend de l’oxygène et de la réserve de combustible. Sous 16 % vol. d’oxygène pour le mobilier rembourré et 12 % pour les autres foyers, réglables dans Conditions thermiques, les flammes s’arrêtent et des braises subsistent à 2 % de la puissance au plus. Entre 18 et 12 % vol., le rendement en CO passe progressivement de sa valeur à l’air libre à 0,24 g par gramme de combustible, moyenne d’essais après embrasement généralisé. Le foyer standard représente du mobilier rembourré : 3,5 g de suie et 2 g de CO par MJ à l’air libre, valeurs publiées sans étalonnage. Dans un parking, un foyer ajouté garde l’ancien profil. Un débit de CO fixé à la main ne suit pas cette loi. La visibilité est estimée pour un repère réfléchissant à partir des suies. L’oxygène affiché est exprimé en pourcentage du volume. En réglage manuel, le rendement en fumée varie selon une loi illustrative.",
                                   }),
                                   expertMode && (0, d.jsx)("p", {
                                     children: "Pour les nouveaux foyers RAMA sur palettes, la puissance de référence passe de 0 à 1 % en 10 s puis suit une croissance quadratique jusqu’à 100 s. Elle décroît en fin de réserve. L’oxygène peut limiter la puissance à chaque phase. Le profil Palette EURO extrapole les essais NIST/NRC sur des palettes de pin de 16 kg à des palettes de 25 kg. Il retient 5,9 % de résidus et, par kg consommé, 17,2 MJ, 3,3 g de suies et 31 g de CO. Le rendement en suies reste fixe. Celui du CO augmente quand l’oxygène baisse. Les valeurs ne sont pas calibrées au RAMA.",

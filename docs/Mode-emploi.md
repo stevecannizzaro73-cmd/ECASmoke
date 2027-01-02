@@ -2,7 +2,7 @@
 
 ## Ouvrir l’application
 
-Ouvre `ECASMOKE-v1.1.4.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
+Ouvre `ECASMOKE-v1.5.1.html` dans ton navigateur. Sur un PC Windows, utilise **Ouvrir avec → Microsoft Edge** ou **Google Chrome**. Sur Mac, utilise **Ouvrir avec → Safari** dans le Finder. Le HTML contient tout le nécessaire pour fonctionner hors ligne.
 
 ## Utiliser la frise sous le plan
 
@@ -116,6 +116,30 @@ Pour observer la montée, ouvre **02 · Immeuble R+2 avec exutoire**, situation 
 Dans le scénario 04, chaque bâtiment possède un séjour de chaque côté de son noyau central aux niveaux de logements. Dans le scénario 05, l’accès au monte-voitures est dégagé aux deux niveaux de parking. Les places P7 et P17 sont retirées et les autres numéros sont conservés.
 
 Dans le scénario 02, la cuisine et le séjour de l’appartement B forment un seul volume de 31,2 m² à chaque étage, dans toutes les situations. Les fenêtres de la cage d’escalier donnent sur l’extérieur au R+1 et au R+2. Elles sont fermées au départ. Au R-1 du scénario 04, la porte d’accès aux caves de chaque bâtiment fait face à sa porte côté parking.
+
+## Foyer standard : mobilier rembourré
+
+Hors parkings et RAMA, le foyer standard représente un canapé ou un fauteuil. Il n’y a rien à choisir. L’inspecteur du foyer affiche ses valeurs :
+
+| Valeur | Réglage | Source |
+| --- | --- | --- |
+| Suie | 3,5 g/MJ | 0,07 kg/kg conseillé pour le mobilier rembourré et 20 MJ/kg ([BRANZ SR185](https://www.branz.co.nz/documents/737/SR185_Soot_yield_values_for_modelling_purposes_-_residential_occupancies.pdf)) |
+| CO à l’air libre | 2 g/MJ | 0,04 kg/kg et 20 MJ/kg, même rapport |
+| Extinction | sous 16 % d’O₂ | Essais en appartement : canapés éteints à 18 ou 19 %, meubles de cuisine à 16 %, à la base du feu ([rapport 230164](https://www.ojp.gov/pdffiles1/nij/grants/230164.pdf)) |
+
+La limite retenue est plus basse que celle des canapés, car le calcul ne connaît que l’oxygène moyen de la pièce. C’est un choix d’exercice, sans étalonnage. La fumée suit la puissance réglée et reste modifiable. Un réglage de **Extinction sous O₂** s’applique à tous les foyers.
+
+Un exercice enregistré avant la v1.2.0 garde ses réglages et ses résultats.
+
+## Foyer dans un parking : une voiture
+
+Dans un volume de parking des scénarios 03 à 06, **+ Foyer** place une voiture en feu, en Standard comme en Exercices. Sur une place de parc libre, elle prend le centre de la place. Ailleurs, elle reste où tu la poses. Une voiture ne peut pas sortir du parking.
+
+Dans l’inspecteur, **Voiture en feu** propose **Conventionnelle** (par défaut) ou **Électrique**. Sur le capot, une pompe ou un éclair indique le type. Le symbole du foyer reste au centre. La voiture est grise avant le départ du feu, puis orange tant qu’il brûle.
+
+La puissance suit les essais publiés, avec les mêmes valeurs que dans le scénario 06, et ne se règle pas à la main. Seul le départ du feu se règle.
+
+Les foyers des situations de départ et des exercices déjà enregistrés gardent leur symbole et leurs réglages (extinction sous 12 %). Les mêmes boutons les remplacent par une voiture.
 
 ## Comparer les deux foyers du RAMA
 
