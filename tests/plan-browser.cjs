@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {readFileSync,mkdirSync}=require('node:fs');
 const {chromium}=require('playwright/test');
-const file=process.argv[2] || 'dist/ECASMOKE-v1.3.0.html';
+const file=process.argv[2] || 'dist/ECASMOKE-v1.4.0.html';
 const {catalogue,situationFile}=require('./situation-file.cjs');
 const captures='docs/captures/v0.32.2';
 (async()=>{
