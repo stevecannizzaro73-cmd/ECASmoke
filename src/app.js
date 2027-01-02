@@ -14654,6 +14654,15 @@ Error generating stack: ` +
   const isRamp = opening => opening.kind === "vertical" && (opening.route === "ramp" || opening.id.startsWith("parking-link-"));
   const isPermanentlyOpen = (opening) =>
     isRamp(opening) || opening.kind === "lightwell" || opening.kind === "partition" || Boolean(opening.route) || opening.permanentlyOpen === true;
+  // Cellar doors are made of spaced wooden slats, like the partitions beside them: closed, they still let air and smoke through.
+  // Doors saved before v1.6.0 carry no porosity and stay solid.
+  const isSlattedDoor = opening => opening.kind === "door" && opening.porosity > 0;
+  // Share of the opening left free: full where the leaf is open, the gaps between the slats elsewhere.
+  function openingFreeShare(opening) {
+    if (opening.kind === "partition") return opening.porosity;
+    if (isPermanentlyOpen(opening)) return 1;
+    return opening.fraction + (1 - opening.fraction) * (opening.porosity ?? 0);
+  }
   const isLiftDoor = (opening, rooms) => opening.kind === "door" && rooms.some(room =>
     room.role === "shaft" && (room.id === opening.a || room.id === opening.b));
 
@@ -15057,7 +15066,7 @@ Error generating stack: ` +
   var O1 = {
     name: "ecasmoke-ventilation",
     private: !0,
-    version: "1.5.1",
+    version: "1.6.0",
     type: "module",
     description: "Prototype pédagogique local de ventilation opérationnelle",
     scripts: {
@@ -15490,7 +15499,9 @@ Error generating stack: ` +
     } else hidden(outline(0, open));
   }
   const isGarageDoor = opening => opening.kind === "ramp" && opening.id === "entry--1";
-  const hasOpeningStateColour = opening => ["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening);
+  // Cellar doors stay brown in both positions, on the author’s request: the leaf and the text show the state.
+  const hasOpeningStateColour = opening => !isSlattedDoor(opening) && (["door", "window", "roof"].includes(opening.kind) || isGarageDoor(opening));
+  const CELLAR_WOOD = "#8a5a36";
   const openingStateColour = opening => opening.fraction > 0 ? "#15734a" : "#b3262c";
   function Xb(t, n) {
     const parkingEast = t === 1 ? 23 : 22;
@@ -15865,6 +15876,7 @@ Error generating stack: ` +
     !(scenario.residentialPlan === "ferrajo" && opening.id === ferrajoGarageId);
   const CELLAR_POROSITY = 0.1;
   const cellarPartitionNote = "Les cloisons de caves en bois à claire-voie laissent passer la fumée même portes fermées. La section libre est estimée à 10 % sur une hauteur de 2 m.";
+  const cellarDoorNote = "Les portes de cave sont aussi en bois à claire-voie. Fermées, elles laissent passer l’air, la fumée et la chaleur par une section libre estimée à 10 %.";
 
   function planTransform(reference, level, [x, y]) {
     return [
@@ -15978,6 +15990,19 @@ Error generating stack: ` +
 
   const isCellarSpace = room => room.role === "cellar" || room.role === "cellar-corridor";
 
+  function addSlattedCellarDoors(scenario) {
+    const { rooms, openings } = scenario.building;
+    const byId = new Map(rooms.map(room => [room.id, room]));
+    for (const opening of openings) {
+      const sides = [byId.get(opening.a), byId.get(opening.b)];
+      if (opening.kind === "door" && sides.every(room => room && isCellarSpace(room)) &&
+        sides.some(room => room.role === "cellar")) opening.porosity = CELLAR_POROSITY;
+    }
+    const assumptions = scenario.planSource?.assumptions;
+    if (openings.some(isSlattedDoor) && Array.isArray(assumptions) && !assumptions.includes(cellarDoorNote))
+      assumptions.push(cellarDoorNote);
+  }
+
   function addCellarPartitions(scenario) {
     const { rooms, walls, openings } = scenario.building;
     const cellarRooms = rooms.filter(isCellarSpace);
@@ -16073,6 +16098,7 @@ Error generating stack: ` +
     }
     if (referenceId === "ferrajo") addFerrajoRoofVent(scenario);
     addCellarPartitions(scenario);
+    addSlattedCellarDoors(scenario);
     const rooms = new Map(scenario.building.rooms.map(room => [room.id, room]));
     const routeFloorLabel = floor => referenceId === "moliere" ? planFloorLabel(scenario, floor)
       : reference.floorLabels?.[floor] ?? Xt(floor);
@@ -16827,8 +16853,7 @@ Error generating stack: ` +
       cd = t.environment.discharge ?? G1,
       r = h.flatMap(port => {
         const fraction = isPermanentlyOpen(port) ? 1 : port.fraction;
-        const area = (port.width * port.height * fraction * (port.kind==="partition"?port.porosity:1)
-          + port.leakageArea) * (1-(port.smokeStop ?? 0));
+        const area = (port.width * port.height * openingFreeShare(port) + port.leakageArea) * (1-(port.smokeStop ?? 0));
         if (!(area>0 && Number.isFinite(area))) return [];
         const from = a(port.a), to = a(port.b);
         // The blind room has no other air inlet. Its curtain allows replacement air
@@ -16863,7 +16888,7 @@ Error generating stack: ` +
         const unstable = openLink && t.environment.stack!==false ?
           Math.max(0,(density[to]-density[from])*Math.sign(centre[to]-centre[from])) : 0;
         const exchangeHead = 2 * (0.10/G1)**2 * Ks * unstable * Math.sqrt(area);
-        const count = exchangeHead>0 ? 2 : !nl(port) && port.height>=.6 && fraction>0 &&
+        const count = exchangeHead>0 ? 2 : !nl(port) && port.height>=.6 && (fraction>0 || isSlattedDoor(port)) &&
           Math.abs((gradient[from]??0)-(gradient[to]??0))>1e-10 ? 8 : 1;
         const resistance = rho => (duct?0:rho*(port.lossFactor??1)/(2*(cd*area)**2)) +
           (head ? Math.abs(head)/free**2 : 0);
@@ -17988,6 +18013,10 @@ Error generating stack: ` +
         if (s.a === null || s.b === null) n("cloison ajourée entre deux volumes intérieurs");
         i(s.porosity, 0.01, 1, "section libre de la cloison ajourée");
         s.fraction = 1;
+      }
+      if (s.porosity !== undefined && s.kind !== "partition") {
+        if (s.kind !== "door" || s.a === null || s.b === null) n("porte ajourée entre deux volumes intérieurs");
+        i(s.porosity, 0.01, 1, "section libre de la porte ajourée");
       }
       if (s.permanentlyOpen) s.fraction = 1;
       if (
@@ -20408,7 +20437,7 @@ Error generating stack: ` +
         point(qo(port),-width/2,-radius-(wall?32:3),width,2*radius+(showFlux?40:20));
       }
       if (port.smokeStop!==undefined)point(port.center,-20,-12,40,24);
-      if (showFlux && port.fraction>0 && !nl(port) && port.kind!=="partition") {
+      if (showFlux && (port.fraction>0 || isSlattedDoor(port)) && !nl(port) && port.kind!=="partition") {
         const dx=Math.abs(port.normal.x)*18+6, dy=Math.abs(port.normal.y)*18+6;
         point(port.center,-dx,-dy,dx*2,dy*2);
       }
@@ -21161,7 +21190,8 @@ Error generating stack: ` +
         z = m(c.center.y),
         w = (c.width * o) / 2;
       const isPartition = c.kind === "partition";
-      const openingColour = isPartition ? "#8a5a36" : hasOpeningStateColour(c)
+      // The dashes of a partition and the plain leaf of a cellar door keep the two apart.
+      const openingColour = isPartition || isSlattedDoor(c) ? CELLAR_WOOD : hasOpeningStateColour(c)
         ? openingStateColour(c)
         : c.fraction > 0 ? "#216ba5" : "#77777a";
       r.lineCap = "butt";
@@ -21657,7 +21687,12 @@ Error generating stack: ` +
     try {
       let t =
         localStorage.getItem(I1) ?? localStorage.getItem("aeris-scenario-v1");
-      if (t) return loadScenarioForLibrary(t);
+      if (t) {
+        // The last building on screen follows the current cellars. An imported file keeps its own doors.
+        const scenario = loadScenarioForLibrary(t);
+        addSlattedCellarDoors(scenario);
+        return scenario;
+      }
     } catch {}
     return Yi[0].create();
   }
@@ -22501,7 +22536,7 @@ Error generating stack: ` +
       situations: {
         empty: {
           objectives: ["Localiser les deux cages et les buanderies au R-1.", "Préparer le cheminement des fumées en choisissant le foyer et les accès."],
-          watch: "Les portes sont fermées. Les cloisons ajourées des caves laissent passer les fumées.",
+          watch: "Les portes sont fermées. Les cloisons et les portes ajourées des caves laissent passer les fumées.",
         },
         laundry: {
           objectives: ["Suivre les fumées de la buanderie B vers la cage B.", "Comparer les concentrations dans les deux cages au RDC."],
@@ -23162,6 +23197,7 @@ Error generating stack: ` +
   const spaceView = {
     floorOf: R, roomOutline, roomBase, plan: J1, overhead: nl, point: qo, volumes: planVolumes, wet: isWetRoom,
     permanentlyOpen: isPermanentlyOpen, turningRamp: rampShapeOf, garage: isGarageDoor, hasColour: hasOpeningStateColour, colour: openingStateColour,
+    slatted: isSlattedDoor,
     marks: matchingPlanMarks, diameter: fan => nn(fan), ductPoints, plume: exteriorSmokePlume, ductPlume, ramaFlame: ramaFlameVisible, carHeading,
     smokeText: labelSmoke,
     // Same indicative profile as the vertical section. No layer height is computed.
@@ -24823,7 +24859,7 @@ Error generating stack: ` +
                                       children: "Toujours ouvert",
                                     })
                                   : (0, d.jsx)("button", {
-                                  className: `opening-state ${y.fraction > 0 ? "is-open" : hasOpeningStateColour(y) ? "is-closed" : ""}`,
+                                  className: `opening-state ${isSlattedDoor(y) ? "is-wood" : y.fraction > 0 ? "is-open" : hasOpeningStateColour(y) ? "is-closed" : ""}`,
                                   "aria-label": `${y.fraction > 0 ? "Fermer" : "Ouvrir"} : ${y.name}`,
                                   onClick: () =>
                                     ht((M) => {
@@ -24983,7 +25019,7 @@ Error generating stack: ` +
                         className: "legend-item",
                         children: [
                           (0, d.jsx)("span", { className: "legend-partition" }),
-                          "Cloison de cave ajourée",
+                          displayedPlan.building.openings.some(isSlattedDoor) ? "Cloison et porte de cave ajourées" : "Cloison de cave ajourée",
                         ],
                       }),
                     el(PlanRoomKey,{plan:displayedPlan,snapshot:a,selected:m,onSelect:id=>g({type:"room",id}),onHover}),
@@ -25666,12 +25702,18 @@ Error generating stack: ` +
                                     ? `Communication permanente · dénivelé ${yt(I.rise,1)} m · développé estimé ${yt(I.runM,1)} m.`
                                     : I.a && I.b ? "Passage intérieur permanent." : "Toujours ouvert · ouverture permanente vers l’extérieur.",
                               }),
+                              isSlattedDoor(I) && (0, d.jsx)("p", {
+                                className: "inspector-hint",
+                                style: { marginBottom: 12 },
+                                children: `Porte en bois à claire-voie. Fermée, elle laisse passer l’air, la fumée et la chaleur entre les lattes · ${yt(I.porosity * 100)} % de section libre estimée.`,
+                              }),
                               !isPermanentlyOpen(I) && (0, d.jsxs)("div", {
                                 className: "binary-buttons",
                                 children: [
                                   (0, d.jsx)("button", {
                                     className: I.fraction === 0 ? "active" : "",
-                                    style: I.fraction === 0 && hasOpeningStateColour(I)
+                                    style: I.fraction === 0 && isSlattedDoor(I) ? { background: CELLAR_WOOD }
+                                      : I.fraction === 0 && hasOpeningStateColour(I)
                                       ? { background: openingStateColour(I) } : undefined,
                                     onClick: () =>
                                       ht((y) => {
@@ -25683,7 +25725,8 @@ Error generating stack: ` +
                                   }),
                                   (0, d.jsx)("button", {
                                     className: I.fraction === 1 ? "active" : "",
-                                    style: I.fraction === 1 && hasOpeningStateColour(I)
+                                    style: I.fraction === 1 && isSlattedDoor(I) ? { background: CELLAR_WOOD }
+                                      : I.fraction === 1 && hasOpeningStateColour(I)
                                       ? { background: openingStateColour(I) } : undefined,
                                     onClick: () =>
                                       ht((y) => {
@@ -25773,7 +25816,7 @@ Error generating stack: ` +
                                     }),
                                     (0, d.jsx)("p", {
                                       children:
-                                        I.fraction === 0 && I.leakageArea === 0
+                                        openingFreeShare(I) === 0 && I.leakageArea === 0
                                           ? "Aucun passage de fumée par cet ouvrant fermé."
                                           : Math.abs(y.actualNet) < 0.005
                                             ? "Pas de débit net significatif ; un échange thermique reste possible."

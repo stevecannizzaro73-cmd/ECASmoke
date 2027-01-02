@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright/test');
-const file = process.argv[2] || 'dist/ECASMOKE-v1.5.1.html';
+const file = process.argv[2] || 'dist/ECASMOKE-v1.6.0.html';
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',

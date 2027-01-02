@@ -845,6 +845,19 @@ function create(host, api, on) {
             continue;
           }
           const wall = (p.a === null || p.b === null ? EXT : INT) - INT, tall = h - 2.1;
+          if (api.slatted(p)) {
+            // Cellar door: a leaf of spaced slats on two rails and a brace, in a light frame, like the partitions.
+            const toA = p.a !== null && p.swingInto === p.a, span = w - 0.1, n = Math.max(3, Math.round(span / 0.12)), low = 0.25, high = h - 0.3;
+            leaf.rotation.y = open * Math.PI / 2 * (toA ? -1 : 1);
+            const hinge = part(w / 2 - 0.05, 0), at = (x, y, sx, sy, turn = 0) => hinge.clone().multiply(new T.Matrix4().makeTranslation(x, y, 0)).multiply(new T.Matrix4().makeRotationZ(turn)).multiply(new T.Matrix4().makeScale(sx, sy, 1));
+            for (let i = 0; i < n; i++) batch.add("slat", at(-(i + 0.5) * span / n, 0, 1, (h - 0.04) / 2));
+            for (const y of [low, high]) batch.add("slatrail", at(-span / 2, y, span, 1));
+            batch.add("slatrail", at(-span / 2, (low + high) / 2, Math.hypot(span, high - low) - 0.12, 1, Math.atan2(high - low, -span)));
+            for (const s of [-1, 1]) batch.add("slat", own.clone().multiply(new T.Matrix4().makeTranslation(s * (w / 2 - 0.025), 0, 0)).multiply(new T.Matrix4().makeScale(0.7, h / 2, 3)));
+            batch.add("slatrail", own.clone().multiply(new T.Matrix4().makeTranslation(0, h - 0.07, -0.02)).multiply(new T.Matrix4().makeScale(w, 1, 1.5)));
+            if (p.smokeStop !== undefined) g.add(box(w - 0.08, h * p.smokeStop, 0.07, 0, h - h * p.smokeStop / 2, 0.1, M.red));
+            continue;
+          }
           batch.add("doorframe", own, tint, v => { v.x += Math.sign(v.x) * (w - 0.9) / 2; v.z += Math.sign(v.z) * wall / 2; if (v.y > 1) v.y += tall; });
           if (!p.permanentlyOpen) {
             if (api.garage(p)) {
@@ -1004,7 +1017,7 @@ function create(host, api, on) {
       const room = plan.building.rooms.find(r => r.id === p.a) ?? plan.building.rooms.find(r => r.id === p.b);
       const lift = y + (room ? api.roomBase(room) - base : 0), at = api.point(p), open = api.permanentlyOpen(p) ? 1 : p.fraction;
       const ab = flow.actualAB ?? 0, ba = flow.actualBA ?? 0, both = ab > 0.005 && ba > 0.005;
-      if (props.flux && (open > 0 || p.kind === "partition") && !p.route) {
+      if (props.flux && (open > 0 || p.kind === "partition" || api.slatted(p)) && !p.route) {
         const heat = id => state.rooms[id]?.temperatureC ?? scenario.environment.temperatureC;
         for (const [rate, sign] of [[ab, 1], [ba, -1]]) {
           if (rate <= 0.005) continue;
