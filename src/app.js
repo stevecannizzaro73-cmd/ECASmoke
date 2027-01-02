@@ -17596,7 +17596,7 @@ Error generating stack: ` +
   const MAX_SCENARIO_NAME_LENGTH = 160;
   const MAX_SCENARIO_OBJECTIVE_LENGTH = 1000;
   const viewDefaults = {
-    mode: "plan", orientation: "auto", position: 0.5, split: 0.6,
+    mode: "plan", orientation: "auto", position: 0.5, split: 0.5,
     smoke: true, particles: true, fresh: true, hot: true, pressures: false,
     temperatures: true, rates: true, names: true, line: true, neutral: true,
     numbers: true, dimensions: false, flows: true, table: false,
@@ -17608,7 +17608,7 @@ Error generating stack: ` +
       if (typeof result[key] === "boolean" && typeof saved?.[key] === "boolean") result[key] = saved[key];
     }
     // Exercises saved in the former section views open on the plan.
-    if (["plan", "3d"].includes(saved?.mode)) result.mode = saved.mode;
+    if (["plan", "3d", "dual"].includes(saved?.mode)) result.mode = saved.mode;
     if (["auto", "long", "cross"].includes(saved?.orientation)) result.orientation = saved.orientation;
     if (Number.isFinite(saved?.position)) result.position = Li(saved.position, 0, 1);
     if (Number.isFinite(saved?.split)) result.split = Li(saved.split, 0.25, 0.75);
@@ -17633,6 +17633,22 @@ Error generating stack: ` +
         vent.rise = height / 2;
       }
     }
+  }
+  // Standard and Exercices show the same building: ceiling heights follow, equipment and opening states do not.
+  function withBuildingOf(scenario, source) {
+    if (!source || scenario.thermalStudy || source.thermalStudy) return scenario;
+    const next = tn(scenario);
+    for (const level of new Set(next.building.rooms.map(R))) {
+      const heightOf = ({ building }) => building.rooms.find(room => R(room) === level)?.height;
+      const height = heightOf(source);
+      if (height === undefined || height === heightOf(next)) continue;
+      resizeLevel(next.building, level, height);
+      for (const vent of next.building.openings) {
+        const same = R(vent) === level && vent.kind === "roof" && source.building.openings.find(port => port.id === vent.id);
+        if (same) Object.assign(vent, { sill: same.sill, rise: same.rise });
+      }
+    }
+    return next;
   }
   function Ho(t) {
     if (t.length > 1e6)
@@ -20857,7 +20873,7 @@ Error generating stack: ` +
             r.font = PLAN_SYMBOL_FONT;
             r.textAlign = "center";
             r.fillStyle = "#6d6d6e";
-            r.fillText("Rampe", s(11.2), m(3.5));
+            r.fillText("Rampe", s(9.5), m(5.6));
             for (const { goesDown, destination } of directions) {
               const x = s(goesDown ? 14 : 9.2), y = m(goesDown ? 8.45 : 3.1);
               const text = (goesDown ? "↓ " : "↑ ") + destination, width = r.measureText(text).width + 6;
@@ -22884,7 +22900,8 @@ Error generating stack: ` +
 
   function ViewControls({view, update}) {
     const modes = [["plan","Plan 2D","M3 3h18v18H3z M3 11h10V3 M13 16v5"],
-      ["3d","Vue 3D","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"]];
+      ["3d","Vue 3D","M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"],
+      ["dual","Plan et 3D","M3 4h18v16H3z M12 4v16"]];
     const full = async event => {
       const target=event.currentTarget.closest(".main-panel");
       try {
@@ -22990,7 +23007,7 @@ Error generating stack: ` +
           event.preventDefault();
           update({split:Li(view.split+(event.key==="ArrowLeft"?-.05:.05),.25,.75)});
         }
-      },onDoubleClick:()=>update({split:.6})});
+      },onDoubleClick:()=>update({split:.5})});
   }
 
   function sectionAir(box,geometry,props,port,cx,cy,overhead,facade=0) {
@@ -23077,7 +23094,21 @@ Error generating stack: ` +
     if(key==="mechanical")demo.fans.push({...Da(demo,{x:7,y:5.5},0),angle:90,speed:1});
     return demo;
   }
-  function ThermalSettings({scenario,floor,edit,resize,started,load}) {
+  // An exercise computes its first five minutes again for each height, so the value is applied on release.
+  function HeightSlider({ name, value, min, max, disabled, late, apply }) {
+    const [draft, setDraft] = tt.useState(null);
+    const shown = draft ?? value;
+    const commit = () => {
+      if (draft === null) return;
+      setDraft(null);
+      if (draft !== value) apply(draft);
+    };
+    return el("label", null, el("span", null, name, el("b", null, yt(shown, 2) + " m")),
+      el("input", { type: "range", "aria-label": name, min, max, step: .01, value: shown, disabled,
+        onChange: event => late ? setDraft(+event.target.value) : apply(+event.target.value),
+        onPointerUp: commit, onKeyUp: commit, onBlur: commit }));
+  }
+  function ThermalSettings({scenario,floor,edit,resize,resizable,started,load}) {
     const env=scenario.environment;
     const range=levelHeightRange(scenario.building,floor);
     const height=scenario.building.rooms.find(room=>R(room)===floor).height;
@@ -23095,11 +23126,12 @@ Error generating stack: ` +
             onClick:()=>edit({temperatureC,indoorC})},label))),
         slider("Extérieur",env.temperatureC,-20,45,1," °C",temperatureC=>edit({temperatureC})),
         slider("Intérieur initial",env.indoorC,0,40,1," °C",indoorC=>edit({indoorC})),
-        scenario.thermalStudy!=="rama" && slider("HSP · "+Xt(floor),height,range.min,range.max,.01," m",resize,started||range.min>=range.max),
+        scenario.thermalStudy!=="rama" && el(HeightSlider,{key:"height-"+floor,name:"HSP · "+Xt(floor),value:height,min:range.min,max:range.max,
+          late:Boolean(scenario.exerciseStart),apply:resize,disabled:!resizable||range.min>=range.max}),
         slider("Coefficient Cd",env.discharge,.1,1,.01,"",discharge=>edit({discharge})),
         slider("Extinction sous O₂",extinctionOxygen(env),0,18,.5," %",limit=>edit({extinctionOxygen:limit})),
         el("small",null,"Sous cette limite, il ne reste que des braises. À 0 %, l’extinction est désactivée."),
-        started && el("small",null,scenario.thermalStudy==="rama"?"Réinitialiser pour appliquer l’intérieur initial.":"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
+        started && el("small",null,scenario.thermalStudy==="rama"?"Réinitialiser pour appliquer l’intérieur initial.":resizable?"Réinitialiser pour appliquer l’intérieur initial. Changer la hauteur recalcule les cinq premières minutes.":"Réinitialiser pour appliquer l’intérieur initial ou régler la hauteur."),
         el("label",null,"Démonstrations",el("select",{"aria-label":"Démonstrations",value:"",
           onChange:event=>load(event.target.value)},el("option",{value:"",disabled:true},"Choisir un exercice…"),
           ...Object.entries(stackExamples).map(([key,[label]])=>el("option",{key,value:key},label))))));
@@ -23842,6 +23874,8 @@ Error generating stack: ` +
         if (session && hasUnsavedSettings(session)) setPendingOpen({ open, canSave });
         else open();
       },
+      // Until the clock runs: at 00:00, or after the first five minutes computed for an exercise.
+      heightEditable = () => !u && preparing === null && n.current.ticks * SIMULATION_STEP_SECONDS <= (t.exerciseStart ? 300 : 0),
       openScenario = (scenario, presetId, initial = scenario, mode = currentMode, saved) => {
         if (mode === "exercise" && !scenario.thermalStudy) {
           scenario = {...scenario,exerciseStart:true};
@@ -23863,7 +23897,13 @@ Error generating stack: ` +
       },
       lf = (id) => {
         const preset = visiblePresets.find(item=>item.id===id);
-        confirmReplace(() => openScenario(preset.create(), id));
+        confirmReplace(() => openPreset(preset, id));
+      },
+      // A scenario already open in the other mode lends its building.
+      openPreset = (preset, id, situation, mode = currentMode) => {
+        const other = modeSessions.current[{ standard: "exercise", exercise: "standard" }[mode]];
+        const scenario = preset.create(situation);
+        openScenario(other?.presetId === id ? withBuildingOf(scenario, other.scenario) : scenario, id, scenario, mode);
       },
       rememberMode = () => {
         modeSessions.current[currentMode] = currentSession();
@@ -23871,10 +23911,13 @@ Error generating stack: ` +
       changeMode = (mode) => {
         rememberMode();
         const saved = modeSessions.current[mode];
-        if (saved) openScenario(saved.scenario, saved.presetId, saved.initial, mode, saved.savedSettings);
+        if (saved) {
+          const shared = saved.presetId && saved.presetId === C;
+          openScenario(shared ? withBuildingOf(saved.scenario, t) : saved.scenario, saved.presetId, saved.initial, mode, saved.savedSettings);
+        }
         else {
           const preset = presetsForMode(mode)[0];
-          openScenario(preset.create(),preset.id,undefined,mode);
+          openPreset(preset,preset.id,undefined,mode);
         }
         if (mode !== "exercise") an("Mode changé. Simulation remise à zéro.");
       },
@@ -24267,7 +24310,7 @@ Error generating stack: ` +
                           value: t.situation,
                           onChange: event => {
                             const situation = event.target.value;
-                            confirmReplace(() => openScenario(startingPreset.create(situation), startingPreset.id));
+                            confirmReplace(() => openPreset(startingPreset, startingPreset.id, situation));
                           },
                           children: [
                             !hasOwnKey(startingPreset.situations,t.situation) &&
@@ -24406,10 +24449,10 @@ Error generating stack: ` +
                     }),
                   ],
                 }),
-                el(ThermalSettings,{scenario:t,floor:S,started:a.time>0 || u,edit:updateEnvironment,
+                el(ThermalSettings,{scenario:t,floor:S,started:a.time>0 || u,resizable:heightEditable(),edit:updateEnvironment,
                   load:key=>confirmReplace(()=>openScenario(stackDemo(key),"")),
                   resize:height=>{
-                    if (n.current.ticks || u) return;
+                    if (!heightEditable()) return;
                     const next=tn(t);
                     resizeLevel(next.building,S,height);
                     Xi(next);
@@ -24629,7 +24672,8 @@ Error generating stack: ` +
                   ],
                 }),
                 (0, d.jsxs)("div", {
-                  className: "canvas-wrapper " + (view.mode==="3d"?"space-only":""),
+                  className: "canvas-wrapper " + ({"3d":"space-only",dual:"dual"}[view.mode]??""),
+                  style: view.mode==="dual" ? {gridTemplateColumns:`minmax(0,${view.split}fr) 12px minmax(0,${1-view.split}fr)`} : undefined,
                   children: [
                     (0, d.jsx)($1, {
                       scenario: t,
@@ -24655,7 +24699,8 @@ Error generating stack: ` +
                         Yo.current = y;
                       },
                     }),
-                    view.mode==="3d" && el(View3D,{scenario:t,state:a,selected:m,tool:r,floor:S,planBuilding:planGroup,
+                    view.mode==="dual" && el(ViewDivider,{key:"divider",view,update:updateView}),
+                    view.mode!=="plan" && el(View3D,{scenario:t,state:a,selected:m,tool:r,floor:S,planBuilding:planGroup,
                       viewRevision:planViewRevision,view,update:updateView,floors:planFloors.length,
                       planTarget,planActions,onPick:pickIn3D,onStorey:openStorey}),
                   ],

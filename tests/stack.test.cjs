@@ -8,11 +8,11 @@ const app = readFileSync(join(source, 'app.js'), 'utf8');
 const plans = readFileSync(join(source, 'residential-plans.js'), 'utf8');
 const mount = app.lastIndexOf('\n  var Is = Pt(He(), 1);');
 const { Engine, demo, examples, catalogue, save, load, geometry, view, replayExercise, recordExercise, restoreTick, checkpoint, railDuration,
-  compareMetrics, createFire, resizeLevel, matchingPlanMarks, airDensity, solve, sectionSmokeStyle, smokeGaugeState,
+  compareMetrics, createFire, resizeLevel, withBuildingOf, presetsForMode, matchingPlanMarks, airDensity, solve, sectionSmokeStyle, smokeGaugeState,
   vehicleFires, createVehicleFire, oxygenResponse, coYieldFactor, visibilityMetres } = runInNewContext(
   plans+'\n'+app.slice(0,mount)+'\nreturn { Engine:ji,demo:stackDemo,examples:stackExamples,catalogue:Yi,save:X1,'+
   'load:loadScenarioForLibrary,geometry:sectionGeometry,view:readView,replayExercise,recordExercise,restoreTick,checkpoint,railDuration,'+
-  'compareMetrics,createFire:D1,resizeLevel,airDensity,matchingPlanMarks,solve:$s,sectionSmokeStyle,smokeGaugeState,vehicleFires,createVehicleFire,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
+  'compareMetrics,createFire:D1,resizeLevel,withBuildingOf,presetsForMode,airDensity,matchingPlanMarks,solve:$s,sectionSmokeStyle,smokeGaugeState,vehicleFires,createVehicleFire,oxygenResponse,coYieldFactor,visibilityMetres};})();', {structuredClone});
 const close = (a,b,epsilon=1e-6) => assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b);
 function balanced(snapshot) {
   assert.ok(snapshot.converged);
@@ -263,6 +263,7 @@ test('RAMA uses clear container dimensions, two storey connections and both long
   assert.ok(s.building.openings.every(o=>o.permanentlyOpen || o.route || o.fraction===0));
   assert.equal(s.thermalStudy,'rama');
   assert.equal(s.view.mode,'plan');
+  assert.equal(view({mode:'dual'}).mode,'dual');
   for(const mode of ['section','both'])assert.equal(view({mode}).mode,'plan');
   assert.equal(s.fires.length,2);
   assert.deepEqual(Array.from(s.fires.filter(f=>f.active),f=>f.roomId),['f0-isolated']);
@@ -576,6 +577,30 @@ test('03 has its blind room on R-1 only, and the former one-storey parking still
   assert.equal(load(save(former.create('parking-1-false-blind'))).building.rooms.length,4);
   const numbers=catalogue.filter(p=>p.number).map(p=>p.number);
   assert.equal(numbers.join(),'1,2,3,4,5,6,10');
+});
+
+test('Standard and Exercices share each building, not its openings, fires or fans',()=>{
+  const plain=value=>JSON.parse(JSON.stringify(value));
+  const fixed=({rooms,walls,openings})=>plain({rooms,walls,openings:openings.map(({fraction,smokeStop,...port})=>port)});
+  for(const exercise of presetsForMode('exercise')) {
+    const standard=presetsForMode('standard').find(p=>p.id===exercise.id).create();
+    for(const key of Object.keys(exercise.situations)) {
+      const scene=exercise.create(key), before=plain(scene);
+      assert.deepEqual(fixed(scene.building),fixed(standard.building),key);
+      assert.deepEqual(plain(withBuildingOf(scene,standard)),before);
+      const source=exercise.create(key), level=Math.max(...source.building.rooms.map(r=>r.floor??0));
+      source.fans=[];source.fires=[];
+      const heights=new Set(source.building.rooms.filter(r=>(r.floor??0)===level).map(r=>r.height));
+      assert.equal(heights.size,1);
+      const height=[...heights][0]+.1;
+      resizeLevel(source.building,level,height);
+      const shared=load(save(withBuildingOf(scene,source)));
+      assert.deepEqual(plain(shared.building.rooms),plain(source.building.rooms),key);
+      assert.deepEqual(plain(shared.fires),before.fires);
+      assert.deepEqual(plain(shared.building.openings.map(o=>o.fraction)),before.building.openings.map(o=>o.fraction));
+      const back=plain(withBuildingOf(shared,exercise.create(key)).building);assert.deepEqual(back,before.building,'and back');
+    }
+  }
 });
 
 test('03 A and B transfer products through ramps alone, and a ramp cannot be closed',()=>{

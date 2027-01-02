@@ -28,7 +28,7 @@ Les fichiers de scénario s’enregistrent depuis l’application avec **Enregis
 
 ## v1.1.2
 
-Dans le scénario 03, la rampe est en face de la porte du garage, entre les deux sauts-de-loup, et tourne à 90°. La vitesse du temps se choisit entre ×1, ×5 et ×10.
+Dans le scénario 03, la rampe est en face de la porte du garage, entre les deux sauts-de-loup, et tourne à 90°. La vitesse du temps se choisit entre ×1, ×5 et ×10. Le plan et la vue 3D peuvent s’afficher ensemble. Le bâtiment est le même en Standard et en Exercices, hauteurs sous plafond comprises.
 
 ## v1.1.1
 
